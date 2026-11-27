@@ -24,11 +24,18 @@ Defined in `src/services/record/index.ts`.
 Reads that assume "a record sold or bought goods" must skip bit 0, e.g.
 `WHERE record_flag & 1 = 0` for stock/profit reporting.
 
-TODO: the record list (`/records`) does not filter yet, so a `dual` charge's twin
-shows there as a goods-less `outcoming` row. Filtering bit 0 out of that list is
-the open piece of work; it was deliberately left alone when the twin shipped so
-the list keeps showing what is actually in the table until someone decides how
-the pair should read (two rows, one row with a badge, or the twin hidden).
+How the split is drawn, now that the pair question is settled:
+
+- **Lists show bit 0.** `/records` never filtered it, and the report's classifier
+  rail stopped filtering it (`scopeAll` in `analytics/scope.ts`): every record with
+  no listing is bit 0, so a filtering rail could never show one while `/records`
+  listed it — one screen asserting records the other hid.
+- **Money skips bit 0.** `report.get.totals`, `/analytics`, stock and profit read
+  the plain `scope.sql`. A twin counted beside the sale it mirrors would be one
+  charge counted twice.
+- **The day's work counts bit 0.** The rail, its `●`, the progress counter and
+  therefore "Buat laporan" treat a twin's line as a line to classify. A day is not
+  finished while a no-listing record still has an undecided extra.
 
 ## `tx_records.tx_record_flag` — open carts
 

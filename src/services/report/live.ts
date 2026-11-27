@@ -16,7 +16,7 @@ import {
   type DiscountTotal,
   type LineInput,
 } from ".";
-import { SCOPE_R } from "../analytics/scope";
+import { SCOPE_R, SCOPE_R_ALL } from "../analytics/scope";
 import { DatabaseService, type DbError } from "../db";
 import type { RecordMode } from "../record";
 import { notifySync } from "../sync/trigger";
@@ -50,7 +50,8 @@ import type { PeriodKind } from "./period";
  *
  * `eff` is the effective date — the day the record belongs to, as everywhere else.
  */
-const SCOPED = `
+function scoped(where: string): string {
+  return `
   scoped AS (
     SELECT
       r.record_id, r.record_mode, r.record_fix, r.record_cashier,
@@ -58,8 +59,24 @@ const SCOPED = `
       r.record_updated_at,
       COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) AS eff
     FROM records r
-    WHERE ${SCOPE_R}
+    WHERE ${where}
   )`;
+}
+
+/** The records the report's money is about: bit 0 — no goods — is out. */
+const SCOPED = scoped(SCOPE_R);
+
+/**
+ * The records the day *holds*: the same three rules, without the bit-0 rule.
+ *
+ * A record with no listing is always bit 0 — a `/transaction` row, or a `dual`
+ * charge's extras-only twin — so the narrow scope hides every one of them, and the
+ * classifier could not show a record `/records` lists right beside it. The rail,
+ * its counts and the day's completion are about what is *in the day*, so they read
+ * this. The money keeps `SCOPED`: a twin counted beside the sale it mirrors would
+ * be one charge counted twice.
+ */
+const SCOPED_ALL = scoped(SCOPE_R_ALL);
 
 /** One row per *line*, in scope, with its category (NULL when unclassified). */
 const LINES = `
@@ -187,11 +204,12 @@ type DayRow = {
  * `/records` shows the same day in.
  *
  * A record with no lines at all still appears (`LEFT JOIN`), because a row that
- * cannot be classified is a fact the screen should show rather than drop. In
- * practice it is an adjustment record, which `scope.sql` already excludes.
+ * cannot be classified is a fact the screen should show rather than drop — and the
+ * records with no *listing* are exactly the bit-0 ones the money leaves out, so
+ * this reads `SCOPED_ALL` and the rail lists everything the day holds.
  */
 const SELECT_DAY = `
-  WITH ${SCOPED}, ${LINES}
+  WITH ${SCOPED_ALL}, ${LINES}
   SELECT
     sc.record_id, sc.record_mode, sc.record_cashier, sc.record_fix,
     sc.record_total, sc.record_rounding, sc.record_paid_at, sc.record_credit_at,
@@ -205,7 +223,7 @@ const SELECT_DAY = `
   ORDER BY sc.eff ASC, sc.record_id ASC`;
 
 const SELECT_PROGRESS = `
-  WITH ${SCOPED}, ${LINES}
+  WITH ${SCOPED_ALL}, ${LINES}
   SELECT
     (SELECT COUNT(*) FROM scoped) AS records,
     (SELECT COUNT(*) FROM lines) AS lines,
@@ -236,7 +254,7 @@ type LineRow = {
  * which is a different question from whether it is complete.
  */
 const SELECT_DAYS = (offset: number) => `
-  WITH ${SCOPED}, ${LINES},
+  WITH ${SCOPED_ALL}, ${LINES},
   per_record AS (
     SELECT
       date((sc.eff + ${offset}) / 1000, 'unixepoch') AS day,

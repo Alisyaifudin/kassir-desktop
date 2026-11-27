@@ -193,13 +193,15 @@ function setup() {
 }
 
 describe("the day's rail", () => {
-  test("lists the scope's records oldest first, with their line counts", async () => {
+  test("lists the day's records oldest first, with their line counts", async () => {
     const { db, reportLayer } = setup();
 
     const day = await run(reportLayer, (r) => r.get.day(FROM, TO));
 
     expect(day.started).toBe(false);
-    expect(day.records.map((row) => row.id)).toEqual(["r1", "r2", "r3"]);
+    // `r4` is hand-typed, and `r5` belongs to another day: the rail is what the
+    // *day* holds, so the first is listed and the second is not.
+    expect(day.records.map((row) => row.id)).toEqual(["r1", "r2", "r3", "r4"]);
     expect(day.records[0]).toMatchObject({
       mode: "incoming",
       lines: 3, // 2 goods lines + Ongkir
@@ -210,8 +212,74 @@ describe("the day's rail", () => {
     expect(day.records[1]).toMatchObject({ mode: "outcoming", lines: 1, grandTotal: 30_000 });
     // Two portions of one line are still one line.
     expect(day.records[2]).toMatchObject({ lines: 1, grandTotal: 26_000 });
+    // Nothing to classify, but still a row the day has to account for.
+    expect(day.records[3]).toMatchObject({ lines: 0, unclassified: 0, grandTotal: 9_999 });
 
     expect(db.query(`SELECT COUNT(*) AS n FROM report_lines`).get()).toEqual({ n: 0 });
+  });
+
+  test("a record with no listing is in the rail, and its line asks to be classified", async () => {
+    const { db, reportLayer } = setup();
+    // A `dual` charge's twin: extras only, no listing, bit 0, linked to the sale.
+    record(db, "twin", {
+      mode: "outcoming",
+      hour: 15,
+      subTotal: 5_000,
+      total: 5_000,
+      flag: 1,
+      pairId: "r1",
+    });
+    extra(db, "twin", "Ongkir", 5_000);
+
+    const day = await run(reportLayer, (r) => r.get.day(FROM, TO));
+    const row = day.records.find((candidate) => candidate.id === "twin");
+
+    // It used to be invisible: bit 0 is what the money leaves out, and every
+    // no-listing record is bit 0. The rail is about the day, not the money.
+    expect(row).toMatchObject({ mode: "outcoming", lines: 1, unclassified: 1 });
+    expect(await run(reportLayer, (r) => r.get.progress(FROM, TO))).toMatchObject({
+      records: 5,
+      lines: 6,
+      unclassified: 6,
+    });
+
+    // And it can be classified like any other line, which is the whole point: the
+    // pair is walked as a pair.
+    classifyExtra(db, "twin", "e-twin-Ongkir", "abaikan");
+    expect(await run(reportLayer, (r) => r.get.progress(FROM, TO))).toMatchObject({
+      unclassified: 5,
+    });
+  });
+
+  test("its money is still not the report's money", async () => {
+    const { db, reportLayer } = setup();
+    const before = await run(reportLayer, (r) => r.get.totals(FROM, TO));
+
+    record(db, "twin", {
+      mode: "outcoming",
+      hour: 15,
+      subTotal: 15_000,
+      total: 15_000,
+      flag: 1,
+      pairId: "r1",
+    });
+    extra(db, "twin", "Ongkir", 15_000);
+    classifyExtra(db, "twin", "e-twin-Ongkir", "ongkir");
+
+    const after = await run(reportLayer, (r) => r.get.totals(FROM, TO));
+    // Counted beside the sale it mirrors, the twin would be one charge twice — so
+    // every figure stays put. Its *line* is counted, because the classifier walks
+    // it: `lines` and `unclassified` are the counter, not the money.
+    const money = (totals: ReportTotals) => ({
+      categories: totals.categories,
+      discounts: totals.discounts,
+      excluded: totals.excluded,
+      incoming: totals.incoming,
+      outcoming: totals.outcoming,
+      rounding: totals.rounding,
+    });
+    expect(money(after)).toEqual(money(before));
+    expect(after.lines).toBe(before.lines + 1);
   });
 
   test("started is true once the day has a report row", async () => {
@@ -227,7 +295,7 @@ describe("progress", () => {
     const { db, reportLayer } = setup();
 
     expect(await run(reportLayer, (r) => r.get.progress(FROM, TO))).toEqual({
-      records: 3,
+      records: 4, // the hand-typed `r4` is a row, it just has no lines
       lines: 5,
       unclassified: 5,
       stale: 0,
@@ -240,7 +308,7 @@ describe("progress", () => {
     classifyListing(db, "r3", "g4", "jual");
 
     expect(await run(reportLayer, (r) => r.get.progress(FROM, TO))).toEqual({
-      records: 3,
+      records: 4,
       lines: 5,
       unclassified: 0,
       stale: 0,
@@ -488,7 +556,8 @@ describe("days — the period rail", () => {
       r.get.days(today.subtract(Temporal.Duration.from({ days: 2 })).epochMilliseconds, TO),
     );
 
-    expect(days.map((d) => d.records)).toEqual([1, 3]);
+    // Today holds four records: the three cart ones plus the hand-typed `r4`.
+    expect(days.map((d) => d.records)).toEqual([1, 4]);
     // Each entry is a local midnight, which is what the rail renders.
     for (const day of days) {
       expect(Temporal.Instant.fromEpochMilliseconds(day.day).toZonedDateTimeISO(tz).hour).toBe(0);

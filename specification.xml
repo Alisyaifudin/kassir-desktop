@@ -20,7 +20,7 @@
     SYNC-V2.md — see &lt;sync_system&gt; and &lt;sync_ui_design&gt;.
   </description>
   <backend_docs href="backend-docs/openapi.yaml" />
-  <version>8.18.27</version>
+  <version>8.18.28</version>
   <language>id</language>
 
   <ui_notes>
@@ -110,7 +110,7 @@
       <file name="package.json">
         <entry key="name">kassir</entry>
         <entry key="private">true</entry>
-        <entry key="version">8.18.27</entry>
+        <entry key="version">8.18.28</entry>
         <entry key="type">module</entry>
         <script name="dev" command="vite" />
         <script name="build" command="tsc &amp;&amp; vite build" />
@@ -126,7 +126,7 @@
       </file>
       <file name="Cargo.toml">
         <entry key="package.name">kassir</entry>
-        <entry key="package.version">8.18.27</entry>
+        <entry key="package.version">8.18.28</entry>
         <entry key="package.edition">2021</entry>
         <entry key="lib.name">kassir_lib</entry>
         <entry key="lib.crate-type">staticlib, cdylib, rlib</entry>
@@ -1659,8 +1659,8 @@
     <feature name="sync_background" status="done">
       <description>Move the sync run out of the Sinkronisasi screen: the service forks it as a daemon (single-flight), progress becomes one coalesced SyncState stream, and the merge is applied in bounded slices with both conflict decisions moved into SQL inside the transaction, so a write that lands mid-merge (a sale, an edit) is never lost. Adds the bottom-left status pill + dialog and hoists the cart's SaveError banner into the same rail.</description>
     </feature>
-    <feature name="record_list_flag_filter" status="planned">
-      <description>Filter RECORD_FLAG_ADJUSTMENT out of the /records list (or show the twin differently). Noted as the open piece in FLAGS.md: a dual charge's extras-only twin currently shows as a goods-less outcoming row.</description>
+    <feature name="record_list_flag_filter" status="done">
+      <description>Resolved the other way round: bit 0 stays listed and leaves the money. /records already showed it, the report's classifier rail stopped filtering it (scopeAll in services/analytics/scope.ts), and the report's totals/figure reads keep the plain scope — so a dual charge's extras-only twin is a row the operator walks and classifies, and never a charge counted beside the sale it mirrors. The day's counter and "Buat laporan" now include its lines.</description>
     </feature>
     <feature name="analytics_server_side" status="exploring">
       <description>Analytics currently reads every record in the range and aggregates in SQL per question. If a shop's history outgrows that, the aggregates move behind materialised per-day tables.</description>
@@ -1782,8 +1782,8 @@
     <item name="setting_printer_guard" status="TODO">
       <description>Setting printer has no role guard: the sidebar and util-nav mark it admin-only, but the route renders for any signed-in user. Either wrap it in AdminOnly or change the nav metadata.</description>
     </item>
-    <item name="dual_twin_row" status="TODO">
-      <description>Decide how a dual charge's extras-only twin should read in /records: two rows, one row with a badge, or the twin hidden. It is deliberately visible until that decision, so the list keeps showing what the table actually holds.</description>
+    <item name="dual_twin_row" status="DONE">
+      <description>Decided: the twin reads as its own goods-less outcoming row, in both /records and the report's classifier rail, and contributes no money to the report (its sale already carries the charge). See FLAGS.md — lists show bit 0, the money skips it, the day's work counts it.</description>
     </item>
     <item name="leftover_tables" status="TODO">
       <description>Migrations 43/44 park every replaced table as `&lt;name&gt;_old` rather than dropping it (records_old, products_old, graves_old, …). They are never read; a follow-up migration could drop them, but only after every installed database has been through 44.</description>

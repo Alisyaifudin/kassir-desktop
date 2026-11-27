@@ -702,11 +702,11 @@ export const RecordLive = Layer.effect(
       return Effect.gen(function* () {
         const trimmed = query?.trim() ?? "";
         const bindings: (number | string)[] = [start, end];
-        // TODO: a `dual` charge's twin lives in this same table, flagged
-        // RECORD_FLAG_ADJUSTMENT, so `/records` lists it as a goods-less
-        // `outcoming` row beside the sale it belongs to. The filter below is
-        // deliberately absent until the list decides how a pair should read —
-        // see FLAGS.md. Analytics already skips `record_flag & 1`.
+        // A `dual` charge's twin lives in this same table, flagged
+        // RECORD_FLAG_ADJUSTMENT, so this list shows it as a goods-less
+        // `outcoming` row beside the sale it belongs to — and so does the report's
+        // classifier rail, which reads the same records with `scopeAll`. The money
+        // is where bit 0 is dropped, not the lists; see FLAGS.md.
         let sql = `
           SELECT ${RECORD_COLUMNS} FROM records
           WHERE record_deleted_at IS NULL
