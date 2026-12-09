@@ -466,23 +466,6 @@ const SELECT_SALES = `
 const SELECT_STOCK_OPENING =
   "SELECT COALESCE(SUM(product_event_value), 0) AS delta FROM product_events WHERE product_id = $1 AND product_event_created_at < $2";
 /**
- * Keeps the movement of a soft-deleted record — and the compensation written
- * beside it — out of the product page.
- *
- * Deleting a record appends a compensation event per journal row
- * (`voidEventStatement`, `record/live.ts`): the journal keeps both halves, the
- * fold nets them to zero, and the page reads as if the movement never happened.
- * The compensation is stamped with the record it voids, so the tombstone alone
- * decides what to show.
- *
- * `NOT EXISTS` rather than a join: a `product_event` may arrive before its record
- * (SYNC-V2 §7), and a movement waiting for its record has to show, not vanish.
- */
-const NOT_VOIDED = `NOT EXISTS (
-    SELECT 1 FROM records v
-    WHERE v.record_id = product_events.record_id AND v.record_deleted_at IS NOT NULL
-  )`;
-/**
  * The price the line was sold at, for the movement this event is.
  *
  * A `record_listings` row points at the exact event its portion caused (a line
@@ -500,7 +483,7 @@ const EVENT_PRICE_SQL = `(
 const SELECT_STOCK_EVENTS =
   "SELECT product_event_id, product_event_created_at, product_event_value, product_event_capital, product_event_note, product_id, stock_id, record_id, " +
   EVENT_PRICE_SQL +
-  ` FROM product_events WHERE product_id = $1 AND ${NOT_VOIDED} AND product_event_created_at >= $2 AND product_event_created_at < $3 ORDER BY product_event_created_at ASC`;
+  " FROM product_events WHERE product_id = $1 AND product_event_created_at >= $2 AND product_event_created_at < $3 ORDER BY product_event_created_at ASC";
 
 export const ProductLive = Layer.effect(
   ProductService,
@@ -1426,7 +1409,6 @@ export const ProductLive = Layer.effect(
                   ${EVENT_PRICE_SQL}
                 FROM product_events
                 WHERE product_id = $1
-                  AND ${NOT_VOIDED}
                   AND (
                     $2 IS NULL
                     OR product_event_created_at < $2

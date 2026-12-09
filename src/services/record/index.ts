@@ -490,16 +490,8 @@ export class RecordService extends Context.Tag("RecordService")<
     };
     delete: {
       /**
-       * Soft-deletes the record and reverses the stock movement it caused.
-       *
-       * The reversal is an **append**: the journal rows stay (the wire has no way
-       * to delete one, `product_events` being append-only) and a compensation row
-       * per lot states the opposite movement, at the original's instant, with the
-       * cost the lot had before the record. `stocks` is a projection of that
-       * journal, so this is also what every other till folds. The product page
-       * hides the pair — the tombstone alone decides (`product/live.ts`).
-       *
-       * A paired record takes its twin with it: undoing a sale must not leave the
+       * Soft-deletes the record and removes the stock movement it caused. A
+       * paired record takes its twin with it: undoing a sale must not leave the
        * extras-only `outcoming` half behind as a stray expense.
        */
       byId: (id: string) => Effect.Effect<void, RecordError>;

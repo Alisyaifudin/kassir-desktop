@@ -1576,29 +1576,6 @@ Set `record_deleted_at` and `record_updated_at` to the same timestamp (the
 `record_sync_at = NULL`, and push the whole aggregate. Keep every child row.
 Restoring sets `record_deleted_at = null` with a newer `record_updated_at`.
 
-**Reversing the stock movement.** The desktop voids a record's stock movement by
-*appending* to the journal — never by deleting from it (§5.3, §6.5). Each
-`product_event` the record owns gets one compensation row: the same `stock_id`,
-the opposite `product_event_value`, the original's `product_event_created_at`,
-the cost the lot had before the record, and the record's own `record_id`. On the
-wire these are ordinary new events; nothing about the row shape, the merge rule
-or the `seq` allocation changes.
-
-Two properties follow, and both are required:
-
-- **Exactly once across devices.** The compensation's id is derived from the
-  original's (`void:<product_event_id>`), and §5.3 merges an id that already
-  exists as `noop`. Two devices that void the same record — or a device that
-  re-runs a delete whose compensation it has already pulled — write one row.
-- **Nets to zero everywhere.** `stocks` is a fold of the journal (§8.7), so the
-  pair cancels on every till; the ledger keeps both halves as audit.
-
-The product page shows neither half: a `product_event` whose `record_id` names a
-soft-deleted record is hidden at read time (with a `NOT EXISTS` against
-`records`, so an event that arrives before its record still shows). The tombstone
-alone decides, which is why the compensation keeps the record's `record_id`
-instead of travelling unlinked.
-
 Removing a line item from an existing record is not a supported workflow: the
 aggregate is the fact. Create a correction record and soft-delete the original.
 
@@ -1625,8 +1602,6 @@ aggregate is the fact. Create a correction record and soft-delete the original.
   push batch; leave the events alone.
 - Record: deleting a record sets `record_deleted_at` and `record_updated_at`,
   keeps all children, and pushes the whole aggregate.
-- Record: the stock reversal is an append, one `product_event` per journal row
-  (§6.3) — never a local delete of a synced event.
 - Never hard-delete a synced row/record/child.
 - If a `del` line is ever received, delete the local row/record and its children
   and do not re-push it.
@@ -2398,9 +2373,6 @@ upload, manifest page 5000 / 20000 (§8.7.1).
   product header.
 - A new `product_event` sets `product_event_sync_at = NULL`; never edit or
   delete an event. A correction is a new event.
-- Voiding a record's movement appends one compensation per event, with the id
-  `void:<product_event_id>` (§6.3); the original stays, and both keep its
-  `record_id`.
 - Push in the order `product` → `product_name` → `property` → `listing` →
   `image` → `product_event`.
 - Rebuild `stocks` from the event journal in `(created_at, id)` order, not pull

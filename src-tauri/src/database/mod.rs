@@ -420,11 +420,5 @@ pub fn generate_migration() -> Vec<Migration> {
             sql: include_str!("../../src/database/61-70/migration-65.sql"),
             kind: MigrationKind::Up,
         },
-        Migration {
-            version: 66,
-            description: "compensate_deleted_record_events",
-            sql: include_str!("../../src/database/61-70/migration-66.sql"),
-            kind: MigrationKind::Up,
-        },
     ]
 }

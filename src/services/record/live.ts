@@ -36,7 +36,6 @@ import {
   receiveAtCapital,
   receivePortion,
   touchProduct,
-  voidEventStatement,
   type StockLot,
 } from "../product/stock-sql";
 import { rebuildStockStatements } from "../sync/sql";
@@ -226,16 +225,6 @@ type TouchedLot = {
   delta: number;
 };
 
-/** One journal row a record owns, as much of it as a reversal needs. */
-type LinkedEventRow = {
-  product_event_id: string;
-  product_event_created_at: number;
-  product_id: string;
-  stock_id: string | null;
-  product_event_value: number;
-  product_event_capital: number;
-};
-
 // Records are a queried domain: ~64k rows, always read by range, so they get
 // query Effects plus a `revision` counter instead of a full-list `SubscriptionRef`.
 // `ROUND(…, record_fix)` reproduces the per-record precision the legacy
@@ -315,14 +304,9 @@ const SELECT_DISCOUNT_ROWS = `
 
 // The journal rows a record owns: what it moved, which lot, and by how much.
 const SELECT_LINKED_EVENTS = `
-  SELECT product_event_id, product_event_created_at,
-         product_id, stock_id, product_event_value, product_event_capital
+  SELECT product_id, stock_id, product_event_value, product_event_capital
   FROM product_events
   WHERE record_id = $1
-    -- Never the compensation itself: a delete's own rows (void:<id>) keep the
-    -- record id, so a second pass would mirror the mirror. The id is derived, so
-    -- a compensation from another till is recognized by the same prefix.
-    AND product_event_id NOT LIKE 'void:%'
   ORDER BY product_event_created_at ASC, product_event_id ASC`;
 
 const SELECT_METHODS_FOR = (placeholders: string) => `
@@ -535,20 +519,10 @@ const SELECT_SURVIVING_CAPITALS = `
 // The lots a record moved, with the lot's own row alongside: a lot seeded before
 // the journal reached it (the migration wrote `stocks` directly) has no events of
 // its own to replay, and its row is then the only thing that knows its balance.
-//
-// `record_delta` counts only the events that are still unvoided. A delete writes
-// its compensation in the same transaction, but a device can also *pull* one
-// (another till voided the same record), and re-running the delete there must not
-// subtract the movement twice — with the compensation present the delta is zero
-// and `restoreLot` becomes a no-op. The prefix check drops the compensation rows
-// themselves, which carry the record id too.
 const SELECT_TOUCHED_LOTS = `
   SELECT DISTINCT pe.stock_id, pe.product_id, s.stock_value, s.stock_capital,
     (SELECT COALESCE(SUM(e.product_event_value), 0) FROM product_events e
-      WHERE e.stock_id = pe.stock_id AND e.record_id = $1
-        AND e.product_event_id NOT LIKE 'void:%'
-        AND NOT EXISTS (SELECT 1 FROM product_events v
-          WHERE v.product_event_id = 'void:' || e.product_event_id)) AS record_delta
+      WHERE e.stock_id = pe.stock_id AND e.record_id = $1) AS record_delta
   FROM product_events pe
   JOIN stocks s ON s.stock_id = pe.stock_id
   WHERE pe.record_id = $1`;
@@ -933,42 +907,41 @@ export const RecordLive = Layer.effect(
       });
     }
 
-    /**
-     * The cost a lot's compensation event carries.
-     *
-     * The fold reads a lot's cost from the newest event that *states* one (§8.7),
-     * so the compensation has to state the cost the lot had before this record:
-     * the surviving statement, when one exists.
-     *
-     * A lot the record opened itself has no surviving statement and nets to zero,
-     * and `0` keeps an empty lot from advertising a price it no longer has. A lot
-     * that predates the journal (no event ever wrote its balance) is still holding
-     * stock, so it keeps the cost its own row carries.
-     */
-    function voidCapitalOf(lot: TouchedLot): number {
-      if (lot.restored !== null) return lot.restored.capital;
-      return lot.delta > 0 ? 0 : lot.current.capital;
+    /** A lot's row after this record's movement has been undone. */
+    function restoredLot(lot: TouchedLot): StockLot | null {
+      if (lot.restored !== null) {
+        return { id: lot.stockId, value: lot.restored.value, capital: lot.restored.capital };
+      }
+      if (lot.delta > 0) return null;
+      // No journal survives and the record only took stock out, which cannot
+      // have created the lot: it predates the journal, and its row is the balance.
+      return {
+        id: lot.stockId,
+        value: lot.current.value - lot.delta,
+        capital: lot.current.capital,
+      };
     }
 
-    /**
-     * Statements putting one lot back where its surviving events leave it.
-     *
-     * The compensation events land in the same batch, so the row and the journal
-     * have to move together: `stocks` is the projection the catalogue reads, and a
-     * fold of the journal has to agree with it. A lot this record opened nets to
-     * zero rather than disappearing — the fold re-creates any lot that still has an
-     * event, so deleting the row here would only hide it until the next fold.
-     */
+    /** Statements putting one lot back where its surviving events leave it. */
     function restoreLot(lot: TouchedLot, now: number): Statement[] {
-      const value = lot.restored?.value ?? lot.current.value - lot.delta;
+      const touched = touchProduct(lot.productId, now);
+      const restored = restoredLot(lot);
+      if (restored === null) {
+        // Nothing survives and the record put stock *in*: this lot was the
+        // record's own doing, so drop it rather than leave an empty husk.
+        return [
+          { sql: "DELETE FROM stocks WHERE stock_id = $1", bindings: [lot.stockId] },
+          touched,
+        ];
+      }
       return [
         {
           sql: `UPDATE stocks SET
               stock_value = $1, stock_capital = $2, stock_updated_at = $3
             WHERE stock_id = $4`,
-          bindings: [value, voidCapitalOf(lot), now, lot.stockId],
+          bindings: [restored.value, restored.capital, now, lot.stockId],
         },
-        touchProduct(lot.productId, now),
+        touched,
       ];
     }
 
@@ -2593,30 +2566,11 @@ export const RecordLive = Layer.effect(
                   WHERE record_id = $2`,
                 bindings: [now, id],
               },
+              {
+                sql: "DELETE FROM product_events WHERE record_id = $1",
+                bindings: [id],
+              },
             ];
-
-            // The stock movement is undone by *appending* to the journal, never by
-            // deleting from it. `product_events` is append-only on the wire (§5.3),
-            // so an erased event is a deletion the server cannot see — the next
-            // product sync hands it back, and the dead record's stock comes with it.
-            // `stocks` is a projection of this journal (§8.7), so the compensation
-            // is also what keeps every till folding the same balance.
-            //
-            // One compensation per event, on the lot it moved, at the instant it
-            // claims to have moved: a void says that movement never counted.
-            const linked = yield* db
-              .selectMany<LinkedEventRow>(SELECT_LINKED_EVENTS, [id])
-              .pipe(Effect.mapError(dbErrorToRecordError));
-            const lots = yield* touchedLots(id);
-            const voidCapital = new Map(lots.map((lot) => [lot.stockId, voidCapitalOf(lot)]));
-            for (const event of linked) {
-              if (event.stock_id === null) continue;
-              statements.push(
-                voidEventStatement(event, event.stock_id, voidCapital.get(event.stock_id) ?? 0, id),
-              );
-            }
-            for (const lot of lots) statements.push(...restoreLot(lot, now));
-
             const journaled = yield* db
               .selectMany<{ product_id: string }>(SELECT_JOURNALED_PRODUCTS, [id])
               .pipe(Effect.mapError(dbErrorToRecordError));
@@ -2635,6 +2589,9 @@ export const RecordLive = Layer.effect(
               });
             }
             const journaledProducts = new Set(journaled.map((row) => row.product_id));
+            for (const lot of yield* touchedLots(id)) {
+              statements.push(...restoreLot(lot, now));
+            }
 
             // Before record-linked stock events existed, the inventory movement
             // was baked into `stocks` and could not be found by the replay above.
