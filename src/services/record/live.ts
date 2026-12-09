@@ -306,7 +306,7 @@ const SELECT_DISCOUNT_ROWS = `
 const SELECT_LINKED_EVENTS = `
   SELECT product_id, stock_id, product_event_value, product_event_capital
   FROM product_events
-  WHERE record_id = $1
+  WHERE record_id = $1 AND product_event_deleted_at IS NULL
   ORDER BY product_event_created_at ASC, product_event_id ASC`;
 
 const SELECT_METHODS_FOR = (placeholders: string) => `
@@ -514,18 +514,24 @@ const SELECT_SURVIVING_CAPITALS = `
   SELECT product_event_capital AS capital
   FROM product_events
   WHERE stock_id = $1 AND (record_id IS NULL OR record_id <> $2)
+    AND product_event_deleted_at IS NULL
   ORDER BY product_event_created_at ASC, product_event_id ASC`;
 
 // The lots a record moved, with the lot's own row alongside: a lot seeded before
 // the journal reached it (the migration wrote `stocks` directly) has no events of
 // its own to replay, and its row is then the only thing that knows its balance.
+//
+// Only a live event counts as the record's movement: a delete tombstones the rows
+// it wrote, so a second attempt — or a device that pulled the tombstone before
+// running its own delete — finds a delta of zero and moves nothing.
 const SELECT_TOUCHED_LOTS = `
   SELECT DISTINCT pe.stock_id, pe.product_id, s.stock_value, s.stock_capital,
     (SELECT COALESCE(SUM(e.product_event_value), 0) FROM product_events e
-      WHERE e.stock_id = pe.stock_id AND e.record_id = $1) AS record_delta
+      WHERE e.stock_id = pe.stock_id AND e.record_id = $1
+        AND e.product_event_deleted_at IS NULL) AS record_delta
   FROM product_events pe
   JOIN stocks s ON s.stock_id = pe.stock_id
-  WHERE pe.record_id = $1`;
+  WHERE pe.record_id = $1 AND pe.product_event_deleted_at IS NULL`;
 
 // Which products this record's movement is journaled against. A line whose
 // product is missing from this set predates the journal and carries its movement
@@ -2567,8 +2573,15 @@ export const RecordLive = Layer.effect(
                 bindings: [now, id],
               },
               {
-                sql: "DELETE FROM product_events WHERE record_id = $1",
-                bindings: [id],
+                // The journal rows stay and are tombstoned (§5.3, §6.3): the wire
+                // cannot delete an event, and `stocks` is a fold of this table, so
+                // a row erased here is a row another till keeps counting. The
+                // tombstone travels like any other change, and every device's fold
+                // stops counting it — see `rebuildStockStatements`.
+                sql: `UPDATE product_events SET
+                    product_event_deleted_at = $1, product_event_sync_at = NULL
+                  WHERE record_id = $2 AND product_event_deleted_at IS NULL`,
+                bindings: [now, id],
               },
             ];
             const journaled = yield* db

@@ -100,7 +100,7 @@ gzip rules and error envelope as every other v2 route (`SYNC-V2.md` §2).
 | `property` | all rows with `product_id = P`, including tombstones |
 | `listing` | all rows with `product_id = P`, including tombstones |
 | `image` | all rows with `product_id = P`, including tombstones |
-| `product_event` | all events with `product_id = P`; append-only, never deleted |
+| `product_event` | all events with `product_id = P`, **including tombstones** — a tombstone is a row change, and the snapshot is the only place a device that lost its journal can learn about one |
 | `product_category` | all links with `product_id = P`, including tombstones |
 | `category` | none — a group-wide row with no `product_id`; the full product cycle carries it |
 
@@ -348,6 +348,8 @@ rule, no new branch:
 
 - catalog rows: plain LWW on their `*_updated_at`, tie → stored copy wins;
 - `product_event`: insert if absent, `noop` if present, payload not compared;
+  a tombstone (`product_event_deleted_at`) is applied onto a stored row, and a
+  live copy never overwrites one (SYNC-V2 §5.3);
 - one ack per frame, in request order: `applied` / `noop` / `stale`;
 - a `stale` ack carries the server's winning row;
 - one transaction for the whole batch: a `4xx`/`5xx` means nothing landed;

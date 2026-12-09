@@ -133,7 +133,7 @@ If a sentence says "must" without naming a side, it applies to both sides.
 | **soft delete** | a row/record with `*_deleted_at` set; it is still a row, not a missing row |
 | **hard delete** | physically removing a row; v2 does not do this for synced data |
 | **LWW** | last-writer-wins on the entity's `*_updated_at`; a tie goes to the stored copy |
-| **append-only** | insert if absent, `noop` if present; never update or delete |
+| **append-only** | insert if absent, `noop` if present; never update the payload. A journal row (`product_event`) may gain its tombstone — see §5.3 |
 | **merge point A** | the client merges a pulled row/aggregate into its local store |
 | **merge point B** | the server decides a pushed frame against its stored row/aggregate |
 | **merge point C** | the client applies the winner carried by a `stale` ack |
@@ -341,7 +341,7 @@ between groups: `money_bookmark` says nothing about the product log.
 | `method` | `method` | `method_group_change_log` | plain LWW | 5000 / 20000 | 1000 / 1 MB |
 | `social` | `social` | `social_group_change_log` | plain LWW | 5000 / 20000 | 1000 / 1 MB |
 | `extra` | `extra` | `extra_group_change_log` | plain LWW | 5000 / 20000 | 1000 / 1 MB |
-| `product` | `product`, `category`, `product_category`, `product_name`, `property`, `listing`, `image`, `product_event` | `product_group_change_log` | catalog LWW; event append-only | 5000 / 20000 | 1000 / 1 MB |
+| `product` | `product`, `category`, `product_category`, `product_name`, `property`, `listing`, `image`, `product_event` | `product_group_change_log` | catalog LWW; event append-only + tombstone | 5000 / 20000 | 1000 / 1 MB |
 | `combo` | `combo` aggregate (header + `combo_listings`, `combo_extras`, `combo_discounts`) | `combo_group_change_log` | full LWW aggregate | 1000 / 5000 | 1000 frames / 8 MB |
 | `record` | `record` aggregate (header + five child tables) | `record_group_change_log` | full LWW aggregate | 1000 / 5000 | 1000 frames / 8 MB |
 
@@ -981,7 +981,8 @@ The decision depends on the entity's merge kind:
 | plain LWW | `customer`, `supplier`, `method`, `social`, `extra`, the product catalog (`product`, `category`, `product_category`, `product_name`, `property`, `listing`, `image`) | new → `applied`; identical → `noop`; newer `*_updated_at` → `applied`; tie/older → `stale` |
 | money pocket | `pocket` | plain LWW on `pocket_updated_at` |
 | money ledger | `money` | new → `applied`; immutable field differs → `stale`; identical → `noop`; newer `money_updated_at` → `applied` (note + deleted flag); else `stale` |
-| append-only | `product_event` | new id → `applied`; existing id → `noop` (payload not compared) |
+| append-only | `product_event` (insert) | new id → `applied`; existing id → `noop` (payload not compared) |
+| journal | `product_event` (tombstone) | incoming tombstone over a live row → `applied`; live row over a stored tombstone → `stale`; otherwise `noop` |
 | aggregate LWW | `record` | new → `applied`; identical aggregate → `noop`; newer `record_updated_at` → `applied` (header + all five children); tie/older → `stale` |
 | aggregate LWW | `combo` | new → `applied`; identical aggregate → `noop`; newer `combo_updated_at` → `applied` (header + every child set); tie/older → `stale` |
 
@@ -1273,7 +1274,8 @@ Consequences, all intended:
 - for record, compare the **header's** `record_updated_at`: a child edit bumps
   the header, so it is covered;
 - `product_event` has no clock and is append-only (§5.3), so there is nothing to
-  compare and nothing to lose: its acks apply unconditionally;
+  compare and nothing to lose: its acks apply unconditionally — the tombstone's
+  too, which is a change on the same id.
 - a soft delete between send and ack is just another edit — it bumped the clock,
   so the ack is skipped and the tombstone is pushed instead.
 
@@ -1364,16 +1366,38 @@ otherwise (tie or older)                                  → stale (stored wins
   manifest serves. There is no second clock and no second conflict rule — a
   losing device's upload is stored and never served (§8.7.1).
 
-### 5.3 Append-only (`product_event`)
+### 5.3 Journal (`product_event`): append-only, plus a tombstone
 
 ```
-stored == null → applied (insert, allocate seq, append one log entry)
-stored != null → noop    (the id is already recorded; payload not compared)
+stored == null                                                  → applied (insert, allocate seq, log)
+stored.product_event_deleted_at == null,
+  incoming.product_event_deleted_at != null                     → applied (set the tombstone, allocate seq, log)
+stored.product_event_deleted_at != null,
+  incoming.product_event_deleted_at == null                     → stale  (the stored delete stands)
+otherwise                                                       → noop   (payload not compared)
 ```
 
-An event is never updated or deleted. A correction is a **new event** with a
-new id and the opposite `product_event_value` / capital. A duplicate event id
-with a different payload is a client bug; the server does not reconcile it.
+An event's payload is never updated. A correction is a **new event** with a new
+id and the opposite `product_event_value` / capital. A duplicate event id with a
+different payload is a client bug; the server does not reconcile it.
+
+The one edit a row has is its tombstone (`product_event_deleted_at`), because a
+record's deletion has to take the stock movement back (§6.3) and the journal is
+the only thing that says what the movement was. Two properties follow:
+
+- **A delete wins, unconditionally.** There is no clock to compare — the row has
+  none — so the tombstone is not last-writer-wins: once stored, a live copy never
+  brings the event back. A client that sees a live copy over its own tombstone
+  keeps its own, leaves the row dirty, and pushes again (`stale` above).
+- **The payload is immutable, so a delete carries no values.** The server writes
+  `product_event_deleted_at` onto the stored row and leaves every other column
+  exactly as it is. A client applies the same edit and marks the row synced with
+  the delete's own `seq`.
+
+A tombstone is a change like any other: it spends one `seq` and gets one log
+entry, which is how the other devices hear about it. The server does not cascade:
+declaring a record deleted does not touch its events; the client that voids a
+record sends one tombstone per event it owns.
 
 ### 5.4 Money: insert, note, soft delete; never re-price
 
@@ -1576,6 +1600,33 @@ Set `record_deleted_at` and `record_updated_at` to the same timestamp (the
 `record_sync_at = NULL`, and push the whole aggregate. Keep every child row.
 Restoring sets `record_deleted_at = null` with a newer `record_updated_at`.
 
+**The stock movement goes with it.** Every `product_event` the record owns is
+tombstoned — `product_event_deleted_at` set, `product_event_sync_at = NULL` — in
+the same local transaction (§5.3). The rows stay, because the journal is the
+audit and because the wire has no way to remove a row: an event erased here is an
+event another till keeps counting, and `stocks` is a fold of the journal (§8.7),
+so the movement would come back with the next fold. A tombstone travels as an
+ordinary change, and every device's fold stops counting it.
+
+A voided event is not shown on the product page (the history, the performance
+ledger and the opening balance all read live events only), so the movement reads
+as if it never happened, while the row remains for the audit and for an export.
+
+**Every device applies this, not only the one that deleted.** A device that
+receives a record's tombstone voids that record's live events itself, in the same
+transaction as the page, and the rows go out dirty — the same delete, said the
+same way, from a device that never ran the delete. The product group does the
+mirror image: a page that carries an event whose record is already a tombstone
+here voids it as it lands, because this group is pulled before the record group
+and the scoped product sync ignores the bookmark, so the event can arrive
+*after* the tombstone. Neither pass is a repair of a broken row: they are the
+same rule (“an event under a deleted record is void”) applied wherever its two
+halves meet.
+
+Restoring a record does **not** un-tombstone its events: the movement was voided
+by a deliberate act, and bringing the record back is a new decision that writes
+new events. Nothing in the desktop restores a record today.
+
 Removing a line item from an existing record is not a supported workflow: the
 aggregate is the fact. Create a correction record and soft-delete the original.
 
@@ -1602,6 +1653,12 @@ aggregate is the fact. Create a correction record and soft-delete the original.
   push batch; leave the events alone.
 - Record: deleting a record sets `record_deleted_at` and `record_updated_at`,
   keeps all children, and pushes the whole aggregate.
+- Record: the stock reversal is one `product_event` tombstone per journal row the
+  record owns (§5.3, §6.3), sent in the same push as the aggregate. Never erase a
+  synced event: the wire cannot express it.
+- Record: a pulled tombstone voids the record's live events as it lands, and a
+  product page voids an event whose record is already a tombstone — the same rule
+  from both sides, so the state does not depend on which group arrived first.
 - Never hard-delete a synced row/record/child.
 - If a `del` line is ever received, delete the local row/record and its children
   and do not re-push it.
@@ -1644,9 +1701,10 @@ cascade and without a repair write, and no device can destroy another device's
 financial record by deleting a pocket. Only the deleting device's own rows are
 tombstoned, which is exactly what §6.1/§6.2 already describe.
 
-**Events are not orphans.** `product_event` is append-only audit (§5.3, §8.7);
-an event under a deleted product stays, is never hidden by this rule, and is
-never soft-deleted.
+**Events are not orphans.** `product_event` is the journal (§5.3, §8.7): a rule
+that hides a deleted parent's children (this section) never touches it. An event
+is voided only by its own tombstone, which the device that deleted the *record*
+writes (§6.3) — never as a consequence of a deleted product.
 
 **Records are not affected.** The record group is a whole-aggregate LWW (§5.5);
 there is no parent/child state to get out of step.
@@ -2095,7 +2153,7 @@ product_id        TEXT     NOT NULL, non-empty
 image_updated_at  INTEGER  NOT NULL
 image_deleted_at  INTEGER?
 
-product_event (8)   -- append-only journal
+product_event (9)   -- journal: append-only, plus a tombstone
 product_event_id          TEXT     PK, non-empty
 product_event_created_at  INTEGER  NOT NULL   -- event time, NOT a merge clock
 product_event_value       INTEGER  NOT NULL   -- signed stock delta
@@ -2104,6 +2162,7 @@ product_event_note        TEXT     NOT NULL
 product_id                TEXT     NOT NULL, non-empty
 stock_id                  TEXT?              -- opaque, device-local
 record_id                 TEXT?              -- may dangle
+product_event_deleted_at  INTEGER?           -- the movement no longer counts
 ```
 
 #### Merge
@@ -2130,8 +2189,11 @@ record_id                 TEXT?              -- may dangle
   are legal, and `CategoryService` is what refuses a duplicate on one device. A
   duplicate that arrives through sync is kept and shown — dropping it would lose
   a category another till is filing products under.
-- `product_event` — append-only: new id → `applied`; existing id → `noop`
-  (payload not compared).
+- `product_event` — the journal: a new id → `applied`; an incoming tombstone
+  over a live row → `applied` (the delete is the only edit); a live row over a
+  stored tombstone → `stale`; anything else → `noop`, payloads not compared.
+  `product_event_deleted_at` is the one column a change may add to a row that
+  already exists.
 - A `product_name` alias is not the primary name: renaming the primary name
   updates `products`, not `product_names`.
 - One live barcode, property key and alias are rules of the desktop's forms, not
@@ -2150,9 +2212,14 @@ record_id                 TEXT?              -- may dangle
 
 ```
 for each product:
-    qty     = fold(events.product_event_value)                    -- sum of the signed deltas
-    capital = fold(events.product_event_capital)                  -- the newest event that states one
+    qty     = fold(live events.product_event_value)               -- sum of the signed deltas
+    capital = fold(live events.product_event_capital)             -- the newest live event that states one
 ```
+
+**Live** means `product_event_deleted_at IS NULL`. A voided event is history: it
+stays in the journal, but it is not a movement, so it is left out of the sum, out
+of the cost statement and out of the choice of which event is a lot's newest. A
+lot whose events are all voided has nothing left and is not re-created.
 
 `capital` is the `product_event_capital` of the **newest event that states one**. An
 event states a cost when it moves no stock (a capital correction is a delta-0 event,
@@ -2340,7 +2407,8 @@ by `image_id`, `identity` encoding only, three mime types.
 - The client should make a child `product_id` deferrable/check-after-page, so a
   child that arrives before its parent does not fail the page.
 - Deleting a product sends child tombstones in the same batch (§6.2).
-- A product event is never edited or deleted; a correction is a new event.
+- A product event's payload is never edited; its tombstone is the one exception
+  (§5.3, §6.3).
 - A child created on another device after the delete is an **orphan**: kept,
   hidden from live views, and visible again if the product is restored (§6.6).
   The events are never hidden by this rule and are never deleted.
@@ -2358,6 +2426,9 @@ upload, manifest page 5000 / 20000 (§8.7.1).
 - Every column of each dictionary; `listing_code` is `null` or a non-empty
   string (`""` is `bad_frame`).
 - A product event id to be unique; a replayed id is `noop`.
+- A product event tombstone to be accepted on a row that exists, with the payload
+  unchanged: it is the only edit an event has, and it is how a deleted record's
+  stock movement is taken back (§5.3, §6.3).
 - Soft deletes for a deleted product's children, in the same batch.
 - No expectation that a cross-group reference exists.
 - For image bytes: an upload only for an `image_id` that already exists, with a
@@ -2371,8 +2442,9 @@ upload, manifest page 5000 / 20000 (§8.7.1).
   that entity's `*_updated_at` and set its `*_sync_at = NULL`.
 - A listing/property/image/alias edit dirties only that child row, not the
   product header.
-- A new `product_event` sets `product_event_sync_at = NULL`; never edit or
-  delete an event. A correction is a new event.
+- A new `product_event` sets `product_event_sync_at = NULL`; never edit an
+  event's payload. A correction is a new event; the only edit is the tombstone
+  that voids one (§5.3).
 - Push in the order `product` → `product_name` → `property` → `listing` →
   `image` → `product_event`.
 - Rebuild `stocks` from the event journal in `(created_at, id)` order, not pull
@@ -2765,7 +2837,7 @@ The entity map:
 | `property` | product | row | `property_updated_at` | `property_sync_at` |
 | `listing` | product | row | `listing_updated_at` | `listing_sync_at` |
 | `image` | product | row | `image_updated_at` | `image_sync_at` |
-| `product_event` | product | row, append-only | none; `product_event_created_at` is event time | `product_event_sync_at` |
+| `product_event` | product | row, append-only + tombstone | none; `product_event_created_at` is event time | `product_event_sync_at` |
 | `combo` | combo | aggregate header | `combo_updated_at` | `combo_sync_at` |
 | `combo_listings` | combo | child of the aggregate | none | none |
 | `combo_extras` | combo | child of the aggregate | none | none |
@@ -3549,13 +3621,19 @@ one that takes a single run.
 #### `product`
 
 - [ ] catalog merge is plain LWW; tie → stored wins
-- [ ] event merge is insert-or-ignore by `product_event_id`; never edit an event
-- [ ] stock projection is rebuilt in `(created_at, id)` order, not pull order
+- [ ] event merge is insert-or-ignore by `product_event_id`, plus the tombstone:
+      an incoming `product_event_deleted_at` over a live row is applied, a live
+      copy never resurrects one; never edit any other column of an event
+- [ ] stock projection is rebuilt from **live** events only
+      (`product_event_deleted_at IS NULL`), in `(created_at, id)` order, not pull
+      order
 - [ ] `stock_id` is stored, never joined; `record_id` may dangle
 - [ ] image rows apply even when the file is missing (placeholder)
 - [ ] deleting a product sends child tombstones in the same batch
 - [ ] a child created after the delete is kept, hidden, and reappears on restore
-      (§6.6); events are never hidden or deleted
+      (§6.6); events are never hidden or deleted by *that* rule
+- [ ] deleting a record tombstones its events (§6.3), and the tombstone is pushed
+      in the same batch as the record's aggregate
 - [ ] `listing_code` is `null`, never `""`
 
 #### `product` — image bytes (only if the client implements §8.7.1)
@@ -3637,8 +3715,29 @@ crosses the wire.
 - Money: compare the immutable fields before the clock; build the accepted row
   from the stored immutable columns + the accepted note/deleted flag.
 - Product event: insert if absent; `noop` if present, regardless of payload.
+- Product event tombstone: apply it onto the stored row — set the column, leave
+  every other one alone, allocate `seq`, log it — unless the stored row is already
+  tombstoned, which is a `noop`. A live incoming copy never overwrites a stored
+  tombstone.
 - Record: replace the header and all five child sets; validate global child key
   ownership before writing; one log entry per aggregate; stream acks.
+
+**Rollout of the tombstone.** `product_event_deleted_at` is a ninth column on a
+row that used to have eight, so both sides have to agree about it:
+
+- the server must **accept** the column on a push (store it; `null` is a live
+  row) and **send** it on every pull line and every scoped product snapshot;
+- a client that has not been updated yet sends eight columns. Until the fleet is
+  on a build that sends nine, the server should treat a *missing*
+  `product_event_deleted_at` on a push as `null` rather than `bad_frame`: a
+  `bad_frame` would strand the old client's product group for good, because the
+  owed frame never becomes sendable;
+- deploy the server first. A new client cannot talk to an old server at all —
+  the missing column on a pull line is a required column, i.e. `bad_frame`, and
+  the product group stalls.
+
+A live row never resurrects a tombstoned one, so the worst a mixed fleet can do
+is *not know* about a delete yet — never disagree about it later.
 
 ### 12.5 Tests that must exist
 
@@ -3647,6 +3746,8 @@ Unit:
 - merge decisions for every kind: new, identical, newer, tie, older;
 - money immutable-field conflict;
 - product event replay;
+- product event tombstone: applied onto a stored row, `noop` when already
+  tombstoned, and never overwritten by a live copy;
 - record `sameAggregate` header/child/reorder/null-vs-empty/numeric equality;
 - parser: every column required, every type, empty PK, `listing_code: ""`,
   unknown entity, missing/unknown `ch`, duplicate child PK, stolen child PK;
@@ -3782,7 +3883,7 @@ bun run db:backfill-product
 **When the journal joined an existing catalog group:** a client whose
 `product_bookmark` already advanced past older event seqs must reset
 `product_bookmark = 0` once and re-pull the group. The merge is idempotent
-(LWW + insert-or-ignore), so this is safe.
+(LWW + insert-or-ignore + the tombstone), so this is safe.
 
 **Image bytes need no backfill.** There is nothing to seed: a blob exists only
 once a device uploads it, and the client's bookkeeping is derived from the row's
@@ -4209,7 +4310,7 @@ drop the batch.
 | `property` | `properties` | `property_id` | 5: id, product_id, key, value, updated_at, deleted_at |
 | `listing` | `listings` | `listing_id` | 9: id, product_id, name, price, unit, kind, code?, updated_at, deleted_at |
 | `image` | `images` | `image_id` | 7: id, order, name, mime, product_id, updated_at, deleted_at |
-| `product_event` | `product_events` | `product_event_id` | 8: id, created_at, value, capital, note, product_id, stock_id?, record_id? |
+| `product_event` | `product_events` | `product_event_id` | 9: id, created_at, value, capital, note, product_id, stock_id?, record_id?, deleted_at? |
 | `combo` | `combos` | `combo_id` | 7: id, name, active, cover_name?, cover_mime?, updated_at, deleted_at |
 | `combo_listings` | `combo_listings` | `combo_listing_id` | 5 inside the aggregate: id, listing_id, qty, order |
 | `combo_extras` | `combo_extras` | `combo_extra_id` | 4 inside the aggregate: id, extra_id, order |
@@ -4321,6 +4422,9 @@ the record header's `record_updated_at`), and `dirty` is `*_sync_at`.
 | M12 | `pocket_id` differs | `stale` |
 | M13 | `product_event` id not stored | `applied`, one new log entry |
 | M14 | `product_event` id already stored, different payload | `noop`; payload not compared |
+| M14a | `product_event` stored live, incoming tombstoned | `applied`: the column is set, every other one is left as stored, one log entry |
+| M14b | `product_event` stored tombstoned, incoming live | `stale` with the stored row; a live copy never resurrects an event |
+| M14c | `product_event` stored tombstoned, incoming tombstoned | `noop` |
 | M15 | record aggregate: same children in a different array order | identical aggregate → `noop` |
 | M16 | record aggregate: one child omitted, newer clock | `applied`; the child is deleted (children are replaced wholesale) |
 | M17 | record aggregate: newer clock, header and children changed | `applied`; all five child sets replaced |

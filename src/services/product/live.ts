@@ -464,7 +464,14 @@ const SELECT_SALES = `
     AND r.record_paid_at >= $2 AND r.record_paid_at < $3
   ORDER BY r.record_paid_at ASC`;
 const SELECT_STOCK_OPENING =
-  "SELECT COALESCE(SUM(product_event_value), 0) AS delta FROM product_events WHERE product_id = $1 AND product_event_created_at < $2";
+  "SELECT COALESCE(SUM(product_event_value), 0) AS delta FROM product_events WHERE product_id = $1 AND product_event_deleted_at IS NULL AND product_event_created_at < $2";
+/**
+ * A voided event is history, not a movement (§5.3, §6.3): deleting a record
+ * tombstones the journal rows it wrote, and the fold already leaves them out. The
+ * page has to agree with the fold, or the ledger would explain a stock figure with
+ * a movement that no longer counts.
+ */
+const LIVE_EVENT = "product_event_deleted_at IS NULL";
 /**
  * The price the line was sold at, for the movement this event is.
  *
@@ -483,7 +490,7 @@ const EVENT_PRICE_SQL = `(
 const SELECT_STOCK_EVENTS =
   "SELECT product_event_id, product_event_created_at, product_event_value, product_event_capital, product_event_note, product_id, stock_id, record_id, " +
   EVENT_PRICE_SQL +
-  " FROM product_events WHERE product_id = $1 AND product_event_created_at >= $2 AND product_event_created_at < $3 ORDER BY product_event_created_at ASC";
+  ` FROM product_events WHERE product_id = $1 AND ${LIVE_EVENT} AND product_event_created_at >= $2 AND product_event_created_at < $3 ORDER BY product_event_created_at ASC`;
 
 export const ProductLive = Layer.effect(
   ProductService,
@@ -1409,6 +1416,7 @@ export const ProductLive = Layer.effect(
                   ${EVENT_PRICE_SQL}
                 FROM product_events
                 WHERE product_id = $1
+                  AND ${LIVE_EVENT}
                   AND (
                     $2 IS NULL
                     OR product_event_created_at < $2

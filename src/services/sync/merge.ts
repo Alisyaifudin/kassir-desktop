@@ -56,6 +56,9 @@ import {
   selectChildrenByRecordsSql,
   upsertAggregateStatements,
   upsertIfNewerStatement,
+  voidEventStatement,
+  voidEventsOfRecordsStatement,
+  voidOrphanEventsStatement,
 } from "./sql";
 
 type DatabaseServiceImpl = Context.Tag.Service<typeof DatabaseService>;
@@ -148,9 +151,22 @@ const MONEY_IMMUTABLE = ["timestamp", "money_value", "pocket_id"] as const;
  * - `money`: an immutable financial field differs → `stale` (the ledger never
  *   re-prices); otherwise the plain rule.
  * - `append`: the id is the whole identity — present → `noop`, absent → insert.
+ * - `journal`: append-only plus the tombstone (§5.3). A delete is the only edit,
+ *   so an incoming tombstone over a live row is `applied`; a live row over a
+ *   tombstone is `stale` (this device keeps its delete and pushes it again — the
+ *   incoming row is the copy that has not heard about it yet); anything else is
+ *   `noop`, payloads not compared.
  */
 export function decide(def: EntityDef, local: WireRow, incoming: WireRow): MergeDecision {
   if (def.kind === "append") return "noop";
+  if (def.kind === "journal") {
+    const deletedAt = def.deletedAt;
+    if (deletedAt === null) return "noop";
+    const incomingDeleted = value(incoming[deletedAt]) !== null;
+    const localDeleted = value(local[deletedAt]) !== null;
+    if (incomingDeleted && !localDeleted) return "applied";
+    return localDeleted && !incomingDeleted ? "stale" : "noop";
+  }
   if (def.kind === "money") {
     const revalued = MONEY_IMMUTABLE.some(
       (column) => value(local[column]) !== value(incoming[column]),
@@ -489,7 +505,7 @@ function planRow(
 ): MergeDecision {
   if (local === undefined) {
     statements.push(
-      def.kind === "append"
+      def.kind === "append" || def.kind === "journal"
         ? insertIfAbsentStatement(def, incoming, seq)
         : upsertIfNewerStatement(def, incoming, seq),
     );
@@ -499,7 +515,11 @@ function planRow(
   const decision = decide(def, local, incoming);
   stats[decision] += 1;
   if (decision === "applied") {
-    statements.push(upsertIfNewerStatement(def, incoming, seq));
+    statements.push(
+      def.kind === "journal"
+        ? voidEventStatement(def, incoming, seq)
+        : upsertIfNewerStatement(def, incoming, seq),
+    );
   } else if (decision === "noop") {
     statements.push(markSyncedStatement(def, idOf(def, incoming), seq, clockOf(def, incoming)));
   }
@@ -526,13 +546,47 @@ export function mergePage(
   parked: readonly ParkedMoney[] = [],
   /** The commit unit: the page's rows, its parked rows and its bookmark together. */
   commit?: { bookmark: number },
-): Effect.Effect<{ stats: MergeStats; decisions: MergeDecisions; parked: ParkedMoney[] }, SyncError> {
+): Effect.Effect<
+  { stats: MergeStats; decisions: MergeDecisions; parked: ParkedMoney[]; stockChanged: boolean },
+  SyncError
+> {
   return Effect.gen(function* () {
     const stats: MergeStats = { applied: 0, noop: 0, stale: 0, parked: 0 };
     const decisions: MergeDecisions = new Map();
     const statements: MergeStatement[] = [];
     const defs = GROUPS[group];
     const aggregateDef = defs.entities.find((entry) => entry.kind === "aggregate");
+    const eventDef = TABLES["product_event"];
+    const recordDef = TABLES["record"];
+    // Products whose stock this page changes for a reason other than their own
+    // journal rows: a record's tombstone voids the movement it wrote.
+    const tombstonedProducts = new Set<string>();
+    let stockChanged = false;
+
+    /**
+     * The journal repair a record's tombstone owes (§5.3, §6.3).
+     *
+     * The device that deletes a record voids its events itself; this is the other
+     * side — a tombstone arriving from another till has already taken the movement
+     * back over there, and this device has to reach the same state even though it
+     * never ran the delete.
+     */
+    const voidTombstonedRecord = (aggregate: { row: WireRow; children: WireChildren }): void => {
+      const deletedAt = aggregateDef?.deletedAt;
+      if (aggregateDef !== recordDef || deletedAt === null || deletedAt === undefined) return;
+      const gone = aggregate.row[deletedAt];
+      if (gone === null || gone === undefined) return;
+      const id = String(aggregate.row[aggregateDef.pk]);
+      if (eventDef !== undefined) {
+        statements.push(...voidEventsOfRecordsStatement(eventDef, [id], Number(gone)));
+      }
+      for (const child of aggregate.children["record_listings"] ?? []) {
+        const productId = child["product_id"];
+        if (productId !== null && productId !== undefined) {
+          tombstonedProducts.add(String(productId));
+        }
+      }
+    };
 
     const local = yield* readLocal(deps.db, group, idsIn(group, page, parked));
 
@@ -563,6 +617,7 @@ export function mergePage(
           );
           stats.applied += 1;
           decisions.set(aggregate.seq, "applied");
+          voidTombstonedRecord(aggregate);
           continue;
         }
         const decision = decideAggregate(
@@ -579,6 +634,7 @@ export function mergePage(
           statements.push(
             ...upsertAggregateStatements(aggregateDef, aggregate.row, aggregate.children, aggregate.seq),
           );
+          voidTombstonedRecord(aggregate);
         } else if (decision === "noop") {
           statements.push(
             markAggregateSyncedStatement(
@@ -590,6 +646,13 @@ export function mergePage(
           );
         }
       }
+    }
+
+    // A record's tombstone voids the movement it wrote, so the products whose
+    // journal it touches are folded like any other stock change.
+    if (tombstonedProducts.size > 0) {
+      statements.push(...(yield* stockFoldStatements(deps.db, [...tombstonedProducts])));
+      stockChanged = true;
     }
 
     // Row entities, in dependency order.
@@ -671,13 +734,20 @@ export function mergePage(
     // four thousand rows of a catalogue page) was folded when its events landed,
     // and re-deriving it costs seconds per page on a shop-sized journal.
     if (group === "product") {
+      // An event can arrive *after* the tombstone that voids it: this group is
+      // pulled before the record group in a cycle, and the scoped product sync
+      // ignores the bookmark. The row records that state, so the repair goes in
+      // before the fold that has to see it.
+      if (appliedEvents.size > 0 && eventDef !== undefined) {
+        statements.push(...voidOrphanEventsStatement(eventDef, [...appliedEvents]));
+      }
       const unfolded =
         appliedProducts.size === 0
           ? []
           : yield* productsWithUnfoldedLots(deps.db, [...appliedProducts]);
-      statements.push(
-        ...(yield* stockFoldStatements(deps.db, [...appliedEvents, ...unfolded])),
-      );
+      const folded = [...appliedEvents, ...unfolded];
+      statements.push(...(yield* stockFoldStatements(deps.db, folded)));
+      if (folded.length > 0) stockChanged = true;
     }
 
     // §9.4.1: the rows, the parked rows and the bookmark are one transaction. A
@@ -689,7 +759,7 @@ export function mergePage(
     }
 
     yield* deps.execute(statements, group);
-    return { stats, decisions, parked: [...parkedNext] };
+    return { stats, decisions, parked: [...parkedNext], stockChanged };
   });
 }
 

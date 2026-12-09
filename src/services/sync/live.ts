@@ -1253,6 +1253,11 @@ export const SyncLive = Layer.effect(
               );
               parked = merged.parked;
               if (!echoPage) yield* refreshGroup(group);
+              // A record's tombstone voids journal rows, so the catalogue's cached
+              // stock is stale even though this page carried no product row.
+              if (!echoPage && merged.stockChanged && group !== "product") {
+                yield* refreshGroup("product");
+              }
 
               // The page's lines, written **after** its transaction committed: a
               // line may say "downloaded" only for data that is on disk, and a

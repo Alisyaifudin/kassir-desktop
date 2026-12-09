@@ -19,6 +19,7 @@ import type { Statement } from "../db";
 import {
   GROUPS,
   childrenOf,
+  idOf,
   type ChildDef,
   type EntityDef,
   type SyncGroup,
@@ -96,6 +97,29 @@ export function insertIfAbsentStatement(def: EntityDef, row: WireRow, syncAt: nu
     sql: `INSERT INTO ${def.table} (${columns.join(", ")}) VALUES (${placeholders(columns.length)})
       ON CONFLICT(${def.pk}) DO NOTHING`,
     bindings: rowBindings(def, row, syncAt),
+  };
+}
+
+/**
+ * Applies a pulled tombstone to a journal row (§5.3).
+ *
+ * The tombstone is the one edit an event has: the payload is immutable, so only
+ * `*_deleted_at` (and the sync marker) may move, and only onto a row that is
+ * still live. A targeted `UPDATE` rather than the row upsert, because there is no
+ * clock to compare and nothing else on the row can change.
+ *
+ * `syncAt` is the seq the frame carried: the delete is a change like any other,
+ * so its own seq is what marks this device as having it.
+ */
+export function voidEventStatement(def: EntityDef, row: WireRow, syncAt: number): Statement {
+  const deletedAt = def.deletedAt;
+  if (deletedAt === null) {
+    return markSyncedStatement(def, idOf(def, row), syncAt, 0);
+  }
+  return {
+    sql: `UPDATE ${def.table} SET ${deletedAt} = $1, ${def.syncAt} = $2
+      WHERE ${def.pk} = $3 AND ${deletedAt} IS NULL`,
+    bindings: [row[deletedAt] ?? null, syncAt, String(row[def.pk])],
   };
 }
 
@@ -453,13 +477,13 @@ export function deleteAggregateStatements(def: EntityDef, id: string): Statement
 // The product stock projection (§8.7)
 // ============================================================================
 
-/** Bound on one rebuild's `IN (...)` list, well under SQLite's variable cap. */
-const STOCK_CHUNK = 200;
+/** Bound on one `IN (...)` list, well under SQLite's variable cap. */
+const LIST_CHUNK = 200;
 
-function stockChunks(ids: readonly string[]): string[][] {
+function listChunks(ids: readonly string[]): string[][] {
   const out: string[][] = [];
-  for (let start = 0; start < ids.length; start += STOCK_CHUNK) {
-    out.push(ids.slice(start, start + STOCK_CHUNK));
+  for (let start = 0; start < ids.length; start += LIST_CHUNK) {
+    out.push(ids.slice(start, start + LIST_CHUNK));
   }
   return out;
 }
@@ -483,12 +507,16 @@ function stockChunks(ids: readonly string[]): string[][] {
  *
  * `stockId` is a column reference — `e.stock_id` in the fold, `s.stock_id` in the
  * drift report — and `fallback` is what to use when no event says anything.
+ *
+ * Only a live event states anything: a voided one (§6.3) is history, and its cost
+ * must not outrank the movement that is still standing.
  */
 export function journalCapitalSql(stockId: string, fallback: string): string {
   return `COALESCE(
     (SELECT c.product_event_capital
        FROM product_events c
       WHERE c.stock_id = ${stockId}
+        AND c.product_event_deleted_at IS NULL
         AND (c.product_event_value = 0 OR c.product_event_capital <> 0)
       ORDER BY c.product_event_created_at DESC,
                CASE WHEN c.product_event_value = 0 THEN 0 ELSE 1 END,
@@ -509,10 +537,17 @@ export function journalCapitalSql(stockId: string, fallback: string): string {
  * - `stock_capital` = what the journal states, per `journalCapitalSql`;
  * - `stock_created_at` = the oldest event's time.
  *
- * Only lots that have at least one event are touched, so a lot the journal never
- * described (a pre-journal balance) is left exactly as it is. Products that have
- * not arrived yet are skipped, so a child-before-parent page cannot trip the
- * `stocks.product_id` foreign key.
+ * Only **live** events count. A voided event (its record was deleted, §6.3) is
+ * still in the journal — the wire has no way to remove a row — but it is not a
+ * movement any more, so it is left out of the sum, out of the cost statement, and
+ * out of the choice of which event is a lot's newest. A lot whose events are all
+ * voided is therefore not re-inserted, which is what drops the lot a deleted
+ * purchase opened.
+ *
+ * Only lots that have at least one **live** event are touched, so a lot the
+ * journal never described (a pre-journal balance) is left exactly as it is.
+ * Products that have not arrived yet are skipped, so a child-before-parent page
+ * cannot trip the `stocks.product_id` foreign key.
  *
  * Idempotent: the delete and the re-insert are in one statement pair, and the
  * fold is over the whole journal for the lot, so re-pulling a page recomputes the
@@ -520,7 +555,7 @@ export function journalCapitalSql(stockId: string, fallback: string): string {
  */
 export function rebuildStockStatements(productIds: readonly string[]): Statement[] {
   const statements: Statement[] = [];
-  for (const slice of stockChunks(productIds)) {
+  for (const slice of listChunks(productIds)) {
     if (slice.length === 0) continue;
     const list = slice.map((_, index) => `$${index + 1}`).join(", ");
     statements.push({
@@ -542,17 +577,20 @@ export function rebuildStockStatements(productIds: readonly string[]): Statement
         SELECT
           e.stock_id,
           e.product_id,
-          (SELECT SUM(v.product_event_value) FROM product_events v WHERE v.stock_id = e.stock_id),
+          (SELECT SUM(v.product_event_value) FROM product_events v
+            WHERE v.stock_id = e.stock_id AND v.product_event_deleted_at IS NULL),
           ${journalCapitalSql("e.stock_id", "e.product_event_capital")},
           (SELECT MIN(m.product_event_created_at) FROM product_events m WHERE m.stock_id = e.stock_id),
           (SELECT MAX(m.product_event_created_at) FROM product_events m WHERE m.stock_id = e.stock_id)
         FROM product_events e
         WHERE e.stock_id IS NOT NULL
           AND e.product_id IN (${list})
+          AND e.product_event_deleted_at IS NULL
           AND EXISTS (SELECT 1 FROM products p WHERE p.product_id = e.product_id)
           AND NOT EXISTS (
             SELECT 1 FROM product_events n
             WHERE n.stock_id = e.stock_id
+              AND n.product_event_deleted_at IS NULL
               AND (
                 n.product_event_created_at > e.product_event_created_at
                 OR (n.product_event_created_at = e.product_event_created_at
@@ -563,6 +601,67 @@ export function rebuildStockStatements(productIds: readonly string[]): Statement
     });
   }
   return statements;
+}
+
+/**
+ * Tombstones the live journal rows these records own (§5.3, §6.3).
+ *
+ * This is the repair for a delete this device did not perform: a record's
+ * tombstone arriving from another till has already voided its movement over
+ * there, and this device has to say the same thing even if it never ran the
+ * delete itself. The rows go out dirty, so the tombstone reaches the server like
+ * any other change.
+ *
+ * Idempotent (`IS NULL` guard), so a page that names the same record twice, or a
+ * device that already voided them, writes nothing.
+ */
+export function voidEventsOfRecordsStatement(
+  def: EntityDef,
+  recordIds: readonly string[],
+  at: number,
+): Statement[] {
+  const deletedAt = def.deletedAt;
+  if (deletedAt === null) return [];
+  return listChunks(recordIds).map((slice) => ({
+    sql: `UPDATE ${def.table} SET ${deletedAt} = $1, ${def.syncAt} = NULL
+      WHERE ${deletedAt} IS NULL AND ${def.table}.record_id IN (${slice
+        .map((_, index) => `$${index + 2}`)
+        .join(", ")})`,
+    bindings: [at, ...slice],
+  }));
+}
+
+/**
+ * Tombstones the live journal rows of these products whose record is a tombstone
+ * on this device.
+ *
+ * The product group is pulled before the record group, and a scoped product sync
+ * ignores the bookmark, so an event can arrive **after** the tombstone that voids
+ * it. Nothing else would repair that: the migration runs once, and the server
+ * still serves the row live if no device ever pushed its tombstone. An event
+ * under a deleted record is void either way, so the merge says so.
+ *
+ * This is the one read the product group makes of `records` — visibility of an
+event depends on its record's tombstone, and the alternative (a stock figure no
+sale explains) is the bug this exists to prevent.
+ */
+export function voidOrphanEventsStatement(
+  def: EntityDef,
+  productIds: readonly string[],
+): Statement[] {
+  const deletedAt = def.deletedAt;
+  if (deletedAt === null) return [];
+  return listChunks(productIds).map((slice) => ({
+    sql: `UPDATE ${def.table} SET
+        ${deletedAt} = (SELECT r.record_deleted_at FROM records r
+          WHERE r.record_id = ${def.table}.record_id),
+        ${def.syncAt} = NULL
+      WHERE ${deletedAt} IS NULL
+        AND product_id IN (${slice.map((_, index) => `$${index + 1}`).join(", ")})
+        AND record_id IN (
+          SELECT record_id FROM records WHERE record_deleted_at IS NOT NULL)`,
+    bindings: [...slice],
+  }));
 }
 
 // ============================================================================

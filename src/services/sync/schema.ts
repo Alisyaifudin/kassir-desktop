@@ -58,9 +58,12 @@ export const SYNC_GROUPS: readonly SyncGroup[] = [
  * - `money` — the ledger rule: immutable financial fields, editable note and
  *   tombstone.
  * - `append` — insert if absent, `noop` if present; never update.
+ * - `journal` — append-only **plus one edit**: a delete always wins (§5.3). The
+ *   row is otherwise immutable, so the tombstone is the only thing a later push
+ *   may add, and no clock is involved.
  * - `aggregate` — the record: header plus five child sets, replaced wholesale.
  */
-export type MergeKind = "lww" | "money" | "append" | "aggregate";
+export type MergeKind = "lww" | "money" | "append" | "journal" | "aggregate";
 
 /** One entity's contract: where it lives, how it is keyed, what travels. */
 export type EntityDef = {
@@ -592,13 +595,16 @@ export const TABLES: Record<string, EntityDef> = {
       "product_id",
       "stock_id",
       "record_id",
+      "product_event_deleted_at",
     ],
-    ["stock_id", "record_id"],
+    ["stock_id", "record_id", "product_event_deleted_at"],
     // Append-only: `product_event_created_at` is the event time, not a clock.
+    // The one edit a row has is its tombstone (`product_event_deleted_at`), which
+    // wins over a live copy and needs no clock to do it.
     null,
-    null,
+    "product_event_deleted_at",
     "product_event_sync_at",
-    "append",
+    "journal",
     "product_event_created_at, product_event_id",
   ),
   combo: row(
