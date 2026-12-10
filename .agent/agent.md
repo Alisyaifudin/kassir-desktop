@@ -63,6 +63,50 @@ Write **one line** — `want me to run e2e/pos-cart (~7 s)?` — and stop there.
 Before every command ask: *would the user be annoyed if this took 60 seconds?*
 If yes — ask first. When in doubt, the answer to "should I run this?" is **no**.
 
+## ⛔ Hard Rule #1 — every commit bumps the version, in six places
+
+**No `git commit` without a version bump in the same commit.** Not for a fix, not
+for a test-only change, not for a comment, not for a revert. The bump rides along
+with the change; it is never a commit of its own (a commit that only bumps is a
+commit that forgot to bump the one before it).
+
+The patch number moves (`8.18.28` → `8.18.29`), and the string must be **identical
+in all six references** — miss one and the About panel, the installer, the crate
+and the spec name different versions:
+
+| # | site | what moves |
+| --- | --- | --- |
+| 1 | `package.json` | `"version"` |
+| 2 | `src/lib/constants.ts` | `export const version = "…"` — printed by Login and Setting |
+| 3 | `src-tauri/tauri.conf.json` | `"version"` — what the installer and the updater report |
+| 4 | `src-tauri/Cargo.toml` | `[package] version` — the crate's own version |
+| 5 | `src-tauri/Cargo.lock` | the `kassir` package entry's `version` — a stale one breaks a `--locked` build |
+| 6 | `specification.xml` | `<version>` **plus** the `version` and `package.version` build entries (three lines) |
+
+Then prove it, before committing:
+
+```bash
+grep -rn "<old version>" package.json src/lib/constants.ts src-tauri/tauri.conf.json \
+  src-tauri/Cargo.toml src-tauri/Cargo.lock specification.xml   # must print nothing
+bun test src/lib/version-sync.test.ts                            # fails if any two disagree
+```
+
+**Why this is a hard rule and not a chore.** The release is keyed on the version:
+`windows-release.yml` runs on every push to `master`, and `tauri-action` names the
+release `v__VERSION__`, read from `package.json`. A push that does not bump
+rebuilds the tag that already exists, so the build goes green, the artefacts change
+and **no new release appears**. Two commits (`335ce4db`, `7ee47fdb`) shipped that
+way and needed a catch-up bump; the cost was that a tested fix looked unreleased.
+
+Notes:
+
+- A release from a push to `master` is created as a **draft** (`releaseDraft`); it
+  has to be published from the Releases page (or run the workflow manually with
+  `draft: false`).
+- A push whose only changes are `**/*.md` is ignored by the workflow, so it
+  produces no build — the bump still happens (this rule has no exceptions), it just
+  leaves no release behind.
+
 ## 🛠️ Technology Stack
 - **Framework**: React 19 (Functional components, Hooks)
 - **Styling**: Tailwind CSS 4 + shadcn/ui (Radix primitives)
@@ -375,28 +419,8 @@ Logs to both `console` and Tauri's log plugin.
 
 ## 🔖 Commits & Version Bumps
 
-Whenever the user asks for a `git commit`, **bump the version first**, and let the
-bump ride in that same commit as the change. The patch number moves on every commit
-(`8.18.14` → `8.18.15`) and the version string must be **identical in all four
-references**:
-
-| reference | where |
-| --- | --- |
-| `package.json` | `"version"` |
-| `src/lib/constants.ts` | `export const version = "…"` (printed by Login and Setting) |
-| `src-tauri/tauri.conf.json` | `"version"` — what the installer and the updater report |
-| `src-tauri/Cargo.toml` | `[package] version` — the crate's own version |
-
-Two more files follow the bump and are easy to leave behind:
-
-- `src-tauri/Cargo.lock` — the `kassir` package entry carries its own copy; a stale
-  one breaks a `--locked` build.
-- `specification.xml` — `<version>` plus the `version` / `package.version` build
-  entries.
-
-What must not happen is the four references disagreeing: the About panel, the
-installer and the crate would then all name different versions. Grep the old number
-across those six files before committing — it should come back empty.
+Covered by **⛔ Hard Rule #1** above: every commit bumps the patch in the six
+listed places, and `src/lib/version-sync.test.ts` fails if any two disagree.
 
 ---
 
