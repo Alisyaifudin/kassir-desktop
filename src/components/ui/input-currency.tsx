@@ -145,24 +145,44 @@ export function InputCurrency({
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     const el = event.currentTarget;
-    const index = rawIndexAt(format(raw), el.selectionStart ?? raw.length);
+    const display = format(raw);
+    const at = rawIndexAt(display, el.selectionStart ?? raw.length);
+    // A selection ends at a second raw index. It is not decoration: the settle
+    // strip selects the whole amount when its editor opens (F2 on a sale), so
+    // typing replaces it — and Backspace has to empty it, not hit the `at > 0`
+    // guard and do nothing.
+    const to = rawIndexAt(display, el.selectionEnd ?? el.selectionStart ?? raw.length);
+    const selected = to > at;
+
+    /** Drop the selection, or the one raw character before/after the caret. */
+    function remove(back: boolean) {
+      if (selected) {
+        apply(raw.slice(0, at) + raw.slice(to), at);
+        return;
+      }
+      if (back) {
+        if (at > 0) apply(raw.slice(0, at - 1) + raw.slice(at), at - 1);
+        return;
+      }
+      if (at < raw.length) apply(raw.slice(0, at) + raw.slice(at + 1), at);
+    }
 
     switch (event.key) {
       case "ArrowLeft":
         event.preventDefault();
-        place(index - 1);
+        place(selected ? at : at - 1);
         return;
       case "ArrowRight":
         event.preventDefault();
-        place(index + 1);
+        place(selected ? to : at + 1);
         return;
       case "Backspace":
         event.preventDefault();
-        if (index > 0) apply(raw.slice(0, index - 1) + raw.slice(index), index - 1);
+        remove(true);
         return;
       case "Delete":
         event.preventDefault();
-        if (index < raw.length) apply(raw.slice(0, index) + raw.slice(index + 1), index);
+        remove(false);
         return;
       case "Home":
         event.preventDefault();
@@ -173,15 +193,18 @@ export function InputCurrency({
         place(raw.length);
         return;
       case ".":
-      case ",":
+      case ",": {
         event.preventDefault();
-        if (!raw.includes(",")) {
-          // An empty or sign-only field gets its leading zero first.
-          const base = raw === "-" || raw === "" ? `${raw}0` : raw;
-          const at = raw === "-" || raw === "" ? base.length : index;
-          apply(`${base.slice(0, at)},${base.slice(at)}`, at + 1);
-        }
+        // A typed separator replaces a selection, as any other character does.
+        const base = selected ? raw.slice(0, at) + raw.slice(to) : raw;
+        if (base.includes(",")) return;
+        // An empty or sign-only field gets its leading zero first.
+        const empty = base === "-" || base === "";
+        const head = empty ? `${base}0` : base;
+        const caretAt = empty ? head.length : at;
+        apply(`${head.slice(0, caretAt)},${head.slice(caretAt)}`, caretAt + 1);
         return;
+      }
     }
   }
 

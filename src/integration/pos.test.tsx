@@ -258,6 +258,39 @@ describe("the payment strip", () => {
     ).toBe(10_000);
   });
 
+  test("F2 lands on the amount with all of it selected, and Backspace clears it", async () => {
+    // The settle key selects the whole amount so typing replaces it. Backspace on
+    // that selection used to do nothing (the caret reads as raw index 0, and the
+    // handler only deleted "before" a caret), leaving the old figure in place.
+    renderTill("pos");
+    await ready();
+    await scan("Kopi");
+    await waitFor(() => expect(grand()).toBe("Rp10.000"));
+    await setTender("incoming", 10_000);
+    await waitFor(() => expect((bayar() as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.keyDown(document.body, { key: "F2" });
+
+    const amount = await waitFor(() => {
+      const el = document.getElementById("payment-amount-0");
+      if (!(el instanceof HTMLInputElement)) throw new Error("the amount editor did not open");
+      return el;
+    });
+    expect(amount.value).toBe("Rp10.000");
+    expect([amount.selectionStart, amount.selectionEnd]).toEqual([0, amount.value.length]);
+
+    fireEvent.keyDown(amount, { key: "Backspace" });
+
+    await waitFor(() => expect(amount.value).toBe(""));
+    // The cleared amount is written back, not only shown: the tender is zero.
+    await waitFor(async () => {
+      await flushTill();
+      expect(queryOne<{ v: number }>(db, "SELECT tx_method_value AS v FROM tx_methods")?.v).toBe(0);
+    });
+    // Nothing tendered any more: the sale cannot be paid.
+    await waitFor(() => expect((bayar() as HTMLButtonElement).disabled).toBe(true));
+  });
+
   test("an underpaid tender keeps Bayar disabled and writes nothing", async () => {
     renderTill("pos");
     await ready();

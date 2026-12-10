@@ -235,12 +235,11 @@ function insertListingStatement(draftId: string, listing: DraftListing): Stateme
 function updateListingStatement(listing: DraftListing): Statement {
   return {
     sql: `UPDATE tx_listings SET
-        listing_id = $2, tx_listing_name = $3, tx_listing_code = $4,
-        tx_listing_kind = $5, tx_listing_price = $6, tx_listing_unit = $7,
-        tx_listing_qty = $8
-      WHERE tx_listing_id = $1`,
+        listing_id = $1, tx_listing_name = $2, tx_listing_code = $3,
+        tx_listing_kind = $4, tx_listing_price = $5, tx_listing_unit = $6,
+        tx_listing_qty = $7
+      WHERE tx_listing_id = $8`,
     bindings: [
-      listing.id,
       listing.listingId ?? null,
       listing.name,
       listing.code,
@@ -248,6 +247,7 @@ function updateListingStatement(listing: DraftListing): Statement {
       listing.price,
       listing.unit,
       listing.qty,
+      listing.id,
     ],
   };
 }
@@ -282,9 +282,9 @@ function insertExtraStatement(draftId: string, extra: DraftExtra): Statement {
 function updateExtraStatement(extra: DraftExtra): Statement {
   return {
     sql: `UPDATE tx_extras SET
-        tx_extra_kind = $2, tx_extra_name = $3, tx_extra_value = $4, tx_extra_flag = $5
-      WHERE tx_extra_id = $1`,
-    bindings: [extra.id, extra.kind, extra.name, extra.value, extra.flag],
+        tx_extra_kind = $1, tx_extra_name = $2, tx_extra_value = $3, tx_extra_flag = $4
+      WHERE tx_extra_id = $5`,
+    bindings: [extra.kind, extra.name, extra.value, extra.flag, extra.id],
   };
 }
 
@@ -298,8 +298,8 @@ function insertMethodStatement(draftId: string, method: DraftMethod): Statement 
 
 function updateMethodStatement(method: DraftMethod): Statement {
   return {
-    sql: `UPDATE tx_methods SET method_id = $2, tx_method_value = $3 WHERE tx_method_id = $1`,
-    bindings: [method.id, method.methodId, method.value],
+    sql: `UPDATE tx_methods SET method_id = $1, tx_method_value = $2 WHERE tx_method_id = $3`,
+    bindings: [method.methodId, method.value, method.id],
   };
 }
 
@@ -313,9 +313,9 @@ function insertImageStatement(draftId: string, img: DraftImage): Statement {
 
 function updateImageStatement(img: DraftImage): Statement {
   return {
-    sql: `UPDATE tx_images SET tx_image_order = $2, tx_image_name = $3, tx_image_mime = $4
-           WHERE tx_image_id = $1`,
-    bindings: [img.id, img.order, img.name, img.mime],
+    sql: `UPDATE tx_images SET tx_image_order = $1, tx_image_name = $2, tx_image_mime = $3
+           WHERE tx_image_id = $4`,
+    bindings: [img.order, img.name, img.mime, img.id],
   };
 }
 

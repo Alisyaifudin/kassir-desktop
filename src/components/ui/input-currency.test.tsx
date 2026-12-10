@@ -114,6 +114,51 @@ describe("InputCurrency", () => {
     expect(field().value).toBe("Rp1.000");
   });
 
+  test("Backspace empties an amount that is all selected", () => {
+    // The settle strip selects the whole amount when F2 opens its editor, so the
+    // caret sits at raw index 0 — where the old `at > 0` guard swallowed the key.
+    const seen: number[] = [];
+    render(<Harness initial={10_000} onValue={(value) => seen.push(value)} />);
+    const input = field();
+    act(() => input.select());
+
+    fireEvent.keyDown(input, { key: "Backspace" });
+
+    expect(field().value).toBe("");
+    expect(seen.at(-1)).toBe(0);
+  });
+
+  test("Delete empties an amount that is all selected", () => {
+    render(<Harness initial={10_000} />);
+    const input = field();
+    act(() => input.select());
+
+    fireEvent.keyDown(input, { key: "Delete" });
+
+    expect(field().value).toBe("");
+  });
+
+  test("a partial selection removes only what it covers", () => {
+    render(<Harness initial={10_000} />);
+    const input = field();
+    // `Rp10.000`: the last three digits are display 5..8, raw 2..5.
+    act(() => input.setSelectionRange(5, 8));
+
+    fireEvent.keyDown(input, { key: "Backspace" });
+
+    expect(field().value).toBe("Rp10");
+  });
+
+  test("ArrowRight over a selection collapses past it, not by one digit", () => {
+    render(<Harness initial={10_000} />);
+    const input = field();
+    act(() => input.select());
+
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+
+    expect(input.selectionStart).toBe(input.value.length);
+  });
+
   test("ArrowLeft steps over the grouping dot", () => {
     render(<Harness initial={10_000} />);
     const input = field();
