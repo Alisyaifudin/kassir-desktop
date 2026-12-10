@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import type { Draft } from "~/services/transaction";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * `useCartScreen` is the single owner of the cart lifecycle on both screens —
@@ -34,7 +35,7 @@ function record(kind: string) {
 }
 
 mock.module("sonner", () => ({ toast: { error: () => {} } }));
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     store: {
       get: (key: string) => {
@@ -80,7 +81,7 @@ mock.module("~/services", () => ({
       reportError: record("reportError"),
     },
   },
-}));
+});
 
 const { useCartScreen } = await import("./use-cart-screen");
 const { useDialogLock } = await import("~/hooks/use-dialog-lock");

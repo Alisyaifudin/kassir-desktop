@@ -1,9 +1,10 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The barcode path through the goods search.
@@ -52,7 +53,7 @@ const catalogue: Listing[] = [
 
 /** The service's shape for this screen: `search` resolves to an Effect. */
 const searches: string[] = [];
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -71,7 +72,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { Listing: Goods } = await import("./z-Listing");
 

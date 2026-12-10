@@ -1,10 +1,11 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import type { RecordMode } from "~/services/record";
 import { TransactionError } from "~/services/transaction";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * "Jadikan Transaksi" rebuilds a saved record as a cart and then has to open it:
@@ -15,7 +16,7 @@ import { TransactionError } from "~/services/transaction";
 const calls: string[] = [];
 let outcome: "ok" | "fail" = "ok";
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     transaction: {
       add: {
@@ -28,7 +29,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useToDraft } = await import("./use-to-draft");
 

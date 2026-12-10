@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
 import { Stream } from "effect";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The cart writes to SQLite on a debounce, so a failed write used to be
@@ -11,7 +12,7 @@ import { Stream } from "effect";
 let saveError: Stream.Stream<string | null, unknown> = Stream.never;
 const toasted: string[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     transaction: {
       get: {
@@ -21,7 +22,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 mock.module("sonner", () => ({
   toast: { error: (message: string) => toasted.push(message) },

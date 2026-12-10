@@ -1,8 +1,9 @@
-import { describe, expect, jest, mock, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ScrollAnchor } from "~/services/scroll";
 import type { AnchorRow } from "./anchor";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /** The records arm of the store: the day, and one sort value per order. */
 type RecordsAnchor = ScrollAnchor["records"];
@@ -19,7 +20,7 @@ const DAY = 1_767_225_600_000;
 let stored: RecordsAnchor = { day: null, values: {} };
 const writes: RecordsAnchor[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     scroll: {
       get: () => Effect.sync(() => stored),
@@ -30,7 +31,7 @@ mock.module("~/services", () => ({
         }),
     },
   },
-}));
+});
 
 const { useScrollAnchor } = await import("./use-scroll-anchor");
 

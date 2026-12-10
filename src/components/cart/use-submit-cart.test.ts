@@ -1,6 +1,8 @@
 import { describe, expect, mock, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
+import { realModule } from "../../../test/real-modules";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * One implementation of "Bayar", shared by Pos and Restock. The sequence is the
@@ -13,8 +15,14 @@ const errors: string[] = [];
 let outcome: "ok" | "fail" = "ok";
 
 mock.module("~/hooks/use-user", () => ({ useUser: () => ({ name: "Kasir" }) }));
-mock.module("sonner", () => ({ toast: { error: (message: string) => errors.push(message) } }));
-mock.module("~/services", () => ({
+// One export stubbed, the rest of the module kept: this registration outlives the
+// file (see `test/real-modules.ts`), and a two-key sonner would break the next
+// suite that calls another toast.
+mock.module("sonner", () => ({
+  ...realModule("sonner"),
+  toast: { ...realModule("sonner").toast, error: (message: string) => errors.push(message) },
+}));
+offerServiceStub({
   service: {
     transaction: {
       submit: (id: string, input: { cashier: string; credit?: boolean }) => {
@@ -25,7 +33,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useSubmitCart } = await import("./use-submit-cart");
 

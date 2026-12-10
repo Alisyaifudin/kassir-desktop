@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import { SYNC_IDLE, type SyncState } from "~/services/sync";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The bottom-left status pill.
@@ -18,7 +19,7 @@ import { SYNC_IDLE, type SyncState } from "~/services/sync";
 let state: Stream.Stream<SyncState> = Stream.make(SYNC_IDLE);
 const calls: string[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     sync: {
       get state() {
@@ -35,7 +36,7 @@ mock.module("~/services", () => ({
         }),
     },
   },
-}));
+});
 
 const { SyncPill } = await import("./z-Pill");
 

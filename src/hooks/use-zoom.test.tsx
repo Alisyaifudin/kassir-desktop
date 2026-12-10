@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import type { Zoom } from "~/services/zoom";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The interface scale as the Setting control sees it. Three behaviours matter:
@@ -21,7 +22,7 @@ const set = mock((zoom: Zoom) => {
   return Effect.succeed(undefined);
 });
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     zoom: {
       get changes() {
@@ -31,7 +32,7 @@ mock.module("~/services", () => ({
       set,
     },
   },
-}));
+});
 
 const { useZoom } = await import("./use-zoom");
 

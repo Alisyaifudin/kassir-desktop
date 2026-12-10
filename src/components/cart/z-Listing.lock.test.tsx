@@ -1,9 +1,10 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The drag handle as a cell of the grid.
@@ -34,7 +35,7 @@ const catalogue: Listing[] = [
   },
 ];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -43,7 +44,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { Listing: Goods } = await import("./z-Listing");
 

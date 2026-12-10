@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Listing } from "~/services/listing";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 const searchCalls: string[] = [];
 const catalogResult: Listing = {
@@ -30,7 +31,7 @@ mock.module("~/components/cart/z-SearchResults", () => ({
   ),
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -41,7 +42,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { ListingStage } = await import("./z-ListingStage");
 

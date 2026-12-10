@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { RecordFull, RecordMethod } from "~/services/record";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The dialog restates the note and nothing else: the payments are edited in the
@@ -11,7 +12,7 @@ import type { RecordFull, RecordMethod } from "~/services/record";
 
 const calls: string[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: {
       set: {
@@ -22,7 +23,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 mock.module("~/hooks/use-user", () => ({
   useUser: () => ({ id: "u1", name: "Kasir", role: "user" }),

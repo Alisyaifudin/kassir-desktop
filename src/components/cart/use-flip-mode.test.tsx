@@ -1,9 +1,10 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { STORED_FLAG, TransactionError, type Draft, type DraftMode } from "~/services/transaction";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * "Jadikan transaksi stok/toko" moves an open cart to the other screen: the
@@ -16,7 +17,7 @@ let outcome: "ok" | "fail" = "ok";
 /** The flag the flipped draft is read back with — parked carts are unparked. */
 let flag = 0;
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     transaction: {
       set: {
@@ -39,7 +40,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useFlipMode } = await import("./use-flip-mode");
 

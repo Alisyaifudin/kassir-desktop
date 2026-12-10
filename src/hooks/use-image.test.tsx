@@ -1,6 +1,9 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
+import { IOError } from "~/lib/effect-error";
+import type { Mime } from "~/services/product";
+import { realModule } from "../../test/real-modules";
 
 /**
  * A product image is a file on disk resolved to an object URL while the screen is
@@ -15,39 +18,29 @@ let mode: "ok" | "fail" | "pending" = "ok";
 let resolvePending: ((url: string) => void) | null = null;
 
 /**
- * Deliberately *whole*, and deliberately dropped in `afterAll`.
+ * A spy on the live `image` object, not a `mock.module` of `~/lib/image`.
  *
- * `~/lib/image` resolves to the same file `src/lib/image.test.ts` imports as
- * `./image`, and `mock.module` registrations are not reliably scoped to the file
- * that made them (oven-sh/bun#31319 — seen on the Windows runner under both 1.3
- * and 1.4). A mock missing `save`/`del` turns that test into `image.save is not a
- * function` — and a missing `size` breaks `services/sync/blob.ts`, which totals a
- * file's bytes before uploading it; a `load` still in "pending" mode — this file's
- * last test leaves it there — hands `image.load` a promise nothing resolves, and
- * the unit step hangs instead of failing. So every member is present, `mode` is
- * reset on the way out, and `mock.restore()` takes the registration back if we
- * can.
+ * `mock.module` registrations outlive the file that made them and
+ * `mock.restore()` does not take them back (oven-sh/bun#31319), so this file's
+ * stub used to become the object `src/lib/image.test.ts` tested — nine of its
+ * cases failed with `Right` where the real filesystem had refused. A spy is
+ * scoped, restored in `afterAll`, and this file only ever needs `load`.
  */
-mock.module("~/lib/image", () => ({
-  image: {
-    load: (name: string, mime: string) => {
-      loads.push({ name, mime });
-      if (mode === "fail") return Effect.fail(new Error("Gagal membaca gambar"));
-      if (mode === "pending") {
-        return Effect.promise(
-          () =>
-            new Promise<string>((resolve) => {
-              resolvePending = resolve;
-            }),
-        );
-      }
-      return Effect.succeed(`blob:${name}`);
-    },
-    save: () => Effect.succeed(new ArrayBuffer(0)),
-    del: () => Effect.succeed(undefined),
-    size: () => Effect.succeed(0),
-  },
-}));
+const { image } = realModule("~/lib/image");
+
+const load = spyOn(image, "load").mockImplementation((name: string, mime: Mime) => {
+  loads.push({ name, mime });
+  if (mode === "fail") return Effect.fail(new IOError("Gagal membaca gambar"));
+  if (mode === "pending") {
+    return Effect.promise(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvePending = resolve;
+        }),
+    );
+  }
+  return Effect.succeed(`blob:${name}`);
+});
 
 const { useImageUrl } = await import("./use-image");
 
@@ -65,10 +58,10 @@ beforeEach(() => {
 });
 
 afterAll(() => {
-  // A leaked mock must never resolve to a promise nobody settles (see the note on
-  // the mock above): "ok" is the mode that always answers.
+  // A leaked spy must never resolve to a promise nobody settles: "ok" is the
+  // mode that always answers.
   mode = "ok";
-  mock.restore();
+  load.mockRestore();
   URL.revokeObjectURL = originalRevoke;
 });
 

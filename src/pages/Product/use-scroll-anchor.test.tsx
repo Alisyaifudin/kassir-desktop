@@ -1,9 +1,10 @@
 import { useCallback } from "react";
-import { describe, expect, jest, mock, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { act, render } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ScrollAnchor } from "~/services/scroll";
 import type { ListView } from "./scroll-anchor";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The product list is paginated, so its page is in the URL already; what is stored
@@ -20,7 +21,7 @@ const ITEM = 100;
 let stored: ScrollAnchor["products"] = { key: "", view: "", id: null, top: 0 };
 const writes: ScrollAnchor["products"][] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     scroll: {
       get: () => Effect.sync(() => stored),
@@ -31,7 +32,7 @@ mock.module("~/services", () => ({
         }),
     },
   },
-}));
+});
 
 const { useScrollAnchor } = await import("./use-scroll-anchor");
 

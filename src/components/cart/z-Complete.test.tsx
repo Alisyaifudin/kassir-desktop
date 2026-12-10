@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Decimal from "decimal.js";
 import { Effect } from "effect";
 import { MemoryRouter } from "react-router";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The completion dialog is the one dialog the till meets on every sale, and the
@@ -23,12 +24,12 @@ mock.module("~/pages/Record/Item/z-Receipt/program-print-receipt", () => ({
   },
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: { get: { byId: () => Effect.succeed({ id: "r1" }) } },
     transaction: { unsubmit: () => Effect.succeed("draft-1") },
   },
-}));
+});
 
 const { Complete } = await import("./z-Complete");
 type PaidMethod = import("./paid-methods").PaidMethod;

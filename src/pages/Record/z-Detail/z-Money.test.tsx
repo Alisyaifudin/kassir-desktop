@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import type { MethodCatalog } from "~/services/method";
 import type { RecordFull, RecordMethod } from "~/services/record";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The money band is where the settlement is read *and* corrected, so two things
@@ -22,7 +23,7 @@ const catalog: MethodCatalog = {
   defaults: { transfer: "2000" },
 };
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     method: { get: { catalogChanges: Stream.make(catalog) } },
     record: {
@@ -36,7 +37,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { Money } = await import("./z-Money");
 

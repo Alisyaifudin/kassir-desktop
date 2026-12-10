@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { RecordFull, RecordListing } from "~/services/record";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The escape hatch for a wrong `modal`.
@@ -15,7 +16,7 @@ import type { RecordFull, RecordListing } from "~/services/record";
 const calls: { id: string; listingId: string; capital: number; reason: string; by: string }[] = [];
 let role: "admin" | "user" = "admin";
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: {
       set: {
@@ -30,7 +31,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 mock.module("~/hooks/use-user", () => ({
   useUser: () => ({ id: "u1", name: "Ali", role }),

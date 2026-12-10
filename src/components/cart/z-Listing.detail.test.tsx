@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { ProductFull } from "~/services/product";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The number cell opens the product behind the line, read-only.
@@ -101,7 +102,7 @@ let release: (() => void) | null = null;
 /** The lots the next read answers with; `null` keeps the fixture's own two. */
 let lots: ProductFull["stocks"] | null = null;
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -125,7 +126,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 /** The product, with the lots the test in flight asked for. */
 function answer(): ProductFull {

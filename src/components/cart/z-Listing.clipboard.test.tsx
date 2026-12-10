@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
 import { DISCOUNT_CLIPBOARD_PREFIX, parseDiscounts } from "~/components/cart/discount-clipboard";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * Copy and paste on the grid's cells.
@@ -40,11 +41,11 @@ mock.module("sonner", () => ({
   },
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: { get: { search: () => Effect.succeed([listing]) } },
   },
-}));
+});
 
 // The clipboard the webview would expose; each test sets what is on it.
 let copyBuffer = "";

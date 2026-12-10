@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Draft } from "~/services/transaction";
 import { STORED_FLAG } from "~/services/transaction";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The tab strip is how a cashier parks a sale and serves the next customer —
@@ -11,14 +12,14 @@ import { STORED_FLAG } from "~/services/transaction";
  * Tabbing the cart walked a row of delete buttons. This pins the ARIA tabs
  * pattern: one Tab stop, arrows select, Enter selects, Delete confirms.
  */
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     transaction: {
       add: { new: () => ({}) },
       delete: { byId: () => ({}) },
     },
   },
-}));
+});
 
 const { CartPanel, Tabs, cartTabId } = await import("./z-Tabs");
 

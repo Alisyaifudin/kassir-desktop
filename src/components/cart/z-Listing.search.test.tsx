@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * When the results pane may cover the cards.
@@ -45,13 +46,13 @@ mock.module("~/components/cart/z-SearchResults", () => ({
   SearchResults: () => <div data-testid="results-pane" />,
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     // A fresh array per answer, as the real search builds one: `useQuery` hands
     // back whatever the stream emits, and the list is tracked by identity.
     listing: { get: { search: () => Effect.sync(() => [...catalogue]) } },
   },
-}));
+});
 
 const { Listing: Goods } = await import("./z-Listing");
 

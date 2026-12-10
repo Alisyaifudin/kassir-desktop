@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { Effect } from "effect";
 import type { ProductView } from "~/services/config";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The product list's entire view state lives in the URL, so a refresh or a shared
@@ -22,7 +23,7 @@ let search = "";
 let storedView: ProductView = "grid";
 const persisted: ProductView[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     config: {
       productView: {
@@ -35,7 +36,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useListState } = await import("./use-list-state");
 

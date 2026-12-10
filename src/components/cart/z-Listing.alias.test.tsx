@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * Enter on an alternative name, when more than one product answers to it.
@@ -84,7 +85,7 @@ mock.module("~/components/cart/z-SearchResults", () => ({
   ),
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -104,7 +105,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { Listing: Goods } = await import("./z-Listing");
 

@@ -1,7 +1,8 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 const coffee: Listing = {
   id: "listing-coffee",
@@ -17,13 +18,13 @@ const coffee: Listing = {
   altNames: [],
 };
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: { search: () => Effect.sync(() => []) },
     },
   },
-}));
+});
 
 const { ListingStage } = await import("./z-ListingStage");
 

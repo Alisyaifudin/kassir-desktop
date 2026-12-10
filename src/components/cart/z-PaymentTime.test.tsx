@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Draft } from "~/services/transaction";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The control that decides *when* a record is settled. `saat ini` is the normal
@@ -14,7 +15,7 @@ import type { Draft } from "~/services/transaction";
  */
 const writes: { id: string; paidAt: number | null }[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     transaction: {
       set: {
@@ -26,7 +27,7 @@ mock.module("~/services", () => ({
       reportError: () => Effect.void,
     },
   },
-}));
+});
 
 const { PaymentTime } = await import("./z-PaymentTime");
 

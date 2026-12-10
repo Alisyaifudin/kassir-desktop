@@ -1,7 +1,8 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
 import { RecordError, type RecordFull, type RecordMethod } from "~/services/record";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The edit dialog's only field is the note — the payments moved to the money
@@ -12,7 +13,7 @@ import { RecordError, type RecordFull, type RecordMethod } from "~/services/reco
 const calls: string[] = [];
 let fail = false;
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: {
       set: {
@@ -25,7 +26,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useSaveEdit } = await import("./use-edit");
 

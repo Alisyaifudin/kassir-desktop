@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { epochFromPlain } from "~/lib/date";
 import type { RecordFull } from "~/services/record";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The record's settlement, corrected from the page it is read on. The trigger is
@@ -13,7 +14,7 @@ import type { RecordFull } from "~/services/record";
  */
 const writes: { id: string; paidAt: number }[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: {
       set: {
@@ -24,7 +25,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { PaidAt } = await import("./z-PaidAt");
 

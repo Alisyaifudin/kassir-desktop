@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import type { Info } from "~/services/info";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The info service writes every field at once, so a partial change has to read
@@ -18,7 +19,7 @@ let current: Info = {
 };
 const written: Info[] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     info: {
       info: () => Effect.succeed(current),
@@ -29,7 +30,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { patchInfo } = await import("./util-patch-info");
 

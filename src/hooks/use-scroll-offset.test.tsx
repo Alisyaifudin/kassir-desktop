@@ -1,8 +1,9 @@
 import { useCallback } from "react";
-import { afterEach, beforeEach, describe, expect, jest, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { act, render } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ScrollAnchor } from "~/services/scroll";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * Two lists keep one plain offset per slot: the cart screen's goods box (a slot per
@@ -16,7 +17,7 @@ const CONTAINER = "cart";
 let stored: ScrollAnchor["cart"] = { positions: {} };
 const writes: ScrollAnchor["cart"][] = [];
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     scroll: {
       get: () => Effect.sync(() => stored),
@@ -27,7 +28,7 @@ mock.module("~/services", () => ({
         }),
     },
   },
-}));
+});
 
 const { useScrollOffset } = await import("./use-scroll-offset");
 

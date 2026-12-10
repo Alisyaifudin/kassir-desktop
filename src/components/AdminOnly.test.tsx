@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { User } from "~/services/auth";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The role guard that replaced the old `admin` route middleware. A non-admin is
@@ -14,7 +15,7 @@ import type { User } from "~/services/auth";
  */
 let current: User = { id: "c1", name: "Ani", role: "admin" };
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     auth: {
       get changes() {
@@ -23,7 +24,7 @@ mock.module("~/services", () => ({
       get: () => Effect.succeed(current),
     },
   },
-}));
+});
 
 const { AdminOnly } = await import("./AdminOnly");
 

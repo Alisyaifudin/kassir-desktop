@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * A rollback releases, it does not unlink.
@@ -42,7 +43,7 @@ mock.module("~/lib/image", () => ({
   },
 }));
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     product: {
       set: {
@@ -62,7 +63,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { useGallery } = await import("./use-gallery");
 

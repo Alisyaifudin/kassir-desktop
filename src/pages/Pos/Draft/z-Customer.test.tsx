@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { render, screen } from "@testing-library/react";
 import { Stream } from "effect";
 import type { Draft } from "~/services/transaction";
 import { CustomerError } from "~/services/customer";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The customer field is optional to the *sale*, not to the *record*: the whole
@@ -11,7 +12,7 @@ import { CustomerError } from "~/services/customer";
  * customer with nothing in the UI or the log to say why. A failed read must be
  * visible and the field must stay usable.
  */
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     customer: {
       get: {
@@ -27,7 +28,7 @@ mock.module("~/services", () => ({
       reportError: () => undefined,
     },
   },
-}));
+});
 
 const { Customer } = await import("./z-Customer");
 const { pageData } = await import("../data");

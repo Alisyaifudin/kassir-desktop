@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
 import type { ReactNode } from "react";
@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { RecordError, type RecordMode } from "~/services/record";
 import { route } from "~/services/route/instance";
 import { RouteSync } from "~/services/route/react";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * Flipping a record's mode does not rewrite it — the service writes a copy,
@@ -17,7 +18,7 @@ import { RouteSync } from "~/services/route/react";
 const calls: { id: string; mode: RecordMode }[] = [];
 let outcome: "ok" | "fail" = "ok";
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     record: {
       set: {
@@ -30,7 +31,7 @@ mock.module("~/services", () => ({
       },
     },
   },
-}));
+});
 
 const { retargetUrlBack, useChangeMode } = await import("./use-change-mode");
 

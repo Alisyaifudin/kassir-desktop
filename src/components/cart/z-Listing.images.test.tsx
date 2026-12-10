@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { ProductFull } from "~/services/product";
 import type { Line } from "./types";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The card's photo opens the product's gallery.
@@ -101,7 +102,7 @@ const product: ProductFull = {
   categoryIds: [],
 };
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     listing: {
       get: {
@@ -113,7 +114,7 @@ mock.module("~/services", () => ({
     },
     product: { get: { byId: () => Effect.succeed(product) } },
   },
-}));
+});
 
 const { Listing: Goods } = await import("./z-Listing");
 

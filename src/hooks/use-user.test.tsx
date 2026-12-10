@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { renderHook, waitFor } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import { Unauthenticated } from "~/lib/auth";
 import type { User } from "~/services/auth";
+import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
  * The session guard every authenticated screen reads. A signed-out app throws
@@ -16,7 +17,7 @@ const ADMIN: User = { id: "c1", name: "Ani", role: "admin" };
 let changes: Stream.Stream<User | null, unknown> = Stream.never;
 let current: User | null = ANI;
 
-mock.module("~/services", () => ({
+offerServiceStub({
   service: {
     auth: {
       get changes() {
@@ -25,7 +26,7 @@ mock.module("~/services", () => ({
       get: () => Effect.succeed(current),
     },
   },
-}));
+});
 
 const { useUser } = await import("./use-user");
 
