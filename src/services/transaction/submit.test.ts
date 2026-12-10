@@ -534,8 +534,51 @@ describe("TransactionService.submit — eligibility", () => {
     expect(event).toEqual({ value: 4, capital: 10000 });
   });
 
-  test("rejects a draft with no listings", async () => {
+  test("rejects a draft with no listings and no extras", async () => {
     const { db, result } = await submit({ lines: [] });
+    expectSubmitKind(result, "empty");
+    expect(count(db, "records")).toBe(0);
+  });
+
+  test("submits a sale that carries only extras", async () => {
+    const { db, result } = await submit({
+      lines: [],
+      extras: [makeExtra("number", 5_000, "Ongkir")],
+      methods: [makeMethod(5_000)],
+    });
+    const recordId = right(result);
+    const record = recordOf(db, recordId);
+    // No goods, so no subtotal and no stock movement: the fee is the sale.
+    expect(record.record_sub_total).toBe(0);
+    expect(record.record_total).toBe(5_000);
+    expect(extrasOf(db, recordId)).toEqual([
+      { record_extra_name: "Ongkir", record_extra_value: 5000, record_extra_eff: 5000, record_extra_kind: "number" },
+    ]);
+    expect(portionsOf(db, recordId)).toEqual([]);
+    expect(eventsOf(db, recordId)).toEqual([]);
+    expect(methodsOf(db, recordId)).toEqual([{ method_id: "cash", record_method_pay: 5_000 }]);
+  });
+
+  test("still rejects an extras-only cart with no money in it", async () => {
+    // A percent extra on a zero subtotal is worth zero, so the sale has nothing
+    // to pay for and must not be stored as an empty record.
+    const { db, result } = await submit({
+      lines: [],
+      extras: [makeExtra("percent", 10, "Pajak")],
+      methods: [makeMethod(5_000)],
+    });
+    expectSubmitKind(result, "payment");
+    expect(count(db, "records")).toBe(0);
+  });
+
+  test("rejects a purchase with extras but no listings", async () => {
+    // A purchase is the goods: nothing arrives, no capital is allocated.
+    const { db, result } = await submit({
+      mode: "outcoming",
+      lines: [],
+      extras: [makeExtra("number", 5_000, "Ongkir")],
+      methods: [makeMethod(5_000)],
+    });
     expectSubmitKind(result, "empty");
     expect(count(db, "records")).toBe(0);
   });

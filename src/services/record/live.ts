@@ -40,7 +40,7 @@ import {
 } from "../product/stock-sql";
 import { rebuildStockStatements } from "../sync/sql";
 import { generateId } from "~/lib/random";
-import { roundMoney } from "~/lib/purchase";
+import { isEmptyTransaction, roundMoney } from "~/lib/purchase";
 import { allocateCapital } from "./capital";
 import { validateRecordLine, validateRecordPortion } from "./validate-line";
 import { notifySync } from "../sync/trigger";
@@ -1182,10 +1182,16 @@ export const RecordLive = Layer.effect(
             // The import file is the one place the app takes structured data
             // from outside its own writers, so it is held to the same numeric
             // rules as a live cart — an unvalidated line corrupts the stock
-            // journal permanently (see ./validate-line.ts).
-            if (input.listings.length === 0) {
+            // journal permanently (see ./validate-line.ts). The emptiness rule
+            // is the cart's too, so a downloaded extras-only sale restores.
+            if (isEmptyTransaction(input.mode, input.listings, input.extras)) {
               return yield* Effect.fail(
-                new RecordError({ message: "Transaksi harus punya minimal satu barang" }),
+                new RecordError({
+                  message:
+                    input.mode === "incoming"
+                      ? "Transaksi harus punya minimal satu barang atau biaya tambahan"
+                      : "Transaksi harus punya minimal satu barang",
+                }),
               );
             }
             for (const line of input.listings) {
@@ -1517,9 +1523,18 @@ export const RecordLive = Layer.effect(
         draft(input) {
           return Effect.gen(function* () {
             const lines = input.listings.filter((line) => line.qty > 0);
-            if (lines.length === 0) {
+            // A sale may carry charges and no goods: the goods grid can be left
+            // empty while a delivery fee or a service charge is rung up, and the
+            // record then moves no stock at all. A purchase is the goods, so it
+            // still needs a line — as does a sale with no extras.
+            if (isEmptyTransaction(input.mode, lines, input.extras)) {
               return yield* Effect.fail(
-                new RecordError({ message: "Transaksi harus punya minimal satu barang" }),
+                new RecordError({
+                  message:
+                    input.mode === "incoming"
+                      ? "Transaksi harus punya minimal satu barang atau biaya tambahan"
+                      : "Transaksi harus punya minimal satu barang",
+                }),
               );
             }
             for (const line of lines) {

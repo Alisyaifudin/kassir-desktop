@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import { isEmptyTransaction } from "~/lib/purchase";
 import { JsonError, TooBigError } from "~/lib/effect-error";
 import { log } from "~/lib/log";
 import type { RecordImport } from "~/services/record";
@@ -70,27 +71,35 @@ const extraSchema = z.object({
   kind: z.enum(["number", "percent"]),
 });
 
-const recordSchema: z.ZodType<RecordImport> = z.object({
-  paidAt: z.number().int(),
-  rounding: z.number(),
-  isCredit: z.boolean(),
-  cashier: z.string().trim().min(1, { message: "Nama kasir tidak boleh kosong" }),
-  mode: z.enum(["incoming", "outcoming"]),
-  pay: z.number(),
-  note: z.string(),
-  fix: z.number().int().min(0).max(100),
-  customer: z.object({ name: z.string(), phone: z.string() }),
-  supplier: z
-    .object({ id: z.string().nullable(), name: z.string() })
-    .optional(),
-  subTotal: z.number(),
-  total: z.number(),
-  methods: z.array(
-    z.object({ methodId: z.string().nonempty(), pay: z.number().nonnegative() }),
-  ),
-  listings: z.array(listingSchema).min(1, { message: "Catatan harus punya minimal satu barang" }),
-  extras: z.array(extraSchema),
-});
+const recordSchema: z.ZodType<RecordImport> = z
+  .object({
+    paidAt: z.number().int(),
+    rounding: z.number(),
+    isCredit: z.boolean(),
+    cashier: z.string().trim().min(1, { message: "Nama kasir tidak boleh kosong" }),
+    mode: z.enum(["incoming", "outcoming"]),
+    pay: z.number(),
+    note: z.string(),
+    fix: z.number().int().min(0).max(100),
+    customer: z.object({ name: z.string(), phone: z.string() }),
+    supplier: z
+      .object({ id: z.string().nullable(), name: z.string() })
+      .optional(),
+    subTotal: z.number(),
+    total: z.number(),
+    methods: z.array(
+      z.object({ methodId: z.string().nonempty(), pay: z.number().nonnegative() }),
+    ),
+    listings: z.array(listingSchema),
+    extras: z.array(extraSchema),
+  })
+  // The file is the app's own export, so it is held to the cart's emptiness rule:
+  // an extras-only sale is a record, an extras-only purchase and a goods-less
+  // sale with no charges are not.
+  .refine((record) => !isEmptyTransaction(record.mode, record.listings, record.extras), {
+    message: "Catatan harus punya minimal satu barang atau biaya tambahan",
+    path: ["listings"],
+  });
 
 const recordsSchema: z.ZodType<RecordImport[]> = z
   .array(recordSchema)

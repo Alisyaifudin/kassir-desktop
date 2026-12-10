@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import Decimal from "decimal.js";
 import {
+  isEmptyTransaction,
   linesSubtotal,
   paidTotal,
   purchaseTotal,
@@ -138,13 +139,18 @@ function Screen({
       ? new Decimal(0)
       : roundMoney(paidTotal(active.methods), active.fix).minus(grand);
 
+  // A sale needs goods or charges. An extras-only sale is a real sale — a
+  // delivery fee, a service charge, a corkage — so the cart is empty only when
+  // it has neither, and a rounding figure alone cannot make one payable.
+  const empty = isEmptyTransaction("incoming", lines, extras);
+
   const { submitDraft } = useSubmitCart({
     activeId: active?.id ?? null,
     blocked: complete !== null || submitting || hardIssue,
     // A sale is ready when it has something to pay for and the tender covers it.
-    // A sale needs something to pay for: a zero total is nothing, and a
-    // negative one is a discount that outran the goods.
-    ready: () => grand !== null && grand.gt(0) && !change.isNegative(),
+    // A sale needs something to pay for: an empty cart is nothing, a zero total
+    // is nothing, and a negative one is a discount that outran the goods.
+    ready: () => !empty && grand !== null && grand.gt(0) && !change.isNegative(),
     setSubmitting: cart.setSubmitting,
     setComplete,
     build: (recordId) => ({
@@ -222,7 +228,9 @@ function Screen({
             onActivate={() => setArea("bottom")}
             onStore={cart.storeCart}
             onSubmit={submitDraft}
-            disabled={active === null || hardIssue || submitting || grand === null || !grand.gt(0)}
+            disabled={
+              active === null || hardIssue || submitting || empty || grand === null || !grand.gt(0)
+            }
           />
         </CartPanels>
       </CartBody>

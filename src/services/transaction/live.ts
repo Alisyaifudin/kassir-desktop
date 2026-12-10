@@ -19,6 +19,7 @@ import { ImageService } from "../image";
 import { RecordService, type RecordDraftInput, type RecordFull, type RecordMirrorInput } from "../record";
 import {
   discountsEatLine,
+  isEmptyTransaction,
   linesSubtotal,
   paidTotal,
   recalcDiscounts,
@@ -995,11 +996,17 @@ export const TransactionLive = Layer.effect(
             );
           }
           const lines = draft.listings.filter((line) => line.qty > 0);
-          if (lines.length === 0) {
+          // A sale may be charges only — a delivery fee, a service charge, a
+          // corkage — so a sale is empty only when it has neither goods nor
+          // extras. A purchase moves stock, so it still needs a line.
+          if (isEmptyTransaction(draft.mode, lines, draft.extras)) {
             return yield* Effect.fail(
               new SubmitError({
                 kind: "empty",
-                message: "Transaksi harus punya minimal satu barang",
+                message:
+                  draft.mode === "incoming"
+                    ? "Transaksi harus punya minimal satu barang atau biaya tambahan"
+                    : "Transaksi harus punya minimal satu barang",
               }),
             );
           }

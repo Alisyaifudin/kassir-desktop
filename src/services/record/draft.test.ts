@@ -573,11 +573,49 @@ describe("RecordService.add.draft — direct branches", () => {
     expect(lot).toEqual({ stock_value: 4, stock_capital: 10000 });
   });
 
-  test("refuses an empty line list", async () => {
+  test("refuses an empty line list with no extras", async () => {
     const { recordLayer, seed } = setup();
     seed();
     const result = await runDraftEither(recordLayer, input({ listings: [] }));
     expectRecordError(result, "minimal satu barang");
+  });
+
+  test("stores a sale that carries only extras", async () => {
+    // A fee rung up with an empty goods grid: it is a record like any other, it
+    // just moves no stock.
+    const { db, recordLayer, seed } = setup();
+    seed();
+    const recordId = await runDraft(
+      recordLayer,
+      input({
+        listings: [],
+        subTotal: 0,
+        total: 5000,
+        pay: 5000,
+        methods: [{ methodId: "cash", pay: 5000 }],
+        extras: [{ name: "Ongkir", value: 5000, eff: 5000, kind: "number", flag: 0 }],
+      }),
+    );
+
+    const record = db
+      .query("SELECT record_sub_total AS subTotal, record_total AS total FROM records WHERE record_id = ?")
+      .get(recordId) as { subTotal: number; total: number };
+    expect(record).toEqual({ subTotal: 0, total: 5000 });
+
+    const extras = db
+      .query(
+        `SELECT record_extra_name AS name, record_extra_eff AS eff
+         FROM record_extras WHERE record_id = ?`,
+      )
+      .all(recordId);
+    expect(extras).toEqual([{ name: "Ongkir", eff: 5000 }]);
+    // Nothing was sold, so nothing left the shelf and no event was written.
+    expect(db.query("SELECT COUNT(*) AS n FROM record_listings").get()).toEqual({ n: 0 });
+    expect(db.query("SELECT COUNT(*) AS n FROM product_events").get()).toEqual({ n: 0 });
+    expect(db.query("SELECT stock_id, stock_value FROM stocks ORDER BY stock_id").all()).toEqual([
+      { stock_id: "s1", stock_value: 2 },
+      { stock_id: "s2", stock_value: 5 },
+    ]);
   });
 
   test("refuses a manual line with a blank name", async () => {

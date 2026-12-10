@@ -141,6 +141,16 @@ describe("import file validation", () => {
     expect(await message([{ ...record, fix: 250 }])).toContain("tidak sah");
   });
 
+  test("an extras-only sale is accepted, an extras-only purchase is not", async () => {
+    // The export of an extras-only sale has to come back in, or the app would
+    // refuse a record its own till wrote. A purchase is the goods, so it does
+    // not get the same licence.
+    const extras = [{ name: "Ongkir", value: 5_000, eff: 5_000, kind: "number" }];
+    const sale = { ...record, listings: [], extras, subTotal: 0, total: 5_000, pay: 5_000 };
+    expect(await message([sale])).toBe("ok");
+    expect(await message([{ ...sale, mode: "outcoming" }])).toContain("tidak sah");
+  });
+
   test("the message names the offending record", async () => {
     const bad = { ...record, listings: [{ ...record.listings[0], qty: -1 }] };
     expect(await message([record, bad])).toContain("catatan ke-2");

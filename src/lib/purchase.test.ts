@@ -7,6 +7,7 @@ import {
   lineGrandTotal,
   lineSubtotal,
   linesSubtotal,
+  isEmptyTransaction,
   paidTotal,
   purchaseTotal,
   recalcDiscounts,
@@ -257,6 +258,27 @@ describe("extras", () => {
     const base = new Decimal(10_000);
     expect(extrasTotal([], base).toNumber()).toBe(0);
     expect(purchaseTotal([], base).toNumber()).toBe(10_000);
+  });
+});
+
+describe("isEmptyTransaction", () => {
+  const line = (qty: number) => ({ price: 10_000, qty, discounts: [] });
+  const extra = { kind: "number" as const, value: 5_000 };
+
+  test("goods make a cart full, on either mode", () => {
+    expect(isEmptyTransaction("incoming", [line(1)], [])).toBe(false);
+    expect(isEmptyTransaction("outcoming", [line(1)], [])).toBe(false);
+  });
+
+  test("a sale may be charges only", () => {
+    expect(isEmptyTransaction("incoming", [], [extra])).toBe(false);
+    expect(isEmptyTransaction("incoming", [line(0)], [extra])).toBe(false);
+  });
+
+  test("nothing at all is empty, and a purchase is always the goods", () => {
+    expect(isEmptyTransaction("incoming", [], [])).toBe(true);
+    expect(isEmptyTransaction("incoming", [line(0)], [])).toBe(true);
+    expect(isEmptyTransaction("outcoming", [], [extra])).toBe(true);
   });
 });
 

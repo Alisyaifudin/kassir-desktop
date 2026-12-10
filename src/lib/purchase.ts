@@ -128,6 +128,28 @@ export function linesSubtotal(lines: readonly Line[]): Decimal {
   return sum(lines.map((line) => lineGrandTotal(line)));
 }
 
+/**
+ * Whether a cart or record has nothing to settle at all.
+ *
+ * A sale may be charges only — a delivery fee, a service charge, a corkage — so
+ * its goods grid can be empty while the till still takes money, and such a sale
+ * is still a sale: the money moves, the receipt prints, the history keeps it. A
+ * purchase is the goods themselves: a charge with no line arrives nothing and
+ * has no capital to sit on, so it is still an empty cart.
+ *
+ * The screens and every writer share this one rule, so `Bayar` cannot offer
+ * something the service refuses, and the JSON import cannot drop a record its
+ * own export produced.
+ */
+export function isEmptyTransaction(
+  mode: "incoming" | "outcoming",
+  lines: readonly Pick<Line, "qty">[],
+  extras: readonly Extra[],
+): boolean {
+  if (lines.some((line) => line.qty > 0)) return false;
+  return mode === "outcoming" || extras.length === 0;
+}
+
 /** One extra's computed effect and the running total after it. */
 type ExtraEffect = { eff: Decimal; total: Decimal };
 

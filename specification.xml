@@ -875,7 +875,11 @@
         `record.add.draft` (a live cart: header, lines, discounts, extras, payments, stock movement, tx_* delete),
         `record.add.external` (an imported record, under a new id) and `record.add.adjustment` (a hand-typed
         extras-only record, flagged RECORD_FLAG_ADJUSTMENT). A sale drains `stocks` oldest-first (a purchase
-        receives a new cost lot) through the pure builders in product/stock-sql.ts. A purchase's capital: its
+        receives a new cost lot) through the pure builders in product/stock-sql.ts. Emptiness is one shared rule
+        (lib/purchase.isEmptyTransaction): a sale needs goods *or* charges, so a fee rung up with an empty goods
+        grid is a real record that moves no stock, while a purchase still needs a line — and both writers and the
+        Settings → Data import refuse the cart that has nothing at all (the JSON export of an extras-only sale has
+        to come back in). A purchase's capital: its
         per-pc cost is the grand total split by each line's own total, then rounded to the record's
         `record_fix` before it reaches `stocks.stock_capital` and `record_listings.record_listing_capital` — the
         same precision lot matching and the Modal column compare with. When a draft's DUAL_FLAG extras
@@ -1207,8 +1211,8 @@
         <method name="get.revision">Write counter a queried page re-reads on.</method>
         <method name="count.summary(start, end)">Per-mode count and sum for a range.</method>
         <method name="add.adjustment(input) => id">A hand-typed extras-only record (RECORD_FLAG_ADJUSTMENT); no stock moves.</method>
-        <method name="add.external(input)">Import a record made elsewhere under a new id, moving stock by the same rules as a live record.</method>
-        <method name="add.draft(input) => id">Commit a live cart: header, lines, discounts, extras, payments, stock movement and the tx_* delete, in one transaction; with `mirror`, the DUAL_FLAG twin is written in the same commit. See &lt;database&gt; / record_commit.</method>
+        <method name="add.external(input)">Import a record made elsewhere under a new id, moving stock by the same rules as a live record. Holds the file to the cart's emptiness rule, so an extras-only sale's own export restores.</method>
+        <method name="add.draft(input) => id">Commit a live cart: header, lines, discounts, extras, payments, stock movement and the tx_* delete, in one transaction; with `mirror`, the DUAL_FLAG twin is written in the same commit. A sale with charges but no goods is accepted (nothing moves stock). See &lt;database&gt; / record_commit.</method>
         <method name="set.paidAt / set.creditAt / set.note / set.mode / set.payment / set.toCredit / set.payCredit / set.lineCapital" />
         <note>set.lineCapital is the escape hatch for a `modal` entered with the wrong figure: a sale carries a copy of its lot's cost, so one bad purchase line makes every later sale of that product read as a huge loss. It rewrites `record_listings.record_listing_capital` for every portion of the line (the figure is a cost per listing unit), bumps record_updated_at, clears record_sync_at, and appends `Perbaikan modal &lt;name&gt;: &lt;old&gt; → &lt;new&gt; — &lt;reason&gt; (&lt;admin&gt;)` to record_note. It never touches product_events or stocks: the lot is a separate repair with a wider blast radius. Refuses a blank reason, a negative/non-finite figure, and a line outside the record; restating the same figure writes nothing. Admin-only in the UI (the pencil beside the Modal column on the record page's ledger).</note>
         <note>set.mode does not rewrite the record in place: it soft-deletes the original and returns the id of a copy written in the other mode — same body, same dates, same supplier and flag — and the page follows that id instead of sitting on a tombstone. The children are <em>copied</em>, never re-pointed: a child primary key belongs to exactly one record, so moving one to the replacement is `bad_frame` on the server and stalls the whole record group. The old record keeps its own lines, and `record_pair_id` stays empty (a flip is a correction of the tombstone, not a DUAL_FLAG twin). The stock movement is reversed by <em>appending</em> compensated events and then booking the new direction as a fresh record would — `product_events` is append-only on the wire, so an event edited in place never reaches another till.</note>
@@ -1280,7 +1284,7 @@
         <method name="get.saveError">Stream&lt;string | null&gt;: null while every edit is on disk, a sentence once a write failed.</method>
         <method name="flush() / reportError(message)">Write pending edits now; put a failure on the same channel.</method>
         <method name="add.new(mode, flag?) => id / add.fromRecord(recordId) => id / add.combo(draftId, input)" />
-        <method name="submit(id, {cashier, credit?}) => recordId">Commit the cart and delete it; returns the record id.</method>
+        <method name="submit(id, {cashier, credit?}) => recordId">Commit the cart and delete it; returns the record id. Refuses an empty cart (SubmitError kind `empty`): a sale with neither goods nor charges, or any purchase with no line.</method>
         <method name="unsubmit(recordId) => id">Write the record back as a draft, then delete the record (reversing its stock movement).</method>
         <method name="set.{title, mode, fix, note, customer, customerName, customerPhone, supplier, supplierName, paidAt, rounding, store, restore}" />
         <method name="listings.set / extras.set / methods.set" />
@@ -1423,7 +1427,10 @@
         Nothing waits as a block: drafts, methods, customers and extras are registered on one page-data provider and
         start together. The goods box keeps one scroll position per cart, so switching tabs returns to where that
         sale was left (use-listing-scroll, the scroll service). Bayar is the shared useSubmitCart flow (mode
-        incoming): submit → transaction.add.draft, then the completion dialog with print and undo. See &lt;cart&gt;.
+        incoming): submit → transaction.add.draft, then the completion dialog with print and undo. A sale may be
+        charges only: with no goods in the grid an extras row is enough to pay for, and Bayar is refused only when
+        the cart has neither goods nor charges (lib/purchase.isEmptyTransaction, the same rule every writer and the
+        JSON import use). See &lt;cart&gt;.
       </description>
     </page>
 

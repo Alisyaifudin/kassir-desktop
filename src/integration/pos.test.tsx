@@ -397,6 +397,75 @@ describe("committing a sale", () => {
       12_000,
     );
   });
+
+  test("a sale with charges and no goods still commits", async () => {
+    // A fee rung up on an empty goods grid is a sale: the till takes money, the
+    // receipt prints, and the record moves no stock. Bayar used to be refused
+    // because the cart had no listing.
+    renderTill("pos");
+    await ready();
+    expect(lines()).toHaveLength(0);
+    expect((bayar() as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Tambahan/ }));
+    fireEvent.change(screen.getByPlaceholderText("Cari biaya tambahan..."), {
+      target: { value: "Ongkir" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ongkir/ }));
+
+    // The total is the charge alone, and there is still no cart line.
+    await waitFor(() => expect(grand()).toBe("Rp2.000"));
+    expect(lines()).toHaveLength(0);
+
+    await setTender("incoming", 2_000);
+    await waitFor(() => expect((bayar() as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bayar());
+
+    expect(await screen.findByRole("heading", { name: "Pembayaran berhasil" })).toBeDefined();
+    await flushTill();
+
+    expect(
+      queryOne<{ sub: number; total: number; pay: number }>(
+        db,
+        "SELECT record_sub_total AS sub, record_total AS total, record_pay AS pay FROM records",
+      ),
+    ).toEqual({ sub: 0, total: 2_000, pay: 2_000 });
+    expect(queryAll(db, "SELECT record_listing_id FROM record_listings")).toHaveLength(0);
+    expect(
+      queryOne<{ name: string; eff: number }>(
+        db,
+        "SELECT record_extra_name AS name, record_extra_eff AS eff FROM record_extras",
+      ),
+    ).toEqual({ name: "Ongkir", eff: 2_000 });
+
+    // The charge is not goods: no stock left the shelf and no event was booked.
+    expect(
+      queryOne<{ value: number }>(
+        db,
+        `SELECT s.stock_value AS value FROM stocks s
+           JOIN products p ON p.product_id = s.product_id
+          WHERE p.product_name = 'Kopi'`,
+      )?.value,
+    ).toBe(15);
+    expect(
+      queryAll(db, "SELECT product_event_id FROM product_events WHERE record_id IS NOT NULL"),
+    ).toHaveLength(0);
+  });
+
+  test("a rounding-only cart is not payable", async () => {
+    // A rounding figure makes the total non-zero, but there is nothing to sell:
+    // the page's emptiness rule, not the total, has to keep Bayar closed.
+    renderTill("pos");
+    const cartId = await ready();
+
+    await act(async () => {
+      await Effect.runPromise(tillService().transaction.set.rounding(cartId, 1_000));
+    });
+
+    await waitFor(() => expect(grand()).toBe("Rp1.000"));
+    await setTender("incoming", 1_000);
+    expect((bayar() as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe("carts and tabs", () => {

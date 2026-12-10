@@ -118,7 +118,7 @@ describe("record import boundary", () => {
     expect(db.query("SELECT COUNT(*) AS n FROM product_events").get()).toEqual({ n: 0 });
   });
 
-  test("a record with no lines is refused instead of importing an empty sale", async () => {
+  test("a record with no lines and no extras is refused instead of importing an empty sale", async () => {
     const { db, recordLayer } = setup();
 
     const error = await run(recordLayer, (record) =>
@@ -127,6 +127,31 @@ describe("record import boundary", () => {
 
     expect(error._tag).toBe("Left");
     expect(recordCount(db)).toBe(0);
+  });
+
+  test("an extras-only sale restores from its export", async () => {
+    // The till may now write such a sale, so its download has to come back in.
+    const { db, recordLayer } = setup();
+
+    const error = await run(recordLayer, (record) =>
+      Effect.either(
+        record.add.external({
+          ...imported(),
+          listings: [],
+          subTotal: 0,
+          total: 5_000,
+          pay: 5_000,
+          methods: [{ methodId: "cash", pay: 5_000 }],
+          extras: [{ name: "Ongkir", value: 5_000, eff: 5_000, kind: "number" }],
+        }),
+      ),
+    );
+
+    expect(error._tag).toBe("Right");
+    expect(recordCount(db)).toBe(1);
+    expect(db.query("SELECT COUNT(*) AS n FROM record_listings").get()).toEqual({ n: 0 });
+    expect(db.query("SELECT COUNT(*) AS n FROM record_extras").get()).toEqual({ n: 1 });
+    expect(db.query("SELECT COUNT(*) AS n FROM product_events").get()).toEqual({ n: 0 });
   });
 
   test("a valid record still imports with its method row", async () => {
