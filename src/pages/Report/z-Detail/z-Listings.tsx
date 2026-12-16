@@ -63,6 +63,7 @@ export function KategoriListings({
                     <div className="flex justify-end">
                       <KategoriCell
                         recordId={record.id}
+                        recordRev={record.updatedAt}
                         source="listing"
                         lineId={listing.id}
                         category={byLine.get(listing.id)}

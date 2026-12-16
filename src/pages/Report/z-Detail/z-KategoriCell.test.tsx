@@ -32,6 +32,7 @@ function stateOf(category: LineClassification | undefined) {
   const { container } = render(
     <KategoriCell
       recordId="r1"
+      recordRev={category?.sourceRev ?? 1}
       source="listing"
       lineId="g1"
       category={category}
@@ -67,6 +68,7 @@ describe("KategoriCell", () => {
     const { container } = render(
       <KategoriCell
         recordId="r1"
+        recordRev={1}
         source="listing"
         lineId="g1"
         category={undefined}
@@ -92,5 +94,23 @@ describe("KategoriCell", () => {
     const field = screen.getByLabelText("Kategori") as HTMLInputElement;
     expect(field.value).toBe("Ongkir");
     expect(field.className).not.toContain("border-dashed");
+  });
+
+  test("a line decided against an older record is marked stale", () => {
+    const { container } = render(
+      <KategoriCell
+        recordId="r1"
+        recordRev={2}
+        source="listing"
+        lineId="g1"
+        category={classify({ sourceRev: 1 })}
+        categories={CATEGORIES}
+      />,
+    );
+
+    expect(
+      container.querySelector("[data-classification]")?.getAttribute("data-stale"),
+    ).toBe("true");
+    expect(screen.getByText("berubah")).toBeDefined();
   });
 });

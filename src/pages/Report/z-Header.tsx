@@ -126,12 +126,16 @@ function ViewTabs({ view, setView }: { view: ReportView; setView: (view: ReportV
 }
 
 /**
- * How much of the day still has no category.
+ * What is left to do in the day.
  *
  * Lines, not records: after **Buat laporan** almost every record already has
  * categories, so a per-record "reviewed" number would open at 149/150 and measure
  * nothing. This one starts at the handful of unknown extras and reaches zero when
  * the day is done.
+ *
+ * Stale lines are unfinished work too (§4.3): a classification whose record moved
+ * after it was decided has to be reviewed, so the header must not say "semua
+ * baris sudah jelas" while the report still warns about them.
  *
  * Rendered through its own gate so the header never blocks on a read — a `null`
  * pulse leaves the space empty for the anti-flash window, which is what a value
@@ -146,6 +150,11 @@ function Counter() {
             <p className="text-sm tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{progress.unclassified}</span> dari{" "}
               {progress.lines} baris belum jelas
+            </p>
+          ) : progress.stale > 0 ? (
+            <p className="text-sm tabular-nums text-amber-600 dark:text-amber-400">
+              <span className="font-semibold">{progress.stale}</span> baris berubah setelah
+              diklasifikasi
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">Semua baris sudah jelas</p>

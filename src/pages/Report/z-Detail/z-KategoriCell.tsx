@@ -36,12 +36,15 @@ import type { Categories } from "./data";
  */
 export function KategoriCell({
   recordId,
+  recordRev,
   source,
   lineId,
   category,
   categories,
 }: {
   recordId: string;
+  /** The record's current revision; a line decided against an older one is stale. */
+  recordRev: number;
   source: "listing" | "extra";
   /** `record_listing_group_id` or `record_extra_id`. */
   lineId: string;
@@ -65,6 +68,7 @@ export function KategoriCell({
   );
 
   const missing = category === undefined;
+  const stale = category !== undefined && category.sourceRev !== recordRev;
   const pending = setLine.pending || createThenSet.pending;
   const error = setLine.error ?? createThenSet.error;
 
@@ -94,6 +98,7 @@ export function KategoriCell({
     <div
       className="flex flex-col items-end gap-0.5"
       data-classification={missing ? "missing" : category.auto ? "guess" : "chosen"}
+      data-stale={stale ? "true" : undefined}
     >
       <Combobox
         aria-label="Kategori"
@@ -114,7 +119,10 @@ export function KategoriCell({
           // every search as a category, and the service would refuse each one with
           // "Kategori tidak ditemukan." — which is what the operator saw.
           if (!options.some((item) => item.value === next)) return;
-          if (next === category?.categoryId) return;
+          // Re-picking the same category is normally a no-op. On a stale line it
+          // is how the operator confirms the category still describes the new
+          // record, refreshing `source_rev` without inventing a different answer.
+          if (next === category?.categoryId && !stale) return;
           void setLine.mutate(next);
         }}
         // The field takes any text: a shop names its own charges, and sending the
@@ -123,6 +131,14 @@ export function KategoriCell({
         createLabel={(text) => `Tambahkan kategori: ${text}`}
         onCreate={(text) => void createThenSet.mutate(text)}
       />
+      {stale ? (
+        <span
+          className="text-[11px] font-semibold text-amber-600"
+          title="Rekaman berubah setelah baris ini diklasifikasi — pilih ulang untuk memastikan"
+        >
+          berubah
+        </span>
+      ) : null}
       {error === null ? null : (
         <p className="text-[11px] text-destructive" role="alert">
           {error.message}
