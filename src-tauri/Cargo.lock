@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "kassir"
-version = "8.18.31"
+version = "8.18.32"
 dependencies = [
  "allsorts-azul",
  "bcrypt",

@@ -433,7 +433,9 @@ function LineThumb({
       )}
     >
       {url !== null ? (
-        <img src={url} alt="" className="size-full object-cover" />
+        // Positioned, so a tall packshot cannot contribute its intrinsic height
+        // to the two row tracks: the frame fills the card's rows and crops.
+        <img src={url} alt="" className="absolute inset-0 size-full object-cover" />
       ) : (
         <Package className="size-5 text-muted-foreground/40" />
       )}
