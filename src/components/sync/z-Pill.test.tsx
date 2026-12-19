@@ -69,6 +69,7 @@ function failedState(): SyncState {
 beforeEach(() => {
   state = Stream.make(SYNC_IDLE);
   calls.length = 0;
+  localStorage.removeItem("sync-pill-corner");
 });
 
 describe("SyncPill", () => {
@@ -132,6 +133,33 @@ describe("SyncPill", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /tutup/i }));
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  test("dragging snaps to the closest corner and remembers it", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 1_000, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    state = Stream.make(runningState());
+    render(<SyncPill />);
+
+    const pill = await screen.findByRole("button", { name: /menyinkronkan/i });
+    pill.getBoundingClientRect = () =>
+      ({
+        left: 16,
+        top: 752,
+        right: 48,
+        bottom: 784,
+        width: 32,
+        height: 32,
+        x: 16,
+        y: 752,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.pointerDown(pill, { pointerId: 1, button: 0, clientX: 24, clientY: 760 });
+    fireEvent.pointerMove(pill, { pointerId: 1, clientX: 900, clientY: 100 });
+    fireEvent.pointerUp(pill, { pointerId: 1, clientX: 900, clientY: 100 });
+
+    expect(localStorage.getItem("sync-pill-corner")).toBe("top-right");
   });
 
   test("a new failure comes back after an older one was dismissed", async () => {

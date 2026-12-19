@@ -1,6 +1,7 @@
 import { Outlet } from "react-router";
 import { Toaster } from "~/components/ui/sonner";
 import { BottomRail } from "~/components/sync/z-Rail";
+import { SyncPill } from "~/components/sync/z-Pill";
 import { Loader, useStream } from "~/components/Loader";
 import { service } from "~/services";
 import Redirect from "~/components/Redirect";
@@ -33,6 +34,7 @@ export default function Layout() {
             </div>
             {/* Outside `#main-body`, so the pill does not scroll with the page. */}
             <BottomRail />
+            <SyncPill />
             <Toaster className="toast" />
           </div>
         )
