@@ -3,7 +3,7 @@ import { ExtraError, ExtraService, type Extra, type ExtraInput } from ".";
 import type { ValueKind } from "~/lib/constants";
 import { DatabaseService, type DbError } from "../db";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type ExtraRow = {
   extra_id: string;
@@ -56,6 +56,7 @@ export const ExtraLive = Layer.effect(
   ExtraService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     // Seeded empty so layer construction stays synchronous; the first
     // subscriber or read hydrates it.
@@ -105,7 +106,7 @@ export const ExtraLive = Layer.effect(
     function commit(statements: { sql: string; bindings: (string | number | null)[] }[]) {
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToExtraError), Effect.zipRight(notifySync("extra")));
+        .pipe(Effect.mapError(dbErrorToExtraError), Effect.zipRight(notify("extra")));
     }
 
     return {

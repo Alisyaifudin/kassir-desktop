@@ -8,7 +8,7 @@ import {
 } from ".";
 import { DatabaseService, type DbError } from "../db";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type CategoryRow = {
   category_id: string;
@@ -69,6 +69,7 @@ export const CategoryLive = Layer.effect(
   CategoryService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     // Seeded empty so layer construction stays synchronous; the first subscriber
     // or read hydrates it.
@@ -140,7 +141,7 @@ export const CategoryLive = Layer.effect(
       // concerned.
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToCategoryError), Effect.zipRight(notifySync("product")));
+        .pipe(Effect.mapError(dbErrorToCategoryError), Effect.zipRight(notify("product")));
     }
 
     return {

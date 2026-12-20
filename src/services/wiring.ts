@@ -68,54 +68,58 @@ export type HiddenLive = typeof hiddenLive;
 
 /** Wires every domain service on top of a given hidden backend layer. */
 export function buildAppLive(hidden: HiddenLive) {
-  const analyticsLive = AnalyticsLive.pipe(Layer.provide(hidden));
-  const cashierLive = CashierLive.pipe(Layer.provide(hidden));
-  const categoryLive = CategoryLive.pipe(Layer.provide(hidden));
-  const comboLive = ComboLive.pipe(Layer.provide(hidden));
-  const extraLive = ExtraLive.pipe(Layer.provide(hidden));
-  const configLive = ConfigLive.pipe(Layer.provide(hidden));
-  const customerLive = CustomerLive.pipe(Layer.provide(hidden));
-  const imageLive = ImageLive.pipe(Layer.provide(hidden));
-  const infoLive = InfoLive.pipe(Layer.provide(hidden));
-  const methodLive = MethodLive.pipe(Layer.provide(hidden));
-  const moneyLive = MoneyLive.pipe(Layer.provide(hidden));
-  const productLive = ProductLive.pipe(Layer.provide(hidden));
+  // One local-write bus for every service that announces changes, and the same
+  // bus `SyncLive` listens on. `notifySync` looks the service up with
+  // `serviceOption`, so a domain layer built without it silently publishes
+  // nothing — build every service on the same base layer to keep the bus shared.
+  const base = Layer.mergeAll(hidden, SyncTriggerLive);
+  const analyticsLive = AnalyticsLive.pipe(Layer.provide(base));
+  const cashierLive = CashierLive.pipe(Layer.provide(base));
+  const categoryLive = CategoryLive.pipe(Layer.provide(base));
+  const comboLive = ComboLive.pipe(Layer.provide(base));
+  const extraLive = ExtraLive.pipe(Layer.provide(base));
+  const configLive = ConfigLive.pipe(Layer.provide(base));
+  const customerLive = CustomerLive.pipe(Layer.provide(base));
+  const imageLive = ImageLive.pipe(Layer.provide(base));
+  const infoLive = InfoLive.pipe(Layer.provide(base));
+  const methodLive = MethodLive.pipe(Layer.provide(base));
+  const moneyLive = MoneyLive.pipe(Layer.provide(base));
+  const productLive = ProductLive.pipe(Layer.provide(base));
   // The POS catalogue is derived from `product`, so it has no state of its own.
-  const listingLive = ListingLive.pipe(Layer.provide(hidden), Layer.provide(productLive));
-  const printerLive = PrinterLive.pipe(Layer.provide(hidden));
+  const listingLive = ListingLive.pipe(Layer.provide(base), Layer.provide(productLive));
+  const printerLive = PrinterLive.pipe(Layer.provide(base));
   // Where each list was scrolled to. A per-machine preference like `config`, so
   // it takes nothing but localStorage.
-  const scrollLive = ScrollLive.pipe(Layer.provide(hidden));
-  const socialLive = SocialLive.pipe(Layer.provide(hidden));
-  const supplierLive = SupplierLive.pipe(Layer.provide(hidden));
-  const themeLive = ThemeLive.pipe(Layer.provide(hidden));
-  const zoomLive = ZoomLive.pipe(Layer.provide(hidden));
+  const scrollLive = ScrollLive.pipe(Layer.provide(base));
+  const socialLive = SocialLive.pipe(Layer.provide(base));
+  const supplierLive = SupplierLive.pipe(Layer.provide(base));
+  const themeLive = ThemeLive.pipe(Layer.provide(base));
+  const zoomLive = ZoomLive.pipe(Layer.provide(base));
   // `record` reverses a deleted record's stock movement, so it needs `product`.
-  const recordLive = RecordLive.pipe(Layer.provide(hidden), Layer.provide(productLive));
+  const recordLive = RecordLive.pipe(Layer.provide(base), Layer.provide(productLive));
   // The report reads records and its own two tables; it writes neither stock nor
   // the record aggregate, so it needs only the database.
-  const reportLive = ReportLive.pipe(Layer.provide(hidden));
+  const reportLive = ReportLive.pipe(Layer.provide(base));
   // `transaction` commits a cart through `record` and restores one from it. It
   // also opens and drops the pictures attached to a cart, which is an unlink
   // that has to clear the `image` refcount first.
   const transactionLive = TransactionLive.pipe(
-    Layer.provide(hidden),
+    Layer.provide(base),
     Layer.provide(recordLive),
     Layer.provide(imageLive),
   );
 
   // Auth also needs the cashier service to verify the session's id.
-  const authLive = AuthLive.pipe(Layer.provide(hidden), Layer.provide(cashierLive));
+  const authLive = AuthLive.pipe(Layer.provide(base), Layer.provide(cashierLive));
 
   // Sync writes rows straight into SQLite, so it depends on every service whose
   // ref caches those rows — it refreshes each of them after a merge. The layers
   // are already built above; providing them again is how the dependency is
   // declared without re-instantiating the services (and their refs).
   const syncLive = SyncLive.pipe(
-    Layer.provide(hidden),
+    Layer.provide(base),
     Layer.provide(SyncTransportLive),
     Layer.provide(SyncLiveTransportLive),
-    Layer.provide(SyncTriggerLive),
     Layer.provide(
       Layer.mergeAll(
         productLive,

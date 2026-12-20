@@ -2,7 +2,7 @@ import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { SocialError, SocialService, type Social, type SocialInput } from ".";
 import { DatabaseService, type DbError } from "../db";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type SocialRow = {
   social_id: string;
@@ -40,6 +40,7 @@ export const SocialLive = Layer.effect(
   SocialService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     // Seeded empty so layer construction stays synchronous; the first
     // subscriber or read hydrates it.
@@ -71,7 +72,7 @@ export const SocialLive = Layer.effect(
     function commit(statements: { sql: string; bindings: (string | number | null)[] }[]) {
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToSocialError), Effect.zipRight(notifySync("social")));
+        .pipe(Effect.mapError(dbErrorToSocialError), Effect.zipRight(notify("social")));
     }
 
     return {

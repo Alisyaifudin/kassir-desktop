@@ -38,6 +38,36 @@ export function triggerOf(bus: PubSub.PubSub<SyncGroup>): Context.Tag.Service<Sy
   };
 }
 
+
+export type SyncNotifier = (group: SyncGroup) => Effect.Effect<void>;
+
+/**
+ * Capture the local-write publisher while a domain service layer is built.
+ *
+ * `notifySync` below reads `SyncTriggerService` from the Effect runtime context.
+ * Service methods are usually invoked from React with `Effect.runPromise`, where
+ * that ambient context is empty even though the layer graph provided the bus —
+ * so the publish silently became a no-op in the packaged app. Capturing the
+ * service at construction keeps each writer tied to the bus `SyncLive` listens
+ * on; the runtime lookup still wins so tests can provide their own bus.
+ */
+export function captureSyncTrigger(): Effect.Effect<SyncNotifier> {
+  return Effect.map(Effect.serviceOption(SyncTriggerService), (captured) => {
+    return (group) =>
+      Effect.serviceOption(SyncTriggerService).pipe(
+        Effect.flatMap((runtime) => {
+          const service = Option.isSome(runtime)
+            ? runtime.value
+            : Option.isSome(captured)
+              ? captured.value
+              : null;
+          return service === null ? Effect.void : service.publish(group);
+        }),
+        Effect.catchAllCause(() => Effect.void),
+      );
+  });
+}
+
 export const SyncTriggerLive = Layer.effect(
   SyncTriggerService,
   Effect.gen(function* () {

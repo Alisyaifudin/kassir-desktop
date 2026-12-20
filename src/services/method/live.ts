@@ -11,7 +11,7 @@ import { DEFAULTABLE_KINDS, type DefaultableKind, type MethodKind } from "~/lib/
 import { DatabaseService } from "../db";
 import { StoreService } from "../store";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type MethodRow = {
   method_id: string;
@@ -46,6 +46,7 @@ export const MethodLive = Layer.effect(
   MethodService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
     const store = yield* StoreService;
 
     // One ref holds both slices: the catalog lives in SQLite and the defaults in
@@ -123,7 +124,7 @@ export const MethodLive = Layer.effect(
       // `../sync/trigger` for why the announcement lives here.
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(toMethodError), Effect.zipRight(notifySync("method")));
+        .pipe(Effect.mapError(toMethodError), Effect.zipRight(notify("method")));
     }
 
     const snapshots = Stream.unwrap(ensureLoaded().pipe(Effect.as(ref.changes)));

@@ -11,7 +11,7 @@ import {
 import { DatabaseService, type DbError, type Statement } from "../db";
 import { DuplicateError } from "~/lib/effect-error";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type SummaryRow = {
   pocket_id: string;
@@ -155,6 +155,7 @@ export const MoneyLive = Layer.effect(
   MoneyService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     const ref = yield* SubscriptionRef.make<PocketSummary[]>([]);
     // Bumped on every entry write; a queried history re-reads on it.
@@ -186,7 +187,7 @@ export const MoneyLive = Layer.effect(
     function commit(statements: Statement[]): Effect.Effect<void, MoneyError> {
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToMoneyError), Effect.zipRight(notifySync("money")));
+        .pipe(Effect.mapError(dbErrorToMoneyError), Effect.zipRight(notify("money")));
     }
 
     function bumpRevision(): Effect.Effect<void> {

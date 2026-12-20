@@ -25,7 +25,7 @@ import { NotFound } from "~/lib/effect-error";
 import { log } from "~/lib/log";
 import { generateId } from "~/lib/random";
 import { validateProductInput } from "./validate-input";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 import { adjustStatements, consumeStatements, receiveStatements, type StockLot } from "./stock-sql";
 
 type ProductRow = {
@@ -496,6 +496,7 @@ export const ProductLive = Layer.effect(
   ProductService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
     // The same gate `ImageService` exposes, taken directly: this service already
     // holds the database, and a gallery row going away has to free its file.
     const images = releaseWith(db);
@@ -823,7 +824,7 @@ export const ProductLive = Layer.effect(
       // for the commit: a failed write must not start a cycle about itself.
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToProductError), Effect.zipRight(notifySync("product")));
+        .pipe(Effect.mapError(dbErrorToProductError), Effect.zipRight(notify("product")));
     }
 
     /**

@@ -2,7 +2,7 @@ import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { SupplierError, SupplierService, type Supplier, type SupplierInput } from ".";
 import { type Binding, type DbError, DatabaseService } from "../db";
 import { generateId } from "~/lib/random";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type SupplierRow = {
   supplier_id: string;
@@ -45,6 +45,7 @@ export const SupplierLive = Layer.effect(
   SupplierService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     // Single source of truth for the list. Seeded empty so layer construction
     // stays synchronous; the first subscriber/read hydrates it.
@@ -78,7 +79,7 @@ export const SupplierLive = Layer.effect(
       // triggers can hear about it (`notifySync`).
       return db
         .execute(query, bindings)
-        .pipe(Effect.mapError(dbErrorToSupplierError), Effect.zipRight(notifySync("supplier")));
+        .pipe(Effect.mapError(dbErrorToSupplierError), Effect.zipRight(notify("supplier")));
     }
 
     return {

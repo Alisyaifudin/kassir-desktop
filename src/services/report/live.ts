@@ -19,7 +19,7 @@ import {
 import { SCOPE_R, SCOPE_R_ALL } from "../analytics/scope";
 import { DatabaseService, type DbError } from "../db";
 import type { RecordMode } from "../record";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 import type { PeriodKind } from "./period";
 
 // ============================================================================
@@ -616,6 +616,7 @@ export const ReportLive = Layer.effect(
   ReportService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
 
     // Bumped after every write so a report page re-reads. Seeded at 0 so a page
     // has a stable key before the first write. The read side never bumps it —
@@ -770,7 +771,7 @@ export const ReportLive = Layer.effect(
     function bump<A>(effect: Effect.Effect<A, ReportError>): Effect.Effect<A, ReportError> {
       return effect.pipe(
         Effect.tap(() => SubscriptionRef.update(revisionRef, (current) => current + 1)),
-        Effect.tap(() => notifySync("report")),
+        Effect.tap(() => notify("report")),
       );
     }
 

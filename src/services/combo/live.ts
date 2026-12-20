@@ -15,7 +15,7 @@ import { generateId } from "~/lib/random";
 import { releaseWith } from "../image/live";
 import { discountsEatLine, recalcDiscounts } from "~/lib/purchase";
 import { log } from "~/lib/log";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 
 type ComboRow = {
   combo_id: string;
@@ -116,6 +116,7 @@ export const ComboLive = Layer.effect(
   ComboService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
     // A combo's cover is a file like any other; this service holds the database,
     // so it takes the gate directly rather than the tag.
     const images = releaseWith(db);
@@ -216,7 +217,7 @@ export const ComboLive = Layer.effect(
     function commit(statements: Statement[]) {
       return db
         .transaction(statements)
-        .pipe(Effect.mapError(dbError), Effect.zipRight(notifySync("combo")));
+        .pipe(Effect.mapError(dbError), Effect.zipRight(notify("combo")));
     }
 
     function validate(

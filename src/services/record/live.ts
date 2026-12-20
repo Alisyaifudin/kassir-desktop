@@ -43,7 +43,7 @@ import { generateId } from "~/lib/random";
 import { isEmptyTransaction, roundMoney } from "~/lib/purchase";
 import { allocateCapital } from "./capital";
 import { validateRecordLine, validateRecordPortion } from "./validate-line";
-import { notifySync } from "../sync/trigger";
+import { captureSyncTrigger } from "../sync/trigger";
 import { log } from "~/lib/log";
 
 type SummaryRow = {
@@ -651,6 +651,7 @@ export const RecordLive = Layer.effect(
   RecordService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const notify = yield* captureSyncTrigger();
     // A voided sale stops owning its pictures (`refs.sql` joins `records`), so the
     // delete has to free them. Taken from the pool rather than the `ImageService`
     // tag for the same reason `product` does: this layer already holds the db, and
@@ -1050,7 +1051,7 @@ export const RecordLive = Layer.effect(
         .transaction(statements)
         .pipe(
           Effect.mapError(dbErrorToRecordError),
-          Effect.zipRight(Effect.zipRight(notifySync("record"), notifySync("product"))),
+          Effect.zipRight(Effect.zipRight(notify("record"), notify("product"))),
         );
     }
 
