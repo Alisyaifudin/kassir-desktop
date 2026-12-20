@@ -64,18 +64,10 @@ type SharedInner = Arc<Mutex<LiveInner>>;
 // Managed state
 // ============================================================================
 
+#[derive(Default)]
 struct LiveInner {
     generation: u64,
     task: Option<tauri::async_runtime::JoinHandle<()>>,
-}
-
-impl Default for LiveInner {
-    fn default() -> Self {
-        Self {
-            generation: 0,
-            task: None,
-        }
-    }
 }
 
 /// Tauri-managed handle for the live-sync task.
