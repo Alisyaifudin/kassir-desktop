@@ -11,6 +11,8 @@ import {
   type ImageOptSummary,
 } from "~/lib/image-opt";
 import { log } from "~/lib/log";
+import { optimizeChangedGroups } from "~/lib/image-opt-sync";
+import { service } from "~/services";
 import { formatSize } from "../Data/util-file";
 import { Panel } from "../z-Panel";
 import { pageData } from "./data";
@@ -51,6 +53,14 @@ export function Run() {
       return;
     }
     setResult(outcome.right);
+    const groups = optimizeChangedGroups(outcome.right);
+    if (groups.length > 0) {
+      await Effect.runPromise(service.sync.notify(groups)).catch((error: unknown) => {
+        // Notification is best effort; the rows are already dirty on disk and
+        // manual sync/reconnect catch-up still sends them.
+        log.error(error instanceof Error ? error : new Error(String(error)));
+      });
+    }
     if (!outcome.right.cancelled) toast.success(sentenceOf(outcome.right));
   }
 
@@ -68,7 +78,8 @@ export function Run() {
       <p className="text-sm text-muted-foreground">
         Mengubah PNG dan JPEG menjadi WebP bila hasilnya lebih kecil, mengecilkan sisi terpanjang ke
         1600 px, lalu menggabungkan gambar yang isinya sama supaya hanya satu berkas yang disimpan.
-        Gambar yang berubah akan diunggah ulang pada sinkronisasi berikutnya.
+        Gambar yang berubah akan diunggah ulang pada sinkronisasi berikutnya (langsung bila
+        sinkronisasi langsung aktif).
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => void handleRun()} disabled={run.pending}>

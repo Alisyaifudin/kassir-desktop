@@ -3,10 +3,11 @@
 //! # What this owns
 //!
 //! The app keeps one long-lived WebSocket open to `{base}/v2/live`. The server
-//! sends `hello`, `changed` and `ping` frames; the client sends only `pong`.
-//! This module owns the connection and its retry/backoff/heartbeat policy. It
-//! does not move rows: a `changed` frame becomes a `sync-live-hint` event and
-//! the normal v2 pull/merge path wakes for that group.
+//! sends `hello`, `changed`, `resync` and `ping` frames; the client sends only
+//! `pong`. This module owns the connection and its retry/backoff/heartbeat
+//! policy. It does not move rows: a `changed` frame becomes a `sync-live-hint`
+//! event and the normal v2 pull/merge path wakes for that group; a `resync`
+//! wakes a full catch-up (used after an in-process admin data wipe).
 //!
 //! # Why the handshake identity lives here
 //!
@@ -42,6 +43,7 @@ use crate::sync::{header_safe, trim_base, user_agent, valid_group, SyncState};
 
 const STATE_EVENT: &str = "sync-live-state";
 const HINT_EVENT: &str = "sync-live-hint";
+const RESYNC_EVENT: &str = "sync-live-resync";
 
 /// A dead TCP path should not hold the connect loop forever.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -124,6 +126,11 @@ impl LiveStateEvent {
 struct LiveHintEvent {
     group: String,
     seq: Option<i64>,
+}
+
+#[derive(Clone, Serialize)]
+struct LiveResyncEvent {
+    reason: Option<String>,
 }
 
 fn emit_state(
@@ -370,6 +377,14 @@ async fn run_session(
                             );
                         }
                     }
+                    "resync" => {
+                        // Any resync reason is a full catch-up: unknown future
+                        // reasons are treated the same rather than dropped.
+                        let reason = resync_reason(&frame);
+                        if is_current(inner, generation) {
+                            let _ = app.emit(RESYNC_EVENT, LiveResyncEvent { reason });
+                        }
+                    }
                     "ping" => {
                         if let Err(error) = ws.send(Message::text("{\"t\":\"pong\"}")).await {
                             return SessionEnd::Retry(ws_error_message(&error));
@@ -518,6 +533,15 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
+/// Reads the optional, opaque `reason` of a `resync` frame. Unknown values are
+/// preserved for logs; the caller treats every reason as a full catch-up.
+fn resync_reason(frame: &serde_json::Value) -> Option<String> {
+    frame
+        .get("reason")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+}
+
 fn ws_error_message(error: &WsError) -> String {
     // Never log the token; the error only describes transport/protocol state.
     log::warn!("sync live websocket error: {error}");
@@ -551,6 +575,16 @@ mod tests {
         assert!(live_url("ftp://example.test/api").is_err());
         assert!(live_url("https://example.test/api?token=x").is_err());
         assert!(live_url("https://example.test/api#frag").is_err());
+    }
+
+    #[test]
+    fn resync_reason_is_optional_and_preserved() {
+        let known = serde_json::json!({ "t": "resync", "reason": "admin_data_reset" });
+        assert_eq!(resync_reason(&known), Some("admin_data_reset".to_string()));
+        let future = serde_json::json!({ "t": "resync", "reason": "future_reason" });
+        assert_eq!(resync_reason(&future), Some("future_reason".to_string()));
+        let missing = serde_json::json!({ "t": "resync" });
+        assert_eq!(resync_reason(&missing), None);
     }
 
     #[test]

@@ -10,11 +10,12 @@ import { log } from "~/lib/log";
  * blocks a webview connection to the user-configured sync host, and because the
  * process-stable `X-Kassir-Client-Id` has to be the exact same value on the WS
  * handshake and on every push HTTP request. Rust owns that id; this module only
- * turns its events into two Effect streams that `services/sync/live.ts` can
- * subscribe to, and invokes the start/stop commands.
+ * turns its events into three Effect streams (`states`, `hints`, `resyncs`) that
+ * `services/sync/live.ts` can subscribe to, and invokes the start/stop commands.
  *
- * `states` and `hints` are hints and status only. No rows, bookmarks or acks
- * travel through here: a hint wakes the normal v2 pull/merge path.
+ * `states`, `hints` and `resyncs` are hints and status only. No rows, bookmarks or
+ * acks travel through here: a hint wakes the normal v2 pull/merge path, and a
+ * resync wakes a full catch-up.
  */
 export type LiveTransportStatus =
   | "connecting"
@@ -37,6 +38,11 @@ export type LiveTransportHintEvent = {
   seq: number | null;
 };
 
+/** A server `resync` request (in-process admin data wipe): full catch-up. */
+export type LiveTransportResyncEvent = {
+  reason: string | null;
+};
+
 export type LiveEndpoint = {
   baseUrl: string;
   token: string;
@@ -50,6 +56,7 @@ export type SyncLiveTransport = {
   stop: () => Promise<void>;
   states: Stream.Stream<LiveTransportStateEvent>;
   hints: Stream.Stream<LiveTransportHintEvent>;
+  resyncs: Stream.Stream<LiveTransportResyncEvent>;
 };
 
 export class SyncLiveTransportService extends Context.Tag("SyncLiveTransportService")<
@@ -59,6 +66,7 @@ export class SyncLiveTransportService extends Context.Tag("SyncLiveTransportServ
 
 const STATE_EVENT = "sync-live-state";
 const HINT_EVENT = "sync-live-hint";
+const RESYNC_EVENT = "sync-live-resync";
 
 export const SyncLiveTransportLive = Layer.effect(
   SyncLiveTransportService,
@@ -69,6 +77,7 @@ export const SyncLiveTransportLive = Layer.effect(
     // state and recent hints instead of missing the initial catch-up wakeup.
     const stateBus = yield* PubSub.unbounded<LiveTransportStateEvent>({ replay: 1 });
     const hintBus = yield* PubSub.unbounded<LiveTransportHintEvent>({ replay: 64 });
+    const resyncBus = yield* PubSub.unbounded<LiveTransportResyncEvent>({ replay: 1 });
 
     let listening: Promise<void> | null = null;
 
@@ -81,6 +90,9 @@ export const SyncLiveTransportLive = Layer.effect(
           });
           await listen<LiveTransportHintEvent>(HINT_EVENT, (event) => {
             void Effect.runFork(PubSub.publish(hintBus, event.payload));
+          });
+          await listen<LiveTransportResyncEvent>(RESYNC_EVENT, (event) => {
+            void Effect.runFork(PubSub.publish(resyncBus, event.payload));
           });
         })().catch((cause: unknown) => {
           // A failed attach must be retryable: keeping a rejected promise would
@@ -113,6 +125,7 @@ export const SyncLiveTransportLive = Layer.effect(
       },
       states: Stream.fromPubSub(stateBus),
       hints: Stream.fromPubSub(hintBus),
+      resyncs: Stream.fromPubSub(resyncBus),
     } satisfies SyncLiveTransport;
   }),
 );

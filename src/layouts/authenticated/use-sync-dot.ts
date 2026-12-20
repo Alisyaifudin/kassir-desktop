@@ -21,7 +21,7 @@ export type SyncDotState = {
  * a standing red warning next to the shop's name. When it is on, the dot is green
  * only while the socket says `connected`; connecting, reconnecting, revoked and
  * unsupported states are all the same "not connected" red to the operator. A
- * sync run (live, auto or manual) makes it pulse so background work is visible
+ * sync run (live or manual) makes it pulse so background work is visible
  * without a floating badge.
  */
 export function useSyncDot(): SyncDotState {

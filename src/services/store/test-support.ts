@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect";
 import { NotFound } from "~/lib/effect-error";
-import { StoreService } from ".";
+import { StoreError, StoreService } from ".";
 
 /**
  * An in-memory `store.json`, so the preference services (info, printer, method
@@ -13,7 +13,10 @@ import { StoreService } from ".";
  * Seed it to stand in for a store.json left by an earlier run, including the
  * malformed values a hand-edited file can carry.
  */
-export function makeTestStore(seed: Record<string, unknown> = {}) {
+export function makeTestStore(
+  seed: Record<string, unknown> = {},
+  options: { failSet?: (id: string) => boolean } = {},
+) {
   const entries = new Map<string, unknown>(Object.entries(seed));
 
   const layer = Layer.succeed(StoreService, {
@@ -26,6 +29,9 @@ export function makeTestStore(seed: Record<string, unknown> = {}) {
       return Effect.sync(() => Object.fromEntries(entries));
     },
     set<T>(id: string, value: T) {
+      if (options.failSet?.(id) === true) {
+        return Effect.fail(new StoreError({ message: `Store "${id}" refused the write` }));
+      }
       return Effect.sync(() => {
         entries.set(id, value);
       });

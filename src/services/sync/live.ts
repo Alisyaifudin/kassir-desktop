@@ -142,6 +142,14 @@ const LIVE_KEY = "sync.live";
 const LIVE_DEBOUNCE_MS = 200;
 
 /**
+ * Coalescing window for incoming server hints. A burst of `changed` frames (or
+ * several rows committed together) collapses to one targeted cycle per group,
+ * keeping the highest target seq; a blob-ready hint with no `s` stays untargeted
+ * unless a numeric seq arrived in the same window.
+ */
+const LIVE_HINT_DEBOUNCE_MS = 100;
+
+/**
  * How often a running state may be painted.
  *
  * Four paints a second is faster than a cashier can read and slow enough that a
@@ -2027,6 +2035,8 @@ export const SyncLive = Layer.effect(
     let liveLoaded = false;
     let activeLiveKey: string | null = null;
     const liveArmed = yield* Ref.make(false);
+    /** Pending hint targets, coalesced until `LIVE_HINT_DEBOUNCE_MS`; resync clears. */
+    const pendingHints = yield* Ref.make<Map<SyncGroup, number | null>>(new Map());
 
     function liveEnsure(): Effect.Effect<LiveState> {
       return Effect.gen(function* () {
@@ -2151,14 +2161,56 @@ export const SyncLive = Layer.effect(
     }
 
     function listenLiveHints(): Effect.Effect<void> {
-      return Stream.runForEach(liveTransport.hints, (hint) =>
+      return Stream.runForEach(
+        liveTransport.hints.pipe(
+          // A hint only means something while the socket is actually up. Replays
+          // or late frames after a drop are ignored; reconnect catch-up covers.
+          Stream.filterEffect(() => isLiveFast()),
+          Stream.tap((hint) =>
+            Effect.gen(function* () {
+              const group = hint.group;
+              if (!isSyncGroup(group)) return;
+              const seq =
+                typeof hint.seq === "number" && Number.isFinite(hint.seq) ? hint.seq : null;
+              yield* Ref.update(pendingHints, (current) => {
+                const next = new Map(current);
+                next.set(group, maxSeq(current.get(group) ?? null, seq));
+                return next;
+              });
+            }),
+          ),
+          Stream.debounce(LIVE_HINT_DEBOUNCE_MS),
+          Stream.mapEffect(() =>
+            Ref.modify(
+              pendingHints,
+              (current): readonly [Map<SyncGroup, number | null>, Map<SyncGroup, number | null>] => [
+                current,
+                new Map(),
+              ],
+            ),
+          ),
+        ),
+        (targets) =>
+          Effect.gen(function* () {
+            if (targets.size === 0) return;
+            if (!(yield* isLiveFast())) return;
+            yield* startGroups(targets);
+          }),
+      );
+    }
+
+    /**
+     * Server `resync` (in-process admin data wipe): supersede any pending
+     * targeted hints and run one full all-group catch-up from local bookmarks.
+     * Never advance a bookmark from the frame; pulls will re-seed a reset server.
+     */
+    function listenLiveResyncs(): Effect.Effect<void> {
+      return Stream.runForEach(liveTransport.resyncs, (event) =>
         Effect.gen(function* () {
-          const current = yield* liveEnsure();
-          if (!current.enabled) return;
-          if (!isSyncGroup(hint.group)) return;
-          const seq =
-            typeof hint.seq === "number" && Number.isFinite(hint.seq) ? hint.seq : null;
-          yield* startGroups(new Map([[hint.group, seq]]));
+          if (!(yield* isLiveFast())) return;
+          log.info(`sync live: resync diminta server (${event.reason ?? "unknown"})`);
+          yield* Ref.set(pendingHints, new Map());
+          yield* startRun("sync");
         }),
       );
     }
@@ -2166,7 +2218,10 @@ export const SyncLive = Layer.effect(
     /**
      * Local edits while live is connected: debounce a burst, collect every
      * touched group, then run targeted cycles for them only. When live is not
-     * connected, edits wait for a manual sync or reconnect catch-up.
+     * connected, edits wait for a manual sync or reconnect catch-up. A socket
+     * drop during the short debounce also drops only this wakeup: the row is
+     * already dirty in SQLite and reconnect catch-up or a manual sync sends it
+     * (there is deliberately no automatic offline fallback).
      */
     function listenLiveTriggers(): Effect.Effect<void> {
       return Effect.gen(function* () {
@@ -2230,6 +2285,13 @@ export const SyncLive = Layer.effect(
           Effect.forkDaemon,
           Effect.asVoid,
         );
+        yield* listenLiveResyncs().pipe(
+          Effect.tapErrorCause((cause) =>
+            Effect.sync(() => log.error(new Error(`sync live: listener resync mati: ${String(cause)}`))),
+          ),
+          Effect.forkDaemon,
+          Effect.asVoid,
+        );
         yield* listenLiveTriggers().pipe(
           Effect.tapErrorCause((cause) =>
             Effect.sync(() =>
@@ -2264,6 +2326,12 @@ export const SyncLive = Layer.effect(
       cursor: (group: SyncGroup = "money") => readBookmark(group),
       run: (mode) => loop(requestOf(mode)),
       start: startRun,
+      notify: (groups) =>
+        Effect.forEach(
+          new Set(groups),
+          (group) => trigger.publish(group),
+          { discard: true },
+        ),
       /**
        * Live sync: the stored connection policy and its state stream.
        */
@@ -2274,6 +2342,9 @@ export const SyncLive = Layer.effect(
           Effect.gen(function* () {
             const before = yield* liveEnsure();
             const enabled = patch.enabled === undefined ? before.enabled : patch.enabled === true;
+            // Persist first: a refused write must return an error with the old
+            // effective state still in place (and no reconnect/stop side effect).
+            yield* write(LIVE_KEY, { enabled });
             yield* updateLive(
               enabled
                 ? { enabled }
@@ -2284,7 +2355,6 @@ export const SyncLive = Layer.effect(
               if (enabled) yield* connectLive(true);
               else yield* disconnectLive();
             }
-            yield* write(LIVE_KEY, { enabled });
             return yield* SubscriptionRef.get(liveRef);
           }),
         arm: () =>

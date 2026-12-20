@@ -11,6 +11,8 @@ import {
   type ImageOptVerify,
 } from "~/lib/image-opt";
 import { log } from "~/lib/log";
+import { verifyChangedGroups } from "~/lib/image-opt-sync";
+import { service } from "~/services";
 import { Panel } from "../z-Panel";
 import { pageData } from "./data";
 import { STAGE_LABEL } from "./util-stage";
@@ -48,6 +50,14 @@ export function Verify() {
       return;
     }
     setResult(outcome.right);
+    const groups = verifyChangedGroups(outcome.right);
+    if (groups.length > 0) {
+      await Effect.runPromise(service.sync.notify(groups)).catch((error: unknown) => {
+        // Notification is best effort; the rows are already dirty on disk and
+        // manual sync/reconnect catch-up still sends them.
+        log.error(error instanceof Error ? error : new Error(String(error)));
+      });
+    }
     if (!outcome.right.cancelled && outcome.right.repaired > 0) toast.success(sentenceOf(outcome.right));
   }
 

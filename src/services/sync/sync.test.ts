@@ -39,6 +39,7 @@ import {
   SyncLiveTransportService,
   type SyncLiveTransport,
   type LiveTransportHintEvent,
+  type LiveTransportResyncEvent,
   type LiveTransportStateEvent,
 } from "./live-transport";
 import { decide, decideAggregate, sameAggregate } from "./merge";
@@ -53,7 +54,7 @@ import {
   type WireRow,
 } from "./schema";
 import { SyncTransportService, TransportError, type SyncTransport } from "./transport";
-import { SyncTriggerService, triggerOf } from "./trigger";
+import { SyncTriggerService } from "./trigger";
 import type { LineStream } from "./stream";
 
 // ============================================================================
@@ -424,17 +425,22 @@ function setup(
   /** Runs just before a push response is produced, to simulate a mid-flight edit. */
   beforePush?: () => void,
   liveOptions: SetupLiveOptions = {},
+  storeOptions: { failSet?: (id: string) => boolean } = {},
 ) {
   const { db, layer: dbLayer } = makeTestDatabase();
   db.exec(TRUNCATE);
-  const { entries, layer: storeLayer } = makeTestStore({
-    "sync.base_url": "https://sync.test",
-    "sync.token": "kst_test",
-    ...seed,
-  });
+  const { entries, layer: storeLayer } = makeTestStore(
+    {
+      "sync.base_url": "https://sync.test",
+      "sync.token": "kst_test",
+      ...seed,
+    },
+    storeOptions,
+  );
 
   /** Every statement batch the merge applied, in order. */
   const merges: { sql: string }[][] = [];
+  let blobManifestCalls = 0;
 
   const transport: SyncTransport = {
     health() {
@@ -488,6 +494,7 @@ function setup(
     // it — `blob.test.ts` owns that — but the transport is one type, so the fake
     // must still answer: an empty manifest, and bytes keyed by `(image, version)`.
     blobManifest() {
+      blobManifestCalls += 1;
       return Promise.resolve({ blobs: [], more: false, next: null });
     },
     blobPut(_endpoint, input) {
@@ -542,28 +549,42 @@ function setup(
     },
   };
 
-  const moneyLayer = MoneyLive.pipe(Layer.provide(dbLayer));
-  const customerLayer = CustomerLive.pipe(Layer.provide(dbLayer));
-  const supplierLayer = SupplierLive.pipe(Layer.provide(dbLayer));
-  const methodLayer = MethodLive.pipe(Layer.provide(dbLayer), Layer.provide(storeLayer));
-  const socialLayer = SocialLive.pipe(Layer.provide(dbLayer));
-  const extraLayer = ExtraLive.pipe(Layer.provide(dbLayer));
-  const categoryLayer = CategoryLive.pipe(Layer.provide(dbLayer));
-  const comboLayer = ComboLive.pipe(Layer.provide(dbLayer));
-  const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-  const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
-  // The report group is merged by SyncLive and refreshed through this layer.
-  const reportLayer = ReportLive.pipe(Layer.provide(dbLayer));
-  const transportLayer = Layer.succeed(SyncTransportService, transport);
-  // The local-write bus, held here so a test can publish a write and assert the
-  // cycle it started (``auto` sync`, below).
   const bus = Effect.runSync(PubSub.unbounded<SyncGroup>());
-  const triggerLayer = Layer.succeed(SyncTriggerService, triggerOf(bus));
+  const triggerNotifications: SyncGroup[] = [];
+  const triggerLayer = Layer.succeed(SyncTriggerService, {
+    publish: (group) =>
+      Effect.sync(() => {
+        triggerNotifications.push(group);
+      }).pipe(Effect.zipRight(PubSub.publish(bus, group)), Effect.asVoid),
+    changes: Stream.fromPubSub(bus),
+  });
+
+  const moneyLayer = MoneyLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const customerLayer = CustomerLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const supplierLayer = SupplierLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const methodLayer = MethodLive.pipe(
+    Layer.provide(Layer.mergeAll(dbLayer, storeLayer, triggerLayer)),
+  );
+  const socialLayer = SocialLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const extraLayer = ExtraLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const categoryLayer = CategoryLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const comboLayer = ComboLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const productLayer = ProductLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const recordLayer = RecordLive.pipe(
+    Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)),
+    Layer.provide(productLayer),
+  );
+  // The report group is merged by SyncLive and refreshed through this layer.
+  const reportLayer = ReportLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const transportLayer = Layer.succeed(SyncTransportService, transport);
   const liveStateBus = Effect.runSync(
     PubSub.unbounded<LiveTransportStateEvent>({ replay: 1 }),
   );
   const liveHintBus = Effect.runSync(
     PubSub.unbounded<LiveTransportHintEvent>({ replay: 64 }),
+  );
+  const liveResyncBus = Effect.runSync(
+    PubSub.unbounded<LiveTransportResyncEvent>({ replay: 1 }),
   );
   const liveCalls: { kind: "start" | "stop"; baseUrl?: string; deviceId?: string }[] = [];
   const liveTransport: SyncLiveTransport = {
@@ -588,6 +609,7 @@ function setup(
     },
     states: Stream.fromPubSub(liveStateBus),
     hints: Stream.fromPubSub(liveHintBus),
+    resyncs: Stream.fromPubSub(liveResyncBus),
   };
   const liveTransportLayer = Layer.succeed(SyncLiveTransportService, liveTransport);
   const appLayer = SyncLive.pipe(
@@ -624,6 +646,9 @@ function setup(
     liveCalls,
     liveStateBus,
     liveHintBus,
+    liveResyncBus,
+    triggerNotifications,
+    blobManifestCalls: () => blobManifestCalls,
     productLayer,
     recordLayer,
     layer: appLayer,
@@ -2946,20 +2971,37 @@ describe("live sync", () => {
         yield* sync.live.arm();
         yield* sync.live.set({ enabled: true });
         yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (current) => current.status === "done");
+        yield* Effect.sleep("200 millis");
+        const customerPullsBefore = server.pulls.filter((pull) => pull.group === "customer").length;
         const scoped = yield* sync.syncProduct("P1").pipe(Effect.forkDaemon);
         yield* Effect.promise(() => entered);
 
         yield* PubSub.publish(device.liveHintBus, { group: "customer", seq: null });
-        yield* Effect.sleep("100 millis");
-        const beforeRelease = server.pulls.filter((pull) => pull.group === "customer").length;
+        yield* Effect.sleep("150 millis");
+        const beforeRelease =
+          server.pulls.filter((pull) => pull.group === "customer").length - customerPullsBefore;
 
         releaseResolve();
-        const done = yield* until(sync, (current) => current.status === "done", 5_000);
+        const done = yield* until(
+          sync,
+          (current) =>
+            current.status === "done" &&
+            (current.startedAt ?? 0) > (catchup.startedAt ?? 0),
+          5_000,
+        );
         yield* Fiber.join(scoped);
         return {
           beforeRelease,
           done,
-          afterRelease: server.pulls.filter((pull) => pull.group === "customer").length,
+          afterRelease:
+            server.pulls.filter((pull) => pull.group === "customer").length - customerPullsBefore,
         };
       }).pipe(Effect.provide(device.layer)),
     );
@@ -3071,5 +3113,357 @@ describe("live sync", () => {
     expect(outcome.edited.report?.groups.customer.bookmark).toBeGreaterThanOrEqual(0);
     expect(outcome.after.length).toBeGreaterThan(0);
     expect(outcome.after.every((pull) => pull.group === "customer")).toBe(true);
+  }, 15_000);
+
+  test("a refused store write leaves live state and socket unchanged", async () => {
+    const device = setup(new FakeServer(), {}, undefined, {}, {
+      failSet: (id) => id === "sync.live",
+    });
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        const before = yield* sync.live.get();
+        const callsBefore = device.liveCalls.length;
+        const result = yield* sync.live.set({ enabled: true }).pipe(Effect.either);
+        const after = yield* sync.live.get();
+        return { before, result, after, calls: device.liveCalls.slice(callsBefore) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.result._tag).toBe("Left");
+    expect(outcome.after).toEqual(outcome.before);
+    expect(outcome.calls).toHaveLength(0);
+    expect(device.entries.has("sync.live")).toBe(false);
+  }, 15_000);
+
+  test("a hint received while not connected is ignored", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        const beforePulls = server.pulls.length;
+        yield* PubSub.publish(device.liveHintBus, { group: "customer", seq: null });
+        yield* Effect.sleep("250 millis");
+        return { state: yield* readState(sync), pulls: server.pulls.length - beforePulls };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    // Connection is still `connecting`, not `connected`.
+    expect(outcome.pulls).toBe(0);
+    expect(outcome.state.startedAt).toBeNull();
+  }, 15_000);
+
+  test("a burst of hints is coalesced into one canonical-order targeted cycle", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        yield* Effect.sleep("250 millis");
+        const beforePulls = server.pulls.length;
+
+        yield* PubSub.publish(device.liveHintBus, { group: "product", seq: null });
+        yield* PubSub.publish(device.liveHintBus, { group: "customer", seq: null });
+
+        const seen = new Set<number>();
+        let done: SyncState | null = null;
+        let doneAt = 0;
+        const deadline = Date.now() + 1_500;
+        while (Date.now() < deadline && (doneAt === 0 || Date.now() < doneAt + 200)) {
+          const state = yield* readState(sync);
+          if ((state.startedAt ?? 0) > (catchup.startedAt ?? 0)) {
+            seen.add(state.startedAt!);
+            if (state.status === "done" && doneAt === 0) doneAt = Date.now();
+            if (state.status === "done") done = state;
+          }
+          yield* Effect.sleep("20 millis");
+        }
+        return { seen: [...seen], done, after: server.pulls.slice(beforePulls) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.done).not.toBeNull();
+    expect(outcome.seen).toHaveLength(1);
+    const groups = outcome.after.map((pull) => pull.group);
+    expect(groups).toContain("customer");
+    expect(groups).toContain("product");
+    expect(groups.indexOf("customer")).toBeLessThan(groups.indexOf("product"));
+  }, 15_000);
+
+  test("resync supersedes pending hints and runs a full catch-up", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        yield* Effect.sleep("250 millis");
+        const beforePulls = server.pulls.length;
+
+        yield* PubSub.publish(device.liveHintBus, { group: "customer", seq: null });
+        yield* PubSub.publish(device.liveResyncBus, { reason: "admin_data_reset" });
+
+        const seen = new Set<number>();
+        let done: SyncState | null = null;
+        let doneAt = 0;
+        const deadline = Date.now() + 2_000;
+        while (Date.now() < deadline && (doneAt === 0 || Date.now() < doneAt + 250)) {
+          const state = yield* readState(sync);
+          if ((state.startedAt ?? 0) > (catchup.startedAt ?? 0)) {
+            seen.add(state.startedAt!);
+            if (state.status === "done" && doneAt === 0) doneAt = Date.now();
+            if (state.status === "done") done = state;
+          }
+          yield* Effect.sleep("20 millis");
+        }
+        return { seen: [...seen], done, after: server.pulls.slice(beforePulls) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.done).not.toBeNull();
+    expect(outcome.seen).toHaveLength(1);
+    const groups = new Set(outcome.after.map((pull) => pull.group));
+    expect(groups.size).toBeGreaterThan(1);
+    expect(groups.has("money")).toBe(true);
+    expect(groups.has("report")).toBe(true);
+  }, 15_000);
+
+  test("a blob-ready hint with no seq triggers a product fetch cycle", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+    // A local image row whose bytes are not yet vouched for: the empty manifest
+    // keeps it pending so the hint's fetch pass asks the manifest again.
+    device.db.exec(`
+      INSERT INTO products (product_id, product_name, product_note, product_updated_at)
+      VALUES ('p_live', 'Kopi', '', 1);
+      INSERT INTO images (
+        image_id, image_order, image_name, image_mime, product_id,
+        image_updated_at, image_sync_at, image_deleted_at,
+        image_blob_version, image_blob_sha256, image_blob_sync_at
+      ) VALUES ('img_live', 0, 'img_live.webp', 'image/webp', 'p_live', 1, 1, NULL, NULL, NULL, NULL);
+    `);
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        yield* Effect.sleep("250 millis");
+        const manifestsBefore = device.blobManifestCalls();
+        const beforePulls = server.pulls.length;
+
+        yield* PubSub.publish(device.liveHintBus, { group: "product", seq: null });
+        const fetched = yield* until(
+          sync,
+          (state) =>
+            state.status === "done" &&
+            (state.startedAt ?? 0) > (catchup.startedAt ?? 0),
+        );
+        return {
+          fetched,
+          manifests: device.blobManifestCalls() - manifestsBefore,
+          after: server.pulls.slice(beforePulls),
+        };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.fetched.report?.groups.product).toBeDefined();
+    expect(outcome.manifests).toBeGreaterThan(0);
+    expect(outcome.after.length).toBeGreaterThan(0);
+    expect(outcome.after.every((pull) => pull.group === "product")).toBe(true);
+  }, 15_000);
+
+  test("sync.notify wakes targeted live cycles for the announced groups", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        yield* Effect.sleep("250 millis");
+        const beforePulls = server.pulls.length;
+
+        yield* sync.notify(["combo", "customer"]);
+        const notified = yield* until(
+          sync,
+          (state) =>
+            state.status === "done" &&
+            (state.startedAt ?? 0) > (catchup.startedAt ?? 0),
+        );
+        return { notified, after: server.pulls.slice(beforePulls) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.notified.report?.groups.customer).toBeDefined();
+    const groups = outcome.after.map((pull) => pull.group);
+    expect(new Set(groups)).toEqual(new Set(["customer", "combo"]));
+    expect(groups.indexOf("customer")).toBeLessThan(groups.indexOf("combo"));
+  }, 15_000);
+});
+
+describe("record live trigger notifications", () => {
+  test("an extras-only adjustment notifies record and never product", async () => {
+    const device = setup(new FakeServer(), {});
+    device.db.exec(`
+      INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+      VALUES ('cash', 'Tunai', 'cash', 1);
+    `);
+
+    const id = await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        return yield* record.add.adjustment({
+          mode: "outcoming",
+          cashier: "Ali",
+          note: "koreksi",
+          methodId: "cash",
+          extras: [{ name: "Ongkir", value: 5_000 }],
+        });
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    expect(device.triggerNotifications).toEqual(["record"]);
+
+    device.triggerNotifications.length = 0;
+    const flipped = await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        return yield* record.set.mode(id, "incoming");
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    expect(device.triggerNotifications).toEqual(["record"]);
+
+    device.triggerNotifications.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        yield* record.delete.byId(flipped);
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    expect(device.triggerNotifications).toEqual(["record"]);
+  }, 15_000);
+
+  test("a draft notifies customer and supplier only when it inserts new party rows", async () => {
+    const device = setup(new FakeServer(), {});
+    device.db.exec(`
+      INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+      VALUES ('cash', 'Tunai', 'cash', 1);
+      INSERT INTO products (product_id, product_name, product_note, product_updated_at)
+      VALUES ('p1', 'Kopi', '', 1);
+      INSERT INTO listings (
+        listing_id, product_id, listing_name, listing_price, listing_unit,
+        listing_kind, listing_updated_at
+      ) VALUES ('l1', 'p1', 'Kopi', 10000, 1, 'retail', 1);
+      INSERT INTO stocks (
+        stock_id, product_id, stock_value, stock_capital, stock_created_at, stock_updated_at
+      ) VALUES ('s1', 'p1', 3, 1000, 1, 1);
+      INSERT INTO tx_records (
+        tx_record_id, tx_record_order, tx_record_flag, tx_record_title, tx_record_mode
+      ) VALUES ('d1', 0, 0, 'Kopi', 'incoming'), ('d2', 1, 0, 'Kopi', 'incoming');
+    `);
+
+    const draft = (draftId: string) => ({
+      draftId,
+      paidAt: 10,
+      creditAt: null,
+      rounding: 0,
+      cashier: "Kasir",
+      mode: "incoming" as const,
+      pay: 10_000,
+      note: "",
+      fix: 0,
+      customer: { id: null, name: "Budi", phone: "0812" },
+      supplier: { id: null, name: "Toko Baru" },
+      subTotal: 10_000,
+      total: 10_000,
+      methods: [{ methodId: "cash", pay: 10_000 }],
+      listings: [
+        {
+          listingId: "l1",
+          name: "Kopi",
+          code: "",
+          kind: "retail",
+          unit: 1,
+          price: 10_000,
+          qty: 1,
+          discounts: [],
+        },
+      ],
+      extras: [],
+      images: [],
+    });
+
+    const [first] = await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        const first = yield* record.add.draft(draft("d1"));
+        return [first] as const;
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    expect(device.triggerNotifications).toEqual(["record", "product", "customer", "supplier"]);
+
+    device.triggerNotifications.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        yield* record.add.draft(draft("d2"));
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    // Existing customer/supplier rows were matched, so only record + product.
+    expect(device.triggerNotifications).toEqual(["record", "product"]);
+
+    device.triggerNotifications.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const record = yield* RecordService;
+        yield* record.delete.byId(first);
+      }).pipe(Effect.provide(device.recordLayer)),
+    );
+    expect(device.triggerNotifications).toEqual(["record", "product"]);
   }, 15_000);
 });

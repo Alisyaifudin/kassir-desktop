@@ -1042,17 +1042,27 @@ export const RecordLive = Layer.effect(
       return SubscriptionRef.update(revisionRef, (current) => current + 1);
     }
 
-    function commit(statements: Statement[]): Effect.Effect<void, RecordError> {
-      // A record commit writes `product_events` too (the stock movement of every
-      // line), and that table belongs to the **product** group — so one sale is an
-      // announcement for both groups. Saying only "record" would make a sale
-      // invisible to a till whose product trigger is the one that is on.
-      return db
-        .transaction(statements)
-        .pipe(
-          Effect.mapError(dbErrorToRecordError),
-          Effect.zipRight(Effect.zipRight(notify("record"), notify("product"))),
-        );
+    type RecordCommitExtra = {
+      product?: boolean;
+      customer?: boolean;
+      supplier?: boolean;
+    };
+
+    function commit(
+      statements: Statement[],
+      extra: RecordCommitExtra = {},
+    ): Effect.Effect<void, RecordError> {
+      // A record commit can touch other groups' tables too: stock movements write
+      // `product_events`/`stocks`, and a draft can insert a new `customers` or
+      // `suppliers` row for a typed party. Announce only the groups whose tables
+      // this commit actually changed; record itself is always included.
+      return Effect.gen(function* () {
+        yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToRecordError));
+        yield* notify("record");
+        if (extra.product === true) yield* notify("product");
+        if (extra.customer === true) yield* notify("customer");
+        if (extra.supplier === true) yield* notify("supplier");
+      });
     }
 
     function refreshProducts(): Effect.Effect<void, RecordError> {
@@ -1241,6 +1251,7 @@ export const RecordLive = Layer.effect(
               }
             }
             yield* ensureProductsKnown(restoredProducts);
+            let productTouched = restoredProducts.size > 0;
 
             const recordId = generateId();
             const now = Date.now();
@@ -1320,6 +1331,7 @@ export const RecordLive = Layer.effect(
                       recordId,
                     }),
                   );
+                  productTouched = true;
                   statements.push(
                     insertPortion({
                       id,
@@ -1410,6 +1422,7 @@ export const RecordLive = Layer.effect(
                   recordId,
                 );
                 statements.push(...received.statements);
+                productTouched = true;
                 const portionId = generateId();
                 statements.push(
                   insertPortion({
@@ -1448,6 +1461,7 @@ export const RecordLive = Layer.effect(
                 );
               }
               statements.push(...consumed);
+              productTouched = true;
               const parts = portions.map((portion) => {
                 const share = portion.pcs / pcs;
                 const qty = portion.pcs / link.listing_unit;
@@ -1514,7 +1528,7 @@ export const RecordLive = Layer.effect(
               statements.push(insertMethod(recordId, method.methodId, method.pay));
             }
 
-            yield* commit(statements);
+            yield* commit(statements, { product: productTouched });
             yield* bumpRevision();
             // Stock moved, so the product aggregate is stale; this runs after the
             // commit, as it does for every other record write.
@@ -1635,6 +1649,7 @@ export const RecordLive = Layer.effect(
             const wantedPhone = input.customer.phone.trim();
             let customerName = "";
             let customerPhone = "";
+            let customerInserted = false;
             if (input.customer.id !== null && input.customer.id !== "") {
               const rows = yield* db
                 .selectMany<CustomerRow>(
@@ -1671,6 +1686,7 @@ export const RecordLive = Layer.effect(
                     ) VALUES ($1, $2, $3, $4, NULL)`,
                   bindings: [generateId(), customerName, customerPhone, now],
                 });
+                customerInserted = true;
               }
             }
 
@@ -1679,6 +1695,7 @@ export const RecordLive = Layer.effect(
             const wantedSupplier = input.supplier.name.trim();
             let supplierId: string | null = null;
             let supplierName = "";
+            let supplierInserted = false;
             if (input.supplier.id !== null && input.supplier.id !== "") {
               const rows = yield* db
                 .selectMany<SupplierRow>(
@@ -1712,6 +1729,7 @@ export const RecordLive = Layer.effect(
                     ) VALUES ($1, $2, '', $3, NULL, NULL)`,
                   bindings: [supplierId, supplierName, now],
                 });
+                supplierInserted = true;
               }
             }
 
@@ -1738,6 +1756,7 @@ export const RecordLive = Layer.effect(
             );
 
             const lotsByProduct = new Map<string, StockLot[]>();
+            let productTouched = false;
             for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
               const line = lines[lineIndex];
               const groupId = generateId();
@@ -1799,6 +1818,7 @@ export const RecordLive = Layer.effect(
 
               // A catalog line whose listing disappeared still belongs on the
               // record; it just moves no stock.
+              if (productId !== null) productTouched = true;
               if (productId === null) {
                 const portionId = generateId();
                 statements.push(
@@ -1983,7 +2003,11 @@ export const RecordLive = Layer.effect(
               bindings: [input.draftId],
             });
 
-            yield* commit(statements);
+            yield* commit(statements, {
+              product: productTouched,
+              customer: customerInserted,
+              supplier: supplierInserted,
+            });
             yield* bumpRevision();
             // Stock moved, so the product aggregate is stale. A failure here must
             // not fail the submit: the record is already committed. Only the
@@ -2333,6 +2357,7 @@ export const RecordLive = Layer.effect(
             // receipt half below is planned against the reversed state: a flip is
             // a delete and a re-entry, in one transaction.
             const lots = new Map<string, StockLot[]>();
+            let productTouched = events.length > 0;
             function lotsOf(productId: string): Effect.Effect<StockLot[], RecordError> {
               return Effect.gen(function* () {
                 const planned = lots.get(productId);
@@ -2386,6 +2411,7 @@ export const RecordLive = Layer.effect(
               .pipe(Effect.mapError(dbErrorToRecordError));
             const legacy = yield* legacyReversal(moves, record.record_mode, journaled, now);
             statements.push(...legacy.statements);
+            if (legacy.statements.length > 0) productTouched = true;
             for (const [productId, planned] of legacy.lots) lots.set(productId, planned);
 
             // The replacement: every business column carried over, the mode
@@ -2428,6 +2454,7 @@ export const RecordLive = Layer.effect(
                 portionEvents.set(portion.record_listing_id, null);
                 continue;
               }
+              productTouched = true;
 
               const planned = yield* lotsOf(productId);
               if (becomesPurchase) {
@@ -2534,7 +2561,7 @@ export const RecordLive = Layer.effect(
               });
             }
 
-            yield* commit(statements);
+            yield* commit(statements, { product: productTouched });
             yield* bumpRevision();
             // Only the products this flip moved can be stale, and a flip touches a
             // handful — a full catalogue re-read here would put an O(catalogue)
@@ -2618,7 +2645,8 @@ export const RecordLive = Layer.effect(
               });
             }
             const journaledProducts = new Set(journaled.map((row) => row.product_id));
-            for (const lot of yield* touchedLots(id)) {
+            const touched = yield* touchedLots(id);
+            for (const lot of touched) {
               statements.push(...restoreLot(lot, now));
             }
 
@@ -2631,8 +2659,10 @@ export const RecordLive = Layer.effect(
               .pipe(Effect.mapError(dbErrorToRecordError));
             const legacy = yield* legacyReversal(moves, active[0].record_mode, journaledProducts, now);
             statements.push(...legacy.statements);
+            const productTouched =
+              journaled.length > 0 || touched.length > 0 || legacy.statements.length > 0;
 
-            yield* commit(statements);
+            yield* commit(statements, { product: productTouched });
             yield* bumpRevision();
             // The tombstone is in, so the sale no longer counts in `refs.sql`. A
             // picture another row still names — a product photo, a cart's copy —

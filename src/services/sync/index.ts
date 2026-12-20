@@ -542,6 +542,12 @@ export class SyncService extends Context.Tag("SyncService")<
      */
     cancel: () => Effect.Effect<void>;
     /**
+     * Announces a local write that happened outside a domain service — currently
+     * only the Rust image optimizer/verify retargeting rows directly. One bus,
+     * one subscriber: it wakes the same live trigger path as `notifySync`.
+     */
+    notify: (groups: readonly SyncGroup[]) => Effect.Effect<void>;
+    /**
      * The run's state, replayed to every new subscriber.
      *
      * A stream rather than a context: the title dot and the sync screens subscribe at their
