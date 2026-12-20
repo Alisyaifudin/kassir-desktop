@@ -15,12 +15,20 @@ import { Context, Layer } from "effect";
 import type { SyncHealth, SyncGroup } from ".";
 import { nextRequestId, openLineStream, type LineStream } from "./stream";
 
-/** Where the server lives, the bearer token (§5), and who this install is. */
+/**
+ * Where the server lives and who this install is.
+ *
+ * The bearer token is owned by the Rust vault and resolved there by every sync
+ * command. `token` is an optional one-off override used only by `health` for an
+ * unsaved Cek test; it is never sent to a pull/push/blob/live command and never
+ * stored by this module.
+ */
 export type Endpoint = {
   baseUrl: string;
-  token: string;
   /** Stable per installation, so the server's request log can tell tills apart. */
   deviceId: string;
+  /** Health check only: a typed, unsaved token override. */
+  token?: string;
 };
 
 /** A command failure. `code` is the contract's machine-readable code (§16.2). */
@@ -254,7 +262,7 @@ async function command<T>(name: string, args: Record<string, unknown>): Promise<
   }
 }
 
-/** The identifying args every sync command carries, on top of the token. */
+/** The identifying args every sync command carries. */
 function identify(endpoint: Endpoint, requestId: string) {
   return { deviceId: endpoint.deviceId, requestId };
 }
@@ -278,7 +286,9 @@ export const tauriTransport: SyncTransport = {
   health(endpoint) {
     return command("sync_health", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
+      ...(endpoint.token === undefined || endpoint.token === ""
+        ? {}
+        : { token: endpoint.token }),
       client: identify(endpoint, nextRequestId("health")),
     }).then((report) => report as SyncHealth);
   },
@@ -287,7 +297,6 @@ export const tauriTransport: SyncTransport = {
       command("sync_pull", {
         channel,
         baseUrl: endpoint.baseUrl,
-        token: endpoint.token,
         group: input.group,
         after: input.after,
         limit: input.limit,
@@ -303,7 +312,6 @@ export const tauriTransport: SyncTransport = {
       command("sync_push", {
         channel,
         baseUrl: endpoint.baseUrl,
-        token: endpoint.token,
         group: input.group,
         body: input.body,
         client: identify(endpoint, requestId),
@@ -315,7 +323,6 @@ export const tauriTransport: SyncTransport = {
       command("sync_product_pull", {
         channel,
         baseUrl: endpoint.baseUrl,
-        token: endpoint.token,
         productId: input.productId,
         after: input.after,
         limit: input.limit,
@@ -328,7 +335,6 @@ export const tauriTransport: SyncTransport = {
       command("sync_product_push", {
         channel,
         baseUrl: endpoint.baseUrl,
-        token: endpoint.token,
         productId: input.productId,
         body: input.body,
         client: identify(endpoint, requestId),
@@ -341,7 +347,6 @@ export const tauriTransport: SyncTransport = {
   blobManifest(endpoint, input) {
     return command("sync_blob_manifest", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
       after: input.after,
       limit: input.limit,
       productId: input.productId,
@@ -351,7 +356,6 @@ export const tauriTransport: SyncTransport = {
   blobPut(endpoint, input) {
     return command("sync_blob_put", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
       imageId: input.imageId,
       version: input.version,
       fileName: input.fileName,
@@ -362,7 +366,6 @@ export const tauriTransport: SyncTransport = {
   blobGet(endpoint, input) {
     return command("sync_blob_get", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
       sha256: input.sha256,
       fileName: input.fileName,
       client: identify(endpoint, nextRequestId("blob-get")),
@@ -371,7 +374,6 @@ export const tauriTransport: SyncTransport = {
   comboCoverManifest(endpoint, input) {
     return command("sync_combo_cover_manifest", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
       after: input.after,
       limit: input.limit,
       client: identify(endpoint, nextRequestId("combo-cover-manifest")),
@@ -380,7 +382,6 @@ export const tauriTransport: SyncTransport = {
   comboCoverPut(endpoint, input) {
     return command("sync_combo_cover_put", {
       baseUrl: endpoint.baseUrl,
-      token: endpoint.token,
       comboId: input.comboId,
       version: input.version,
       fileName: input.fileName,

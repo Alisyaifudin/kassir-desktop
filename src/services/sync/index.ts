@@ -34,12 +34,58 @@ export class SyncError extends Data.TaggedError("SyncError")<{
  */
 export const SYNC_DEFAULT_BASE_URL = "https://api.kassir.store/api";
 
-/** A device's sync configuration — the server it talks to and its bearer token. */
-export type SyncConfig = { baseUrl: string; token: string };
+/** Where the active sync token lives. Never includes the token value itself. */
+export type TokenStorage =
+  | "os"
+  | "memory"
+  | "legacy"
+  | "plaintext-optin"
+  | "none";
+
+/** Whether legacy/plaintext token state still needs migration or cleanup. */
+export type TokenMigrationStatus = "none" | "ok" | "blocked" | "scrub-pending";
+
+/**
+ * A device's sync configuration as the UI sees it: server address plus token
+ * presence/storage metadata. The stored token itself stays inside Rust.
+ */
+export type SyncConfig = {
+  baseUrl: string;
+  hasToken: boolean;
+  tokenStorage: TokenStorage;
+  keyringAvailable: boolean;
+  migrationStatus: TokenMigrationStatus;
+  /** True only after the operator explicitly opted into the insecure fallback. */
+  plaintextFallback: boolean;
+  /** Safe status/warning sentence, never a token. */
+  message: string | null;
+};
 
 export const SYNC_CONFIG_DEFAULT: SyncConfig = {
   baseUrl: SYNC_DEFAULT_BASE_URL,
-  token: "",
+  hasToken: false,
+  tokenStorage: "none",
+  keyringAvailable: false,
+  migrationStatus: "none",
+  plaintextFallback: false,
+  message: null,
+};
+
+/** A write to the stored sync config: set/rotate token, clear it, or change policy. */
+export type SyncConfigPatch = {
+  baseUrl?: string;
+  /** New token to save/rotate. Omitted or blank preserves the stored token. */
+  token?: string;
+  /** Explicitly remove the token from keyring, session memory and store.json. */
+  clearToken?: boolean;
+  /** Explicit opt-in to plaintext fallback when the OS keyring is unavailable. */
+  plaintextFallback?: boolean;
+};
+
+/** What `Cek` tests: `token` is a typed override, absent means use the stored token. */
+export type SyncCheckInput = {
+  baseUrl: string;
+  token?: string;
 };
 
 /**
@@ -494,7 +540,13 @@ export class SyncService extends Context.Tag("SyncService")<
   {
     config: {
       get: () => Effect.Effect<SyncConfig, SyncError>;
-      set: (config: SyncConfig) => Effect.Effect<void, SyncError>;
+      set: (patch: SyncConfigPatch) => Effect.Effect<SyncConfig, SyncError>;
+      /**
+       * Retries moving a blocked legacy/opt-in/session token into the OS
+       * keyring and scrubbing plaintext from store.json. Used by the explicit
+       * migration action after the keyring becomes available.
+       */
+      migrate: () => Effect.Effect<SyncConfig, SyncError>;
       /**
        * This installation's id — the value the server records as
        * `logs.device_id` and the reason two tills sharing a token can be told
@@ -507,14 +559,14 @@ export class SyncService extends Context.Tag("SyncService")<
       deviceId: () => Effect.Effect<string>;
     };
     /**
-     * Pings `GET /v2/health` at `config.baseUrl` with `config.token` — what the
-     * Cek button asks.
+     * Pings `GET /v2/health` with the typed `token` override when present, or
+     * with the token Rust already holds when omitted — what the Cek button asks.
      *
-     * The config is an argument rather than the stored value: the point is to
-     * verify what is in the fields *before* it is saved, so an operator can
-     * catch a typo in either half without writing it to disk first.
+     * The override is never persisted and never returned; it lets an operator
+     * check a new token before saving it without putting a stored token back
+     * into the webview.
      */
-    check: (config: SyncConfig) => Effect.Effect<SyncHealth, SyncError>;
+    check: (input: SyncCheckInput) => Effect.Effect<SyncHealth, SyncError>;
     /**
      * One group's bookmark: the highest `seq` this device has durably stored for
      * it (§2.2). One integer per group — never one per table.

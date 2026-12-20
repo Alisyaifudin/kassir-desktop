@@ -19,7 +19,7 @@ import {
   type SyncTransport,
 } from "./transport";
 
-const ENDPOINT: Endpoint = { baseUrl: "https://sync.test", token: "kst_test", deviceId: "dev-1" };
+const ENDPOINT: Endpoint = { baseUrl: "https://sync.test", deviceId: "dev-1" };
 
 /** A digest-shaped value; the real one is 64 hex characters from the server. */
 function sha(tag: string): string {

@@ -64,9 +64,10 @@ use sha2::{Digest, Sha256};
 use tauri::Manager;
 
 use crate::sync::{
-    failure, identify, internal, transport, trim_base, ClientIdentity, RequestIdentity,
-    SyncFailure, SyncState,
+    failure, identify, internal, require_token, transport, trim_base, ClientIdentity,
+    RequestIdentity, SyncFailure, SyncState,
 };
+use crate::sync_vault::SyncTokenVaultState;
 
 /// The folder the gallery's files live in, under `app_data_dir` — the same one
 /// `src/lib/image.ts` writes to (`BaseDirectory.AppData` + `images/<name>`).
@@ -262,14 +263,15 @@ pub struct ComboCoverPut {
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_blob_manifest(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
     after: Option<String>,
     limit: u32,
     product_id: Option<String>,
     client: ClientIdentity,
 ) -> Result<BlobManifest, SyncFailure> {
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     let mut url = format!(
@@ -334,9 +336,9 @@ pub async fn sync_blob_manifest(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_blob_put(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
     image_id: String,
     version: i64,
     file_name: String,
@@ -383,6 +385,7 @@ pub async fn sync_blob_put(
         });
     }
 
+    let token = require_token(&vault)?;
     let url = format!(
         "{}/v2/product/image/blob/{}?version={}",
         trim_base(&base_url),
@@ -436,9 +439,9 @@ pub async fn sync_blob_put(
 #[tauri::command]
 pub async fn sync_blob_get(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
     sha256: String,
     file_name: String,
     client: ClientIdentity,
@@ -476,6 +479,7 @@ pub async fn sync_blob_get(
     let final_path = dir.join(&name);
     let part_path = dir.join(format!("{name}{PART_SUFFIX}"));
 
+    let token = require_token(&vault)?;
     let url = format!("{}/v2/blob/{}", trim_base(&base_url), sha256);
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
@@ -543,13 +547,14 @@ pub async fn sync_blob_get(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_combo_cover_manifest(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
     after: Option<String>,
     limit: u32,
     client: ClientIdentity,
 ) -> Result<ComboCoverManifest, SyncFailure> {
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     let mut url = format!(
@@ -605,9 +610,9 @@ pub async fn sync_combo_cover_manifest(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_combo_cover_put(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
     combo_id: String,
     version: i64,
     file_name: String,
@@ -650,6 +655,7 @@ pub async fn sync_combo_cover_put(
         });
     }
 
+    let token = require_token(&vault)?;
     let url = format!(
         "{}/v2/combo/cover/blob/{}?version={}",
         trim_base(&base_url),

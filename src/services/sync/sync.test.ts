@@ -53,9 +53,19 @@ import {
   type WireChildren,
   type WireRow,
 } from "./schema";
-import { SyncTransportService, TransportError, type SyncTransport } from "./transport";
+import {
+  SyncTransportService,
+  TransportError,
+  type Endpoint,
+  type SyncTransport,
+} from "./transport";
 import { SyncTriggerService } from "./trigger";
 import type { LineStream } from "./stream";
+import {
+  SyncTokenVaultService,
+  makeMemoryTokenVault,
+  type MemoryVaultOptions,
+} from "./vault";
 
 // ============================================================================
 // A server that behaves like the contract says it must (§3.2, §4.3, §4.4)
@@ -425,25 +435,33 @@ function setup(
   /** Runs just before a push response is produced, to simulate a mid-flight edit. */
   beforePush?: () => void,
   liveOptions: SetupLiveOptions = {},
-  storeOptions: { failSet?: (id: string) => boolean } = {},
+  storeOptions: {
+    failSet?: (id: string) => boolean;
+    failRemove?: (id: string) => boolean;
+    failSave?: boolean;
+  } = {},
+  vaultOptions: MemoryVaultOptions = { initialOsToken: "kst_test" },
 ) {
   const { db, layer: dbLayer } = makeTestDatabase();
   db.exec(TRUNCATE);
   const { entries, layer: storeLayer } = makeTestStore(
     {
       "sync.base_url": "https://sync.test",
-      "sync.token": "kst_test",
       ...seed,
     },
     storeOptions,
   );
+  const vaultHandle = makeMemoryTokenVault(vaultOptions);
+  const vaultLayer = Layer.succeed(SyncTokenVaultService, vaultHandle.vault);
 
   /** Every statement batch the merge applied, in order. */
   const merges: { sql: string }[][] = [];
+  const healthEndpoints: Endpoint[] = [];
   let blobManifestCalls = 0;
 
   const transport: SyncTransport = {
-    health() {
+    health(endpoint) {
+      healthEndpoints.push(endpoint);
       return Promise.resolve({ status: 200, message: "ok" });
     },
     pull(_endpoint, input) {
@@ -617,6 +635,7 @@ function setup(
       Layer.mergeAll(
         dbLayer,
         storeLayer,
+        vaultLayer,
         transportLayer,
         triggerLayer,
         liveTransportLayer,
@@ -640,8 +659,11 @@ function setup(
     dbLayer,
     entries,
     storeLayer,
+    vault: vaultHandle.vault,
+    vaultState: vaultHandle.state,
     server,
     merges,
+    healthEndpoints,
     bus,
     liveCalls,
     liveStateBus,
@@ -3466,4 +3488,438 @@ describe("record live trigger notifications", () => {
     );
     expect(device.triggerNotifications).toEqual(["record", "product"]);
   }, 15_000);
+});
+
+// ============================================================================
+// Token vault policy
+// ============================================================================
+
+describe("sync token vault policy", () => {
+  const readConfig = (layer: Layer.Layer<SyncService>) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        return yield* sync.config.get();
+      }).pipe(Effect.provide(layer)),
+    );
+
+  test("migrates a legacy store token into the keyring and scrubs store.json", async () => {
+    const device = setup(
+      new FakeServer(),
+      { "sync.token": "kst_legacy" },
+      undefined,
+      {},
+      {},
+      { initialOsToken: null },
+    );
+
+    const config = await readConfig(device.layer);
+
+    expect(config).toMatchObject({
+      baseUrl: "https://sync.test",
+      hasToken: true,
+      tokenStorage: "os",
+      keyringAvailable: true,
+      migrationStatus: "ok",
+    });
+    expect(device.vaultState.osToken).toBe("kst_legacy");
+    expect(device.vaultState.activeToken).toBe("kst_legacy");
+    expect(device.entries.has("sync.token")).toBe(false);
+    // Presence metadata only: no raw token property and no token in the payload.
+    expect("token" in (config as Record<string, unknown>)).toBe(false);
+    expect(JSON.stringify(config)).not.toContain("kst_legacy");
+  });
+
+  test("keyring wins when both keyring and legacy plaintext exist, then scrubs the legacy key", async () => {
+    const device = setup(
+      new FakeServer(),
+      { "sync.token": "kst_legacy" },
+      undefined,
+      {},
+      {},
+      { initialOsToken: "kst_keyring" },
+    );
+
+    const config = await readConfig(device.layer);
+
+    expect(config.tokenStorage).toBe("os");
+    expect(config.migrationStatus).toBe("ok");
+    expect(device.vaultState.osToken).toBe("kst_keyring");
+    expect(device.vaultState.activeToken).toBe("kst_keyring");
+    expect(device.entries.has("sync.token")).toBe(false);
+  });
+
+  test("scrub failure is reported and retried on the next config read", async () => {
+    let failRemoval = true;
+    const device = setup(
+      new FakeServer(),
+      { "sync.token": "kst_legacy" },
+      undefined,
+      {},
+      { failRemove: (id) => failRemoval && id === "sync.token" },
+      { initialOsToken: null },
+    );
+
+    const first = await readConfig(device.layer);
+    expect(first.tokenStorage).toBe("os");
+    expect(first.migrationStatus).toBe("scrub-pending");
+    expect(device.entries.get("sync.token")).toBe("kst_legacy");
+
+    failRemoval = false;
+    const second = await readConfig(device.layer);
+    expect(second.migrationStatus).toBe("ok");
+    expect(second.message).toBeNull();
+    expect(device.entries.has("sync.token")).toBe(false);
+  });
+
+  test("keyring unavailable saves memory-only by default and never writes plaintext", async () => {
+    const device = setup(
+      new FakeServer(),
+      {},
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const before = yield* sync.config.get();
+        const after = yield* sync.config.set({ token: "kst_memory" });
+        return { before, after };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.before).toMatchObject({
+      hasToken: false,
+      tokenStorage: "none",
+      keyringAvailable: false,
+    });
+    expect(outcome.after).toMatchObject({
+      hasToken: true,
+      tokenStorage: "memory",
+      keyringAvailable: false,
+      migrationStatus: "blocked",
+    });
+    expect(outcome.after.message).toContain("hanya berlaku sampai aplikasi ditutup");
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(device.vaultState.activeToken).toBe("kst_memory");
+    expect(device.vaultState.osToken).toBeNull();
+    expect(JSON.stringify(outcome)).not.toContain("kst_memory");
+  });
+
+  test("explicit opt-in persists plaintext, and disabling it scrubs and reports memory-only", async () => {
+    const device = setup(
+      new FakeServer(),
+      {},
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const saved = yield* sync.config.set({
+          token: "kst_plain",
+          plaintextFallback: true,
+        });
+        const savedStoreToken = device.entries.get("sync.token");
+        const savedFlag = device.entries.get("sync.token_plaintext_fallback");
+        const disabled = yield* sync.config.set({ plaintextFallback: false });
+        return { saved, savedStoreToken, savedFlag, disabled };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.saved).toMatchObject({
+      hasToken: true,
+      tokenStorage: "plaintext-optin",
+      keyringAvailable: false,
+      plaintextFallback: true,
+    });
+    expect(outcome.savedStoreToken).toBe("kst_plain");
+    expect(outcome.savedFlag).toBe(true);
+    expect(outcome.disabled).toMatchObject({
+      hasToken: true,
+      tokenStorage: "memory",
+      keyringAvailable: false,
+      plaintextFallback: false,
+      migrationStatus: "blocked",
+    });
+    expect(outcome.disabled.message).toContain("tidak lagi disimpan di store.json");
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(device.vaultState.activeToken).toBe("kst_plain");
+  });
+
+  test("disabling opt-in refuses to claim success when the plaintext copy cannot be removed", async () => {
+    let failRemoval = false;
+    const device = setup(
+      new FakeServer(),
+      {},
+      undefined,
+      {},
+      { failRemove: (id) => failRemoval && id === "sync.token" },
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.config.set({ token: "kst_plain", plaintextFallback: true });
+        failRemoval = true;
+        const failed = yield* sync.config.set({ plaintextFallback: false }).pipe(Effect.either);
+        const metadata = yield* sync.config.get();
+        failRemoval = false;
+        return { failed, metadata };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.failed._tag).toBe("Left");
+    expect(outcome.metadata).toMatchObject({
+      tokenStorage: "plaintext-optin",
+      plaintextFallback: true,
+      hasToken: true,
+    });
+    expect(device.entries.get("sync.token")).toBe("kst_plain");
+  });
+
+  test("a secure-permission failure rolls the opt-in plaintext write back", async () => {
+    const device = setup(
+      new FakeServer(),
+      {},
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+    device.vaultState.failSecure = true;
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const failed = yield* sync.config
+          .set({ token: "kst_plain", plaintextFallback: true })
+          .pipe(Effect.either);
+        const metadata = yield* sync.config.get();
+        return { failed, metadata };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(result.failed._tag).toBe("Left");
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(device.entries.get("sync.token_plaintext_fallback")).toBe(false);
+    expect(device.vaultState.activeToken).toBeNull();
+    expect(result.metadata.hasToken).toBe(false);
+  });
+
+  test("keyring unavailable keeps legacy plaintext working, then migrate moves it once available", async () => {
+    const device = setup(
+      new FakeServer(),
+      { "sync.token": "kst_legacy" },
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const blocked = yield* sync.config.get();
+        device.vaultState.keyringAvailable = true;
+        const migrated = yield* sync.config.migrate();
+        return { blocked, migrated };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.blocked).toMatchObject({
+      hasToken: true,
+      tokenStorage: "legacy",
+      keyringAvailable: false,
+      migrationStatus: "blocked",
+    });
+    expect(device.vaultState.activeToken).toBe("kst_legacy");
+    expect(outcome.migrated).toMatchObject({
+      hasToken: true,
+      tokenStorage: "os",
+      keyringAvailable: true,
+      migrationStatus: "ok",
+    });
+    expect(device.vaultState.osToken).toBe("kst_legacy");
+    expect(device.entries.has("sync.token")).toBe(false);
+  });
+
+  test("a rotation failure preserves the previous token and base URL", async () => {
+    const device = setup(new FakeServer());
+    device.vaultState.failStore = true;
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const before = yield* sync.config.get();
+        const failed = yield* sync.config
+          .set({ baseUrl: "https://new.test", token: "kst_new" })
+          .pipe(Effect.either);
+        const after = yield* sync.config.get();
+        return { before, failed, after };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.before.hasToken).toBe(true);
+    expect(outcome.failed._tag).toBe("Left");
+    expect(outcome.after.baseUrl).toBe("https://sync.test");
+    expect(outcome.after.hasToken).toBe(true);
+    expect(device.vaultState.osToken).toBe("kst_test");
+    expect(device.vaultState.activeToken).toBe("kst_test");
+    expect(JSON.stringify(outcome)).not.toContain("kst_new");
+  });
+
+  test("blank token preserves the stored token while saving a new base URL", async () => {
+    const device = setup(new FakeServer());
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const before = yield* sync.config.get();
+        const saved = yield* sync.config.set({ baseUrl: "https://new.test", token: "" });
+        return { before, saved };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.before.hasToken).toBe(true);
+    expect(outcome.saved).toMatchObject({
+      baseUrl: "https://new.test",
+      hasToken: true,
+      tokenStorage: "os",
+    });
+    expect(device.vaultState.osToken).toBe("kst_test");
+    expect(device.entries.has("sync.token")).toBe(false);
+  });
+
+  test("explicit clear deletes keyring, memory and legacy and stops live", async () => {
+    const device = setup(new FakeServer(), { "sync.token": "kst_legacy" });
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        const before = yield* sync.config.get();
+        const callsBefore = device.liveCalls.length;
+        const after = yield* sync.config.set({ clearToken: true });
+        return { before, after, calls: device.liveCalls.slice(callsBefore) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.before.hasToken).toBe(true);
+    expect(outcome.after).toMatchObject({
+      hasToken: false,
+      tokenStorage: "none",
+      migrationStatus: "none",
+    });
+    expect(device.vaultState.osToken).toBeNull();
+    expect(device.vaultState.activeToken).toBeNull();
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(outcome.calls.some((call) => call.kind === "stop")).toBe(true);
+  });
+
+  test("enabling opt-in after a memory-only save persists on the next token save", async () => {
+    const device = setup(
+      new FakeServer(),
+      {},
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.config.set({ token: "kst_first" });
+        const optedIn = yield* sync.config.set({ plaintextFallback: true });
+        const storedAfterOptIn = device.entries.get("sync.token");
+        const resaved = yield* sync.config.set({ token: "kst_second" });
+        return { optedIn, storedAfterOptIn, resaved };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.optedIn).toMatchObject({
+      hasToken: true,
+      tokenStorage: "memory",
+      plaintextFallback: true,
+    });
+    expect(outcome.optedIn.message).toContain("Masukkan ulang token");
+    expect(outcome.storedAfterOptIn).toBeUndefined();
+    expect(outcome.resaved).toMatchObject({
+      hasToken: true,
+      tokenStorage: "plaintext-optin",
+      plaintextFallback: true,
+    });
+    expect(device.entries.get("sync.token")).toBe("kst_second");
+  });
+
+  test("config.get automatically migrates a blocked token when the keyring becomes available", async () => {
+    const device = setup(
+      new FakeServer(),
+      { "sync.token": "kst_legacy" },
+      undefined,
+      {},
+      {},
+      { initialOsToken: null, keyringAvailable: false },
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const blocked = yield* sync.config.get();
+        device.vaultState.keyringAvailable = true;
+        const recovered = yield* sync.config.get();
+        return { blocked, recovered };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.blocked.migrationStatus).toBe("blocked");
+    expect(outcome.recovered).toMatchObject({
+      hasToken: true,
+      tokenStorage: "os",
+      migrationStatus: "ok",
+    });
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(device.vaultState.osToken).toBe("kst_legacy");
+  });
+
+  test("a token change reconnects live, while Cek uses a typed override without persisting it", async () => {
+    const device = setup(new FakeServer());
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        const startsBefore = device.liveCalls.filter((call) => call.kind === "start").length;
+        const rotated = yield* sync.config.set({ token: "kst_rotated" });
+        const startsAfter = device.liveCalls.filter((call) => call.kind === "start").length;
+        yield* sync.check({ baseUrl: "https://sync.test", token: "kst_typed" });
+        yield* sync.check({ baseUrl: "https://sync.test" });
+        return {
+          rotated,
+          startsBefore,
+          startsAfter,
+          health: device.healthEndpoints.slice(),
+        };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.rotated).toMatchObject({ hasToken: true, tokenStorage: "os" });
+    expect(outcome.startsAfter).toBeGreaterThan(outcome.startsBefore);
+    expect(device.vaultState.osToken).toBe("kst_rotated");
+    expect(outcome.health).toHaveLength(2);
+    expect(outcome.health[0]?.token).toBe("kst_typed");
+    expect(outcome.health[1]?.token).toBeUndefined();
+    expect(device.entries.has("sync.token")).toBe(false);
+    expect(JSON.stringify(outcome.rotated)).not.toContain("kst_rotated");
+  });
 });

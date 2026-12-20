@@ -45,7 +45,6 @@ export type LiveTransportResyncEvent = {
 
 export type LiveEndpoint = {
   baseUrl: string;
-  token: string;
   deviceId: string;
 };
 
@@ -116,7 +115,6 @@ export const SyncLiveTransportLive = Layer.effect(
       start: async (endpoint) => {
         await invoke("sync_live_start", {
           baseUrl: endpoint.baseUrl,
-          token: endpoint.token,
           deviceId: endpoint.deviceId,
         });
       },

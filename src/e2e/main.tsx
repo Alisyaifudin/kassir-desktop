@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router";
 import "~/global.css";
 import { LocalStorageLive } from "~/services/local-storage/live";
+import { SyncTokenVaultMemoryLive } from "~/services/sync/vault";
 import { buildAppLive, makeService, type AppService } from "~/services/wiring";
 import { createBrowserDatabase, databaseLayer } from "./sqljs";
 import { StoreBrowserLive } from "./store-browser";
@@ -40,7 +41,12 @@ async function boot() {
   const db = await createBrowserDatabase(window.__E2E_SEED_SQL__ ?? []);
   seedStorage(window.__E2E_SEED_STORAGE__ ?? {});
 
-  const hidden = Layer.mergeAll(databaseLayer(db), LocalStorageLive, StoreBrowserLive);
+  const hidden = Layer.mergeAll(
+    databaseLayer(db),
+    LocalStorageLive,
+    StoreBrowserLive,
+    SyncTokenVaultMemoryLive,
+  );
   window.__KASSIR_SERVICE__ = makeService(buildAppLive(hidden));
 
   const { router } = await import("~/route");

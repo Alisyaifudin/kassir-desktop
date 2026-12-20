@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { SyncTokenVaultMemoryLive } from "~/services/sync/vault";
 import { Effect, Layer } from "effect";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -26,7 +27,12 @@ const storage = makeTestLocalStorage({
 });
 
 const service = offerService(
-  makeService(buildAppLive(Layer.mergeAll(dbLayer, store.layer, storage.layer))),
+  makeService(buildAppLive(Layer.mergeAll(
+      dbLayer,
+      store.layer,
+      storage.layer,
+      SyncTokenVaultMemoryLive,
+    ))),
 );
 
 const Page = (await import("~/pages/Product/page")).default;

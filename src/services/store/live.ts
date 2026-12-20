@@ -59,4 +59,13 @@ export const StoreLive = Layer.succeed(StoreService, {
       });
     });
   },
+  save() {
+    return Effect.gen(function* () {
+      const store = yield* getStore();
+      yield* Effect.tryPromise({
+        try: () => store.save(),
+        catch: (e) => new StoreError({ message: `Gagal menyimpan store: \n${formatError(e)}` }),
+      });
+    });
+  },
 });

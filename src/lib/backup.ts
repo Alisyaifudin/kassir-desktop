@@ -32,10 +32,26 @@ export type BackupProgress = {
 };
 
 /**
+ * Removes the sync credential from the store snapshot before archiving.
+ *
+ * Rust strips the same key defensively; doing it here too means a caller cannot
+ * accidentally hand a login token to the backup command, and the manifest's
+ * `containsSyncToken` reflects what is actually shipped. Old archives may still
+ * contain a token, so after restoring one the operator must re-enter it.
+ */
+export function stripSyncTokenForBackup(
+  store: Record<string, unknown>,
+): Record<string, unknown> {
+  const safe = { ...store };
+  delete safe["sync.token"];
+  return safe;
+}
+
+/**
  * `store` is the loaded `store.json` as an object, not a file read: the plugin
  * writes on a debounce, so a read here could miss the preference the cashier just
  * changed. Passed through as JSON because Rust should not know the store's keys —
- * it only ships the bytes.
+ * it only ships the bytes. The sync token is stripped before it leaves this side.
  *
  * `onProgress` is called as the Rust side works. It is deliberately fire-and-forget:
  * a dropped frame leaves the bar where it was, and no progress at all still leaves
@@ -54,7 +70,7 @@ export function saveBackup(
       const channel = new Channel<BackupProgress>();
       channel.onmessage = (progress) => onProgress?.(progress);
       return invoke<BackupSaved | null>("backup_data", {
-        storeJson: JSON.stringify(store),
+        storeJson: JSON.stringify(stripSyncTokenForBackup(store)),
         onProgress: channel,
       });
     },

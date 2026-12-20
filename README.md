@@ -148,9 +148,19 @@ In SQLite (written with the page they describe):
   stored.
 - `sync_parked_money(money_id, seq, row_json)` — money rows waiting for their pocket.
 
-In `store.json`: `sync.token`, `sync.base_url`, `sync.device_id`. The pre-table keys
-`sync.<group>.bookmark` and `sync.money.parked` are read once and migrated into the
-tables.
+In `store.json`: `sync.base_url`, `sync.device_id`, `sync.live` and the explicit
+`sync.token_plaintext_fallback` policy flag. The bearer token lives in the OS
+credential store through the Rust vault (`src-tauri/src/sync_vault.rs`: Windows
+Credential Manager, macOS Keychain, Linux Secret Service via pure-Rust zbus). Sync
+commands resolve the token in Rust; the frontend only sees presence/storage
+metadata. A legacy plaintext `sync.token` is migrated (write + read-back verify,
+then scrub) and is never kept silently. On Linux without a Secret Service the
+default is a session-only token plus a Settings warning; persisting plaintext
+requires an explicit, off-by-default insecure opt-in and is limited to 0600
+permissions where supported. Old builds cannot read a token migrated to the OS
+keyring, and restoring an old backup may require re-entering the token.
+The pre-table keys `sync.<group>.bookmark` and `sync.money.parked` are read once
+and migrated into the tables.
 
 `Sinkronisasi Ulang` sets every bookmark to `0` and marks **every** synced row
 unsynced, keeping content and clocks — the seeding procedure (§13.4), and the remedy
@@ -163,6 +173,7 @@ either path.
 | Path | Role |
 |---|---|
 | `src-tauri/src/sync.rs` | HTTP + NDJSON stream transport (per group), cancellation, the `floor` on a `410` |
+| `src-tauri/src/sync_vault.rs` | OS-keyring/session token vault: write/verify/restore, clear, migration backend, no token logs |
 | `src-tauri/src/sync_merge.rs` | the merge as one real SQLite transaction |
 | `src/services/sync/schema.ts` | every group's column dictionaries and limits (the wire contract) |
 | `src/services/sync/frames.ts` | NDJSON frame encode/decode (rows and the record aggregate) |
@@ -170,7 +181,8 @@ either path.
 | `src/services/sync/merge.ts` | the four merge kinds, the page apply, the park |
 | `src/services/sync/pull.ts`, `push.ts`, `retry.ts` | the two loops and the shared backoff policy |
 | `src/services/sync/stream.ts`, `transport.ts` | the Channel→stream polyfill, and the Rust commands as a service |
-| `src/services/sync/live.ts` | the service: per-group cycle, bookmarks, park, progress, re-seed, service refresh |
+| `src/services/sync/live.ts` | the service: per-group cycle, bookmarks, park, progress, re-seed, service refresh, token policy/migration |
+| `src/services/sync/vault.ts` | token vault IPC wrapper and deterministic in-memory backend for tests/e2e |
 | `src/services/sync/one-product.ts` | the scoped one-product cycle: push → snapshot pull → scoped image bytes (`SYNC-V2-ONE-PRODUCT.md`) |
 | `src/pages/Setting/Sync/` | Sinkronisasi (admin-only): server address + token with a health check, then run |
 
@@ -187,6 +199,15 @@ staging backend; fill in the sync token, press **Cek** to ping that address's
 `/v2/health` and see the answer inline, then save and press **Sinkronisasi** — the
 buttons stay disabled until both fields are stored. A plain-`http` address is refused
 unless it names the local machine, because the token is a full read/write credential.
+After the first save the token field is empty/masked: leaving it blank preserves the
+stored token, typing a new one rotates it, **Hapus token** removes it after confirmation,
+and **Cek** uses a typed token as a one-off override without saving it. When the OS
+keyring is unavailable, the default is session-only memory and Settings warns; the
+**Simpan token sebagai teks biasa (tidak aman)** opt-in is off by default and must be
+enabled explicitly to write plaintext `sync.token` to `store.json`. The migration action
+moves a legacy/blocked or opt-in token to the OS keyring as soon as it becomes available
+and scrubs `store.json`. Backups exclude the sync token; old backup archives may still
+contain one and should be treated as a secret. After restoring, enter the token again.
 
 For a local server, the address depends on how it runs: the full Docker/dev stack
 exposes the API under `/api`, so use `http://localhost:8787/api`; a bare backend

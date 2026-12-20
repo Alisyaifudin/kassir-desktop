@@ -16,6 +16,7 @@ mod sync;
 mod sync_blob;
 mod sync_live;
 mod sync_merge;
+mod sync_vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,6 +25,10 @@ pub fn run() {
         // The sync transport's state: cancellation flags plus one shared HTTP
         // client (so one connection pool serves every pull and chunk).
         .manage(sync::SyncState::default())
+        // The sync bearer-token vault: OS keyring plus a process-memory copy.
+        // Sync commands resolve the token from here; the webview only sees
+        // presence/storage metadata.
+        .manage(sync_vault::SyncTokenVaultState::default())
         // The persistent live-sync socket (`src/sync_live.rs`): generation and
         // task handle, so start restarts it and stop cancels it.
         .manage(sync_live::LiveState::default())
@@ -79,6 +84,12 @@ pub fn run() {
             sync::sync_product_push,
             sync::sync_health,
             sync::sync_cancel,
+            sync_vault::sync_token_load,
+            sync_vault::sync_token_store,
+            sync_vault::sync_token_promote_memory,
+            sync_vault::sync_token_adopt,
+            sync_vault::sync_token_clear,
+            sync_vault::sync_token_secure_store_file,
             sync_live::sync_live_start,
             sync_live::sync_live_stop,
             // The product group's image-byte side channel: the row travels in the

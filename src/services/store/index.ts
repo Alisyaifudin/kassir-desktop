@@ -16,5 +16,7 @@ export class StoreService extends Context.Tag("StoreService")<
     entries: () => Effect.Effect<Record<string, unknown>, StoreError>;
     set: <T>(id: string, value: T) => Effect.Effect<void, StoreError>;
     remove: (id: string) => Effect.Effect<void, StoreError>;
+    /** Flushes debounced writes to disk (used before chmod-ing token fallback). */
+    save: () => Effect.Effect<void, StoreError>;
   }
 >() {}

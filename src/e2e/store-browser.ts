@@ -54,4 +54,7 @@ export const StoreBrowserLive = Layer.succeed(StoreService, {
       catch: fail,
     });
   },
+  save() {
+    return Effect.void;
+  },
 });

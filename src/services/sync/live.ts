@@ -67,7 +67,9 @@ import {
   type GroupReport,
   type GroupState,
   type GroupTransfer,
+  type SyncCheckInput,
   type SyncConfig,
+  type SyncConfigPatch,
   type SyncGroup,
   type SyncHealth,
   type SyncLogEntry,
@@ -78,6 +80,8 @@ import {
   type SyncStart,
   type SyncState,
   type SyncStatus,
+  type TokenMigrationStatus,
+  type TokenStorage,
   type TransferSide,
 } from ".";
 import { labelOf } from "./label";
@@ -104,6 +108,7 @@ import {
 import { SyncLiveTransportService } from "./live-transport";
 import { SyncTransportService, type Endpoint } from "./transport";
 import { SyncTriggerService } from "./trigger";
+import { SyncTokenVaultService, type TokenSource, type VaultStatus } from "./vault";
 
 /**
  * A group's bookmark (§2.2). One row per group — never one per table — and the
@@ -121,7 +126,10 @@ const LEGACY_PARKED_KEY = "sync.money.parked";
 
 /** The device's configured server and token (not cursors, but the same store). */
 const KEY_BASE_URL = "sync.base_url";
+/** Legacy/opt-in plaintext token key in store.json (migration input only). */
 const KEY_TOKEN = "sync.token";
+/** Explicit operator opt-in to plaintext fallback when no keyring exists. */
+const KEY_FALLBACK = "sync.token_plaintext_fallback";
 /**
  * This installation's identity, created once and never rotated.
  *
@@ -388,6 +396,7 @@ export const SyncLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* DatabaseService;
     const store = yield* StoreService;
+    const vault = yield* SyncTokenVaultService;
     const transport = yield* SyncTransportService;
     // The bus the domain services announce local writes on. A dependency rather
     // than an optional read: the live trigger path is useless without it, so a
@@ -715,31 +724,615 @@ export const SyncLive = Layer.effect(
       });
     }
 
-    function getConfig(): Effect.Effect<SyncConfig, SyncError> {
-      return Effect.gen(function* () {
-        const baseUrl = yield* read<unknown>(KEY_BASE_URL, SYNC_CONFIG_DEFAULT.baseUrl);
-        const token = yield* read<unknown>(KEY_TOKEN, SYNC_CONFIG_DEFAULT.token);
-        return {
-          baseUrl: typeof baseUrl === "string" ? baseUrl : SYNC_CONFIG_DEFAULT.baseUrl,
-          token: typeof token === "string" ? token : "",
-        };
-      });
+    // ------------------------------------------------------------------------
+    // Config and token-vault policy
+    // ------------------------------------------------------------------------
+
+    const configLock = yield* Effect.makeSemaphore(1);
+
+    type VaultSnapshot = {
+      hasToken: boolean;
+      tokenStorage: TokenStorage;
+      keyringAvailable: boolean;
+      migrationStatus: TokenMigrationStatus;
+      plaintextFallback: boolean;
+      message: string | null;
+    };
+
+    let snapshot: VaultSnapshot | null = null;
+
+    function vaultFailure(error: { message: string; code?: string }): SyncError {
+      return new SyncError({ message: error.message, code: error.code });
+    }
+
+    function readStoreToken(): Effect.Effect<string | null> {
+      return store.get<unknown>(KEY_TOKEN).pipe(
+        Effect.map((value) =>
+          typeof value === "string" && value.trim() !== "" ? value : null,
+        ),
+        Effect.tapErrorTag("StoreError", (error) =>
+          Effect.sync(() =>
+            log.error(`sync: gagal membaca token dari store: ${error.message}`),
+          ),
+        ),
+        Effect.catchAll(() => Effect.succeed(null)),
+      );
+    }
+
+    function readFallbackPolicy(): Effect.Effect<boolean> {
+      return read<unknown>(KEY_FALLBACK, false).pipe(
+        Effect.map((value) => value === true),
+      );
+    }
+
+    function removeStoreToken(): Effect.Effect<boolean> {
+      return store.remove(KEY_TOKEN).pipe(
+        Effect.as(true),
+        Effect.tapErrorTag("StoreError", (error) =>
+          Effect.sync(() =>
+            log.error(`sync: gagal menghapus token lama dari store: ${error.message}`),
+          ),
+        ),
+        Effect.orElseSucceed(() => false),
+      );
     }
 
     /**
-     * The configured server as a request target, or the sentence that says which
-     * half is missing.
-     *
-     * Trailing slashes are stripped here rather than trusted from the store: the
-     * Rust side appends `/v2/...` to whatever it is given, so `https://x/` would
-     * ask for `https://x//v2/...`. A plain-`http` URL is refused unless it names
-     * the local machine, because the token is a full read/write credential and a
-     * token sent in the clear is a leaked token (§2.5).
+     * Reconciles the OS keyring, any legacy/opt-in plaintext in store.json, and
+     * the session memory. The keyring wins; migration writes and reads back the
+     * keyring before scrubbing store.json. A failed migration keeps the old
+     * token working and reports blocked rather than deleting it.
      */
-    function endpointOf(config: SyncConfig): Effect.Effect<Endpoint, SyncError> {
+    function reconcileVault(): Effect.Effect<VaultSnapshot, SyncError> {
       return Effect.gen(function* () {
-        const baseUrl = config.baseUrl.trim().replace(/\/+$/, "");
-        const token = config.token.trim();
+        const storedToken = yield* readStoreToken();
+        const plaintextFallback = yield* readFallbackPolicy();
+        const loaded = yield* vault.load().pipe(
+          Effect.catchAll((error) =>
+            Effect.sync(() => {
+              log.error(`sync vault: gagal memuat penyimpanan aman: ${error.message}`);
+              return {
+                stored: false,
+                storage: "none" as TokenStorage,
+                keyringAvailable: false,
+                message: error.message,
+              } satisfies VaultStatus;
+            }),
+          ),
+        );
+
+        // OS keyring entry exists: it wins. Scrub any legacy plaintext left in
+        // store.json; a failed scrub stays visible and is retried later.
+        if (loaded.storage === "os" && loaded.stored) {
+          let migrationStatus: TokenMigrationStatus = "ok";
+          let message = loaded.message;
+          if (storedToken !== null) {
+            const removed = yield* removeStoreToken();
+            if (!removed) {
+              migrationStatus = "scrub-pending";
+              message =
+                "Token sudah tersimpan aman, tetapi salinan lama di store.json belum dapat dihapus. Coba lagi.";
+            }
+          }
+          return {
+            hasToken: true,
+            tokenStorage: "os",
+            keyringAvailable: true,
+            migrationStatus,
+            plaintextFallback,
+            message,
+          } satisfies VaultSnapshot;
+        }
+
+        // Keyring unavailable (headless Linux, locked keychain, no Secret
+        // Service). Keep working from memory/store, but never hide the state.
+        if (!loaded.keyringAvailable) {
+          if (storedToken !== null) {
+            const source: TokenSource = plaintextFallback ? "plaintext-optin" : "legacy";
+            const adopted = yield* vault.adopt(storedToken, source).pipe(Effect.either);
+            if (adopted._tag === "Left") {
+              log.error(`sync vault: gagal memakai token lama: ${adopted.left.message}`);
+            }
+            return {
+              hasToken: true,
+              tokenStorage: source,
+              keyringAvailable: false,
+              migrationStatus: "blocked",
+              plaintextFallback,
+              message: plaintextFallback
+                ? "Penyimpanan aman sistem tidak tersedia. Token disimpan sebagai teks biasa di store.json karena opsi teks biasa diaktifkan."
+                : "Penyimpanan aman sistem tidak tersedia. Token lama masih tersimpan sebagai teks biasa di store.json dan belum dapat dipindahkan.",
+            } satisfies VaultSnapshot;
+          }
+          if (loaded.stored) {
+            return {
+              hasToken: true,
+              tokenStorage: loaded.storage,
+              keyringAvailable: false,
+              migrationStatus: "blocked",
+              plaintextFallback,
+              message:
+                loaded.storage === "memory"
+                  ? "Penyimpanan aman sistem tidak tersedia. Token hanya berlaku sampai aplikasi ditutup."
+                  : loaded.message,
+            } satisfies VaultSnapshot;
+          }
+          return {
+            hasToken: false,
+            tokenStorage: "none",
+            keyringAvailable: false,
+            migrationStatus: "none",
+            plaintextFallback,
+            message:
+              loaded.message ?? "Penyimpanan aman sistem tidak tersedia di perangkat ini.",
+          } satisfies VaultSnapshot;
+        }
+
+        // Keyring available, no OS token. A session token adopted while the
+        // keyring was unavailable can be promoted now without asking JS for it.
+        if (loaded.stored && loaded.storage !== "none" && loaded.storage !== "os") {
+          const promoted = yield* vault.promoteMemory().pipe(Effect.either);
+          if (promoted._tag === "Right") {
+            let migrationStatus: TokenMigrationStatus = "ok";
+            let message: string | null = null;
+            if (storedToken !== null) {
+              const removed = yield* removeStoreToken();
+              if (!removed) {
+                migrationStatus = "scrub-pending";
+                message =
+                  "Token sudah tersimpan aman, tetapi salinan lama di store.json belum dapat dihapus. Coba lagi.";
+              }
+            }
+            return {
+              hasToken: true,
+              tokenStorage: "os",
+              keyringAvailable: true,
+              migrationStatus,
+              plaintextFallback,
+              message,
+            } satisfies VaultSnapshot;
+          }
+          log.error(
+            `sync vault: gagal memindahkan token sesi ke penyimpanan aman: ${promoted.left.message}`,
+          );
+          return {
+            hasToken: true,
+            tokenStorage: loaded.storage,
+            keyringAvailable: true,
+            migrationStatus: "blocked",
+            plaintextFallback,
+            message:
+              "Token belum dapat dipindahkan ke penyimpanan aman sistem. Salinan sementara tetap dipakai.",
+          } satisfies VaultSnapshot;
+        }
+
+        // Keyring available and empty. If store.json still carries a legacy or
+        // opt-in plaintext token, migrate it: write/verify keyring first, then
+        // scrub only after the write succeeded.
+        if (storedToken !== null) {
+          const written = yield* vault.store(storedToken).pipe(Effect.either);
+          if (written._tag === "Right") {
+            const removed = yield* removeStoreToken();
+            return {
+              hasToken: true,
+              tokenStorage: "os",
+              keyringAvailable: true,
+              migrationStatus: removed ? "ok" : "scrub-pending",
+              plaintextFallback,
+              message: removed
+                ? null
+                : "Token sudah tersimpan aman, tetapi salinan lama di store.json belum dapat dihapus. Coba lagi.",
+            } satisfies VaultSnapshot;
+          }
+          log.error(
+            `sync vault: migrasi token ke penyimpanan aman gagal: ${written.left.message}`,
+          );
+          const source: TokenSource = plaintextFallback ? "plaintext-optin" : "legacy";
+          yield* vault.adopt(storedToken, source).pipe(Effect.either);
+          return {
+            hasToken: true,
+            tokenStorage: source,
+            keyringAvailable: loaded.keyringAvailable,
+            migrationStatus: "blocked",
+            plaintextFallback,
+            message:
+              "Token belum dapat dipindahkan ke penyimpanan aman sistem. Salinan lama tetap dipakai sementara.",
+          } satisfies VaultSnapshot;
+        }
+
+        return {
+          hasToken: false,
+          tokenStorage: "none",
+          keyringAvailable: true,
+          migrationStatus: "none",
+          plaintextFallback,
+          message: loaded.message,
+        } satisfies VaultSnapshot;
+      });
+    }
+
+    function ensureSnapshot(): Effect.Effect<VaultSnapshot, SyncError> {
+      return Effect.gen(function* () {
+        if (snapshot !== null) return snapshot;
+        const next = yield* reconcileVault();
+        snapshot = next;
+        return next;
+      });
+    }
+
+    function readBaseUrl(): Effect.Effect<string, SyncError> {
+      return Effect.gen(function* () {
+        const baseUrl = yield* read<unknown>(KEY_BASE_URL, SYNC_CONFIG_DEFAULT.baseUrl);
+        return typeof baseUrl === "string" ? baseUrl : SYNC_CONFIG_DEFAULT.baseUrl;
+      });
+    }
+
+    function currentConfig(snap: VaultSnapshot, baseUrl: string): SyncConfig {
+      return {
+        baseUrl,
+        hasToken: snap.hasToken,
+        tokenStorage: snap.tokenStorage,
+        keyringAvailable: snap.keyringAvailable,
+        migrationStatus: snap.migrationStatus,
+        plaintextFallback: snap.plaintextFallback,
+        message: snap.message,
+      };
+    }
+
+    function loadConfig(): Effect.Effect<SyncConfig, SyncError> {
+      return Effect.gen(function* () {
+        const snap = yield* ensureSnapshot();
+        return currentConfig(snap, yield* readBaseUrl());
+      });
+    }
+
+    function getConfig(): Effect.Effect<SyncConfig, SyncError> {
+      return configLock.withPermits(1)(
+        Effect.gen(function* () {
+          yield* ensureSnapshot();
+          const snap = snapshot!;
+          // Retry scrub / keyring recovery whenever Settings reads the config.
+          if (
+            snap.migrationStatus === "scrub-pending" ||
+            snap.migrationStatus === "blocked" ||
+            (!snap.keyringAvailable && snap.hasToken)
+          ) {
+            const next = yield* reconcileVault();
+            const migrated = next.hasToken && next.tokenStorage !== snap.tokenStorage;
+            snapshot = next;
+            if (migrated && next.hasToken) {
+              const live = yield* liveEnsure();
+              if (live.enabled) {
+                const ready = yield* liveRuntimeReady();
+                if (ready) yield* connectLive(true);
+              }
+            }
+          }
+          return currentConfig(snapshot!, yield* readBaseUrl());
+        }),
+      );
+    }
+
+    function writeFallbackFlag(enabled: boolean): Effect.Effect<void, SyncError> {
+      return write(KEY_FALLBACK, enabled);
+    }
+
+    function restoreStoreToken(previousToken: string | null): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        if (previousToken === null) {
+          yield* store.remove(KEY_TOKEN).pipe(Effect.orElseSucceed(() => undefined));
+        } else {
+          yield* store
+            .set(KEY_TOKEN, previousToken)
+            .pipe(Effect.orElseSucceed(() => undefined));
+        }
+        yield* store.save().pipe(Effect.orElseSucceed(() => undefined));
+      });
+    }
+
+    function persistPlaintextToken(
+      token: string,
+      previousToken: string | null,
+    ): Effect.Effect<void, SyncError> {
+      return Effect.gen(function* () {
+        yield* store
+          .set(KEY_TOKEN, token)
+          .pipe(Effect.mapError((error) => new SyncError({ message: error.message })));
+        const saved = yield* store.save().pipe(Effect.either);
+        if (saved._tag === "Left") {
+          yield* restoreStoreToken(previousToken);
+          return yield* Effect.fail(
+            new SyncError({ message: `Gagal menyimpan token ke store: ${saved.left.message}` }),
+          );
+        }
+        const secured = yield* vault.secureStoreFile().pipe(Effect.either);
+        if (secured._tag === "Left") {
+          yield* restoreStoreToken(previousToken);
+          return yield* Effect.fail(vaultFailure(secured.left));
+        }
+      });
+    }
+
+    function setConfig(patch: SyncConfigPatch): Effect.Effect<SyncConfig, SyncError> {
+      return configLock.withPermits(1)(
+        Effect.gen(function* () {
+          let snap = yield* reconcileVault();
+          snapshot = snap;
+          const previousBaseUrl = yield* readBaseUrl();
+          const previousStoreToken = yield* readStoreToken();
+          let baseChanged = false;
+
+          const rollbackBase = () =>
+            baseChanged
+              ? write(KEY_BASE_URL, previousBaseUrl).pipe(Effect.orElseSucceed(() => undefined))
+              : Effect.void;
+
+          if (patch.baseUrl !== undefined) {
+            yield* write(KEY_BASE_URL, patch.baseUrl.trim());
+            baseChanged = true;
+          }
+
+          const desiredFallback =
+            patch.plaintextFallback === undefined
+              ? snap.plaintextFallback
+              : patch.plaintextFallback === true;
+
+          if (patch.clearToken === true) {
+            const cleared = yield* vault.clear().pipe(Effect.mapError(vaultFailure));
+            const removed = yield* removeStoreToken();
+            if (previousStoreToken !== null && !removed) {
+              yield* rollbackBase();
+              return yield* Effect.fail(
+                new SyncError({
+                  message:
+                    "Token di memori dihapus, tetapi salinan lama di store.json gagal dihapus.",
+                }),
+              );
+            }
+            if (patch.plaintextFallback !== undefined) {
+              yield* writeFallbackFlag(desiredFallback);
+            }
+            snap = {
+              hasToken: false,
+              tokenStorage: "none",
+              keyringAvailable: cleared.keyringAvailable,
+              migrationStatus: "none",
+              plaintextFallback: desiredFallback,
+              message: cleared.message,
+            };
+          } else if (patch.token !== undefined && patch.token.trim() !== "") {
+            const token = patch.token.trim();
+            if (snap.keyringAvailable) {
+              const stored = yield* vault.store(token).pipe(Effect.either);
+              if (stored._tag === "Left") {
+                yield* rollbackBase();
+                return yield* Effect.fail(vaultFailure(stored.left));
+              }
+              let removed = true;
+              if (previousStoreToken !== null) removed = yield* removeStoreToken();
+              if (patch.plaintextFallback !== undefined) {
+                const flagged = yield* writeFallbackFlag(desiredFallback).pipe(Effect.either);
+                if (flagged._tag === "Left") {
+                  yield* rollbackBase();
+                  return yield* Effect.fail(flagged.left);
+                }
+              }
+              snap = {
+                hasToken: true,
+                tokenStorage: "os",
+                keyringAvailable: true,
+                migrationStatus: removed ? "ok" : "scrub-pending",
+                plaintextFallback: desiredFallback,
+                message: removed
+                  ? null
+                  : "Token sudah tersimpan aman, tetapi salinan lama di store.json belum dapat dihapus. Coba lagi.",
+              };
+            } else if (desiredFallback) {
+              if (desiredFallback !== snap.plaintextFallback) {
+                const flagged = yield* writeFallbackFlag(true).pipe(Effect.either);
+                if (flagged._tag === "Left") {
+                  yield* rollbackBase();
+                  return yield* Effect.fail(flagged.left);
+                }
+              }
+              const persisted = yield* persistPlaintextToken(token, previousStoreToken).pipe(
+                Effect.either,
+              );
+              if (persisted._tag === "Left") {
+                if (desiredFallback !== snap.plaintextFallback) {
+                  yield* writeFallbackFlag(false).pipe(Effect.orElseSucceed(() => undefined));
+                }
+                yield* rollbackBase();
+                return yield* Effect.fail(persisted.left);
+              }
+              const adopted = yield* vault.adopt(token, "plaintext-optin").pipe(Effect.either);
+              if (adopted._tag === "Left") {
+                yield* restoreStoreToken(previousStoreToken);
+                yield* rollbackBase();
+                return yield* Effect.fail(vaultFailure(adopted.left));
+              }
+              snap = {
+                hasToken: true,
+                tokenStorage: "plaintext-optin",
+                keyringAvailable: false,
+                migrationStatus: "ok",
+                plaintextFallback: true,
+                message:
+                  "Penyimpanan aman sistem tidak tersedia. Token disimpan sebagai teks biasa di store.json karena opsi teks biasa diaktifkan.",
+              };
+            } else {
+              if (previousStoreToken !== null) {
+                const removed = yield* removeStoreToken();
+                if (!removed) {
+                  yield* rollbackBase();
+                  return yield* Effect.fail(
+                    new SyncError({
+                      message:
+                        "Token lama di store.json gagal dihapus; token tidak diubah. Coba lagi.",
+                    }),
+                  );
+                }
+              }
+              const adopted = yield* vault.adopt(token, "memory").pipe(Effect.either);
+              if (adopted._tag === "Left") {
+                yield* rollbackBase();
+                return yield* Effect.fail(vaultFailure(adopted.left));
+              }
+              if (patch.plaintextFallback !== undefined) {
+                yield* writeFallbackFlag(false);
+              }
+              snap = {
+                hasToken: true,
+                tokenStorage: "memory",
+                keyringAvailable: false,
+                migrationStatus: "blocked",
+                plaintextFallback: false,
+                message:
+                  "Penyimpanan aman sistem tidak tersedia. Token hanya berlaku sampai aplikasi ditutup dan tidak disimpan ke store.json.",
+              };
+            }
+          } else if (
+            patch.plaintextFallback !== undefined &&
+            desiredFallback !== snap.plaintextFallback
+          ) {
+            if (desiredFallback) {
+              const flagged = yield* writeFallbackFlag(true).pipe(Effect.either);
+              if (flagged._tag === "Left") {
+                yield* rollbackBase();
+                return yield* Effect.fail(flagged.left);
+              }
+              snap = {
+                ...snap,
+                plaintextFallback: true,
+                message:
+                  snap.hasToken && snap.tokenStorage === "memory" && !snap.keyringAvailable
+                    ? "Opsi teks biasa diaktifkan. Masukkan ulang token lalu Simpan untuk menyimpannya di store.json."
+                    : snap.message,
+              };
+            } else {
+              if (snap.keyringAvailable && previousStoreToken !== null && snap.tokenStorage !== "os") {
+                const written = yield* vault.store(previousStoreToken).pipe(Effect.either);
+                if (written._tag === "Right") {
+                  const removed = yield* removeStoreToken();
+                  if (!removed) {
+                    yield* rollbackBase();
+                    return yield* Effect.fail(
+                      new SyncError({
+                        message: "Salinan token di store.json gagal dihapus.",
+                      }),
+                    );
+                  }
+                  yield* writeFallbackFlag(false);
+                  snap = {
+                    ...snap,
+                    hasToken: true,
+                    tokenStorage: "os",
+                    keyringAvailable: true,
+                    migrationStatus: "ok",
+                    plaintextFallback: false,
+                    message: null,
+                  };
+                } else {
+                  yield* rollbackBase();
+                  return yield* Effect.fail(vaultFailure(written.left));
+                }
+              } else if (previousStoreToken !== null) {
+                const removed = yield* removeStoreToken();
+                if (!removed) {
+                  yield* rollbackBase();
+                  return yield* Effect.fail(
+                    new SyncError({
+                      message: "Salinan token di store.json gagal dihapus; opsi teks biasa belum dimatikan.",
+                    }),
+                  );
+                }
+                if (snap.tokenStorage !== "os") {
+                  const adopted = yield* vault
+                    .adopt(previousStoreToken, "memory")
+                    .pipe(Effect.either);
+                  if (adopted._tag === "Left") {
+                    yield* rollbackBase();
+                    return yield* Effect.fail(vaultFailure(adopted.left));
+                  }
+                }
+                yield* writeFallbackFlag(false);
+                snap = {
+                  ...snap,
+                  hasToken: snap.tokenStorage === "os" ? snap.hasToken : true,
+                  tokenStorage: snap.tokenStorage === "os" ? "os" : "memory",
+                  keyringAvailable: snap.tokenStorage === "os" ? snap.keyringAvailable : false,
+                  migrationStatus: snap.tokenStorage === "os" ? snap.migrationStatus : "blocked",
+                  plaintextFallback: false,
+                  message:
+                    snap.tokenStorage === "os"
+                      ? snap.message
+                      : "Opsi teks biasa dimatikan. Token tetap berlaku sampai aplikasi ditutup, tetapi tidak lagi disimpan di store.json.",
+                };
+              } else {
+                yield* writeFallbackFlag(false);
+                const nextStorage: TokenStorage =
+                  snap.tokenStorage === "plaintext-optin"
+                    ? snap.hasToken
+                      ? "memory"
+                      : "none"
+                    : snap.tokenStorage;
+                const memoryOnly =
+                  snap.hasToken && snap.tokenStorage === "memory" && !snap.keyringAvailable;
+                snap = {
+                  ...snap,
+                  tokenStorage: nextStorage,
+                  plaintextFallback: false,
+                  migrationStatus:
+                    snap.tokenStorage === "plaintext-optin" ? "blocked" : snap.migrationStatus,
+                  message:
+                    snap.tokenStorage === "plaintext-optin" || memoryOnly
+                      ? "Opsi teks biasa dimatikan. Token tetap berlaku sampai aplikasi ditutup, tetapi tidak lagi disimpan di store.json."
+                      : snap.message,
+                };
+              }
+            }
+          }
+
+          snapshot = snap;
+          const live = yield* liveEnsure();
+          if (live.enabled) {
+            const ready = yield* liveRuntimeReady();
+            if (ready) yield* connectLive(true);
+          }
+          return currentConfig(snap, yield* readBaseUrl());
+        }),
+      );
+    }
+
+    function migrateToken(): Effect.Effect<SyncConfig, SyncError> {
+      return configLock.withPermits(1)(
+        Effect.gen(function* () {
+          const next = yield* reconcileVault();
+          snapshot = next;
+          const live = yield* liveEnsure();
+          if (live.enabled && next.hasToken) {
+            const ready = yield* liveRuntimeReady();
+            if (ready) yield* connectLive(true);
+          }
+          return currentConfig(next, yield* readBaseUrl());
+        }),
+      );
+    }
+
+    /**
+     * Validates a base URL and builds the endpoint target. Trailing slashes are
+     * stripped here rather than trusted from the store: the Rust side appends
+     * `/v2/...` to whatever it is given. A plain-`http` URL is refused unless it
+     * names the local machine, because the token is a full read/write credential
+     * and a token sent in the clear is a leaked token (§2.5).
+     */
+    function endpointOfBase(
+      baseUrlInput: string,
+      hasToken: boolean,
+      tokenOverride?: string,
+    ): Effect.Effect<Endpoint, SyncError> {
+      return Effect.gen(function* () {
+        const baseUrl = baseUrlInput.trim().replace(/\/+$/, "");
         if (baseUrl === "") {
           return yield* Effect.fail(
             new SyncError({
@@ -748,7 +1341,7 @@ export const SyncLive = Layer.effect(
             }),
           );
         }
-        if (token === "") {
+        if (!hasToken) {
           return yield* Effect.fail(
             new SyncError({
               message: "Token sinkronisasi belum diisi. Isi di Pengaturan → Sinkronisasi.",
@@ -775,23 +1368,39 @@ export const SyncLive = Layer.effect(
             );
           }
         }
-        return { baseUrl, token, deviceId: yield* deviceId() };
+        const token =
+          tokenOverride !== undefined && tokenOverride.trim() !== ""
+            ? tokenOverride.trim()
+            : undefined;
+        return {
+          baseUrl,
+          deviceId: yield* deviceId(),
+          ...(token === undefined ? {} : { token }),
+        };
+      });
+    }
+
+    function endpointOfConfig(): Effect.Effect<Endpoint, SyncError> {
+      return Effect.gen(function* () {
+        const config = yield* loadConfig();
+        return yield* endpointOfBase(config.baseUrl, config.hasToken);
       });
     }
 
     /**
-     * The Cek button's one question: does this server answer, and does this token
-     * work against it?
-     *
-     * The address goes through `endpointOf` like a real run, so a Cek that passes
-     * is a check of exactly the request the cycle will make. Only a 2xx becomes a
-     * `SyncHealth`; everything else — a rejected token, a host that does not
-     * resolve, a proxy's HTML error page — is a `SyncError` carrying the sentence
-     * the screen shows inline.
+     * The Cek button's one question: does this server answer, and does this
+     * token work against it? A typed token is a one-off override that is never
+     * persisted; a blank field uses the token Rust already holds.
      */
-    function checkHealth(config: SyncConfig): Effect.Effect<SyncHealth, SyncError> {
+    function checkHealth(input: SyncCheckInput): Effect.Effect<SyncHealth, SyncError> {
       return Effect.gen(function* () {
-        const endpoint = yield* endpointOf(config);
+        const snap = yield* ensureSnapshot();
+        const override = input.token?.trim() ?? "";
+        const endpoint = yield* endpointOfBase(
+          input.baseUrl,
+          override !== "" || snap.hasToken,
+          override !== "" ? override : undefined,
+        );
         return yield* Effect.tryPromise({
           try: () => transport.health(endpoint),
           catch: toSyncError,
@@ -1703,7 +2312,7 @@ export const SyncLive = Layer.effect(
         // A run starts with an empty log, and a line still buffered from the
         // previous run must not land in it.
         pendingLogs = [];
-        const endpoint = yield* endpointOf(yield* getConfig());
+        const endpoint = yield* endpointOfConfig();
         yield* ensureProtocol(endpoint);
 
         if (mode === "reset") {
@@ -2088,7 +2697,7 @@ export const SyncLive = Layer.effect(
           yield* stopIfRunning;
           return;
         }
-        const configOutcome = yield* getConfig().pipe(Effect.either);
+        const configOutcome = yield* loadConfig().pipe(Effect.either);
         if (configOutcome._tag === "Left") {
           yield* stopIfRunning;
           const message = configOutcome.left.message;
@@ -2098,12 +2707,11 @@ export const SyncLive = Layer.effect(
         }
         const config = configOutcome.right;
         const baseUrl = config.baseUrl.trim();
-        const token = config.token.trim();
-        if (baseUrl === "" || token === "") {
+        if (baseUrl === "" || !config.hasToken) {
           yield* stopIfRunning;
           return;
         }
-        const outcome = yield* endpointOf(config).pipe(Effect.either);
+        const outcome = yield* endpointOfBase(config.baseUrl, config.hasToken).pipe(Effect.either);
         if (outcome._tag === "Left") {
           yield* stopIfRunning;
           const message = outcome.left.message;
@@ -2112,7 +2720,7 @@ export const SyncLive = Layer.effect(
           return;
         }
         const endpoint = outcome.right;
-        const key = `${endpoint.baseUrl}\u0000${endpoint.token}`;
+        const key = endpoint.baseUrl;
         const current = yield* SubscriptionRef.get(liveRef);
         if (!force && key === activeLiveKey && current.connection !== "off") return;
         activeLiveKey = key;
@@ -2308,21 +2916,13 @@ export const SyncLive = Layer.effect(
     return {
       config: {
         get: () => getConfig(),
+        set: (patch) => setConfig(patch),
+        migrate: () => migrateToken(),
         // The same mint-and-persist the sync itself uses: one definition, so the
         // id on screen is the id that reaches the server's log.
         deviceId: () => deviceId(),
-        set: (config) =>
-          Effect.gen(function* () {
-            yield* write(KEY_BASE_URL, config.baseUrl.trim());
-            yield* write(KEY_TOKEN, config.token.trim());
-            const live = yield* liveEnsure();
-            if (live.enabled) {
-              const ready = yield* liveRuntimeReady();
-              if (ready) yield* connectLive(true);
-            }
-          }),
       },
-      check: (config) => checkHealth(config),
+      check: (input) => configLock.withPermits(1)(checkHealth(input)),
       cursor: (group: SyncGroup = "money") => readBookmark(group),
       run: (mode) => loop(requestOf(mode)),
       start: startRun,
@@ -2402,7 +3002,7 @@ export const SyncLive = Layer.effect(
               );
             }
 
-            const endpoint = yield* endpointOf(yield* getConfig());
+            const endpoint = yield* endpointOfConfig();
             yield* ensureProtocol(endpoint);
 
             return yield* syncOneProduct({

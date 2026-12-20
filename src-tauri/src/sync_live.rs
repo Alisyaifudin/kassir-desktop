@@ -40,6 +40,7 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
 use crate::sync::{header_safe, trim_base, user_agent, valid_group, SyncState};
+use crate::sync_vault::SyncTokenVaultState;
 
 const STATE_EVENT: &str = "sync-live-state";
 const HINT_EVENT: &str = "sync-live-hint";
@@ -160,11 +161,17 @@ fn emit_state(
 pub fn sync_live_start(
     app: AppHandle,
     sync_state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     live: tauri::State<'_, LiveState>,
     base_url: String,
-    token: String,
     device_id: String,
 ) -> Result<(), String> {
+    let token = vault
+        .active_token()
+        .filter(|token| !token.trim().is_empty())
+        .ok_or_else(|| {
+            "Token sinkronisasi belum diatur. Isi di Pengaturan → Sinkronisasi.".to_string()
+        })?;
     let client_id = sync_state.client_id().to_string();
     let inner = live.inner.clone();
     let mut slot = lock_live(&inner);

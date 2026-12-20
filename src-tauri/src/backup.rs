@@ -181,6 +181,9 @@ pub async fn backup_data<R: Runtime>(
     on_progress: Channel<BackupProgress>,
     store_json: String,
 ) -> Result<Option<BackupSaved>, String> {
+    // Defense in depth: the caller strips the token before invoking, but an
+    // older/direct caller must never be able to put `sync.token` in an archive.
+    let store_json = strip_sync_token(&store_json)?;
     let Some(target) = ask_where(&app).await? else {
         return Ok(None);
     };
@@ -419,6 +422,30 @@ async fn verify_snapshot(snapshot: &Path, reporter: &Reporter) -> Result<Option<
     })
 }
 
+/// Removes the sync credential from the store copy before it is archived.
+///
+/// The token can be present in `store.json` while the operator is still on a
+/// build without a keyring, or after opting into the explicit plaintext
+/// fallback. A backup is meant to be shareable with support/the next machine,
+/// so the credential is omitted defensively here in addition to the caller.
+fn strip_sync_token(store_json: &str) -> Result<String, String> {
+    let mut value: Value = serde_json::from_str(store_json).map_err(|error| {
+        log::error!("backup_data store JSON could not be parsed: {error}");
+        FAILED.to_string()
+    })?;
+    let removed = value
+        .as_object_mut()
+        .map(|object| object.remove("sync.token").is_some())
+        .unwrap_or(false);
+    if removed {
+        log::info!("backup: stripped sync.token from the archived store copy");
+    }
+    serde_json::to_string(&value).map_err(|error| {
+        log::error!("backup_data store JSON could not be serialised: {error}");
+        FAILED.to_string()
+    })
+}
+
 /// `manifest.json`: what the archive is, in a form a later restore can read.
 ///
 /// Written now because it cannot be added later — archives already in a drawer
@@ -431,9 +458,8 @@ fn write_manifest(
     schema: Option<i64>,
     store_json: &str,
 ) -> Result<(), String> {
-    // The store is a flat key map, so the sync credential is the literal key.
-    // Only a warning: the archive is the shop's own file, but its presence is the
-    // difference between "safe to send to support" and "contains a login token".
+    // The store has already been stripped by `strip_sync_token`; keep the field
+    // in the manifest for compatibility and report the truth of what is shipped.
     let contains_sync_token = serde_json::from_str::<Value>(store_json)
         .ok()
         .and_then(|value| value.get("sync.token").map(|token| !token.is_null()))
@@ -791,5 +817,45 @@ mod tests {
         assert!(!is_picture("data.db"));
         assert!(!is_picture("store.json"));
         assert!(!is_picture("manifest.json"));
+    }
+
+    #[test]
+    fn sync_token_is_stripped_from_the_archived_store_copy() {
+        let stripped = strip_sync_token(
+            &json!({
+                "sync.base_url": "https://sync.test",
+                "sync.token": "kst_secret",
+                "sync.live": { "enabled": true }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let parsed: Value = serde_json::from_str(&stripped).unwrap();
+        assert!(parsed.get("sync.token").is_none());
+        assert_eq!(parsed["sync.base_url"], "https://sync.test");
+        assert_eq!(parsed["sync.live"]["enabled"], true);
+    }
+
+    #[test]
+    fn strip_sync_token_rejects_a_broken_store_json() {
+        assert!(strip_sync_token("not json").is_err());
+    }
+
+    #[test]
+    fn manifest_reports_that_no_sync_token_is_included() {
+        let stripped = strip_sync_token(
+            &json!({
+                "sync.base_url": "https://sync.test",
+                "sync.token": "kst_secret"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("manifest.json");
+        write_manifest(&path, &[], Some(1), &stripped).unwrap();
+        let parsed: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(parsed["containsSyncToken"], false);
+        assert_eq!(parsed["schema"], 1);
     }
 }

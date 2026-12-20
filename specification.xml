@@ -54,7 +54,7 @@
         <item name="serialization">serde 1, serde_json 1</item>
         <item name="printing">winprint 0.2 (Windows PDF printing), tempfile 3</item>
         <item name="receipt_pdf">printpdf 0.12 (layout + PDF; default-features off, so no html/css engine), allsorts 0.17 (subsets each Roboto face to the glyphs the receipt draws — printpdf's own subsetter is compiled out without its text_layout feature), chrono 0.4 (the receipt's local date and time)</item>
-        <item name="backup">zip 8 (deflate-flate2 only, reusing reqwest's flate2; default-features off so no bzip2/lzma/zstd/aes), sha2 0.10 (manifest digests), tempfile 3 (the snapshot's scratch directory)</item>
+        <item name="backup">zip 8 (deflate-flate2 only, reusing reqwest's flate2; default-features off so no bzip2/lzma/zstd/aes), sha2 0.10 (manifest digests), tempfile 3 (the snapshot's scratch directory), keyring 3.6.3 (OS credential store; pure-Rust async Secret Service/zbus on Linux, Windows Credential Manager, macOS Keychain)</item>
         <item name="logging">log 0.4 + tauri-plugin-log 2 (Info)</item>
         <item name="single_instance">tauri-plugin-single-instance 2 (one process per machine; a second launch focuses the window)</item>
         <item name="dev_only">tauri-plugin-mcp-bridge 0.13 behind the `mcp-bridge` Cargo feature (debug builds only)</item>
@@ -294,7 +294,7 @@
   <rust_backend>
     <entry_point>
       <file name="src-tauri/src/main.rs">Windows entry point (#[windows_subsystem = "windows"] in release); calls kassir_lib::run().</file>
-      <file name="src-tauri/src/lib.rs">Plugin registration (single-instance, dialog, fs, log, store, sql with migrations, prevent-default, optional mcp-bridge), the invoke handler (auth, printer, export, backup, sync, sync_blob, sync_merge, image_opt), the managed SyncState, and the app run loop.</file>
+      <file name="src-tauri/src/lib.rs">Plugin registration (single-instance, dialog, fs, log, store, sql with migrations, prevent-default, optional mcp-bridge), the invoke handler (auth, printer, export, backup, sync, sync_blob, sync_merge, sync_vault, image_opt), the managed SyncState/SyncTokenVaultState, and the app run loop.</file>
       <file name="src-tauri/src/database/mod.rs">generate_migration(): embeds every `src-tauri/src/database/&lt;range&gt;/migration-N.sql` as a tauri-plugin-sql Migration for `sqlite:data.db`.</file>
     </entry_point>
 
@@ -323,7 +323,7 @@
       </command>
       <command name="backup_data" module="backup">
         <signature>async fn(on_progress: Channel&lt;BackupProgress&gt;, store_json: String) → Result&lt;Option&lt;BackupSaved&gt;, String&gt;</signature>
-        <description>The whole-install backup: Save dialog, then one `.zip` holding `data.db`, `store.json`, every stored picture under `images/&lt;sha256&gt;.&lt;ext&gt;`, and `manifest.json`. The database is snapshotted with `VACUUM INTO` through the live pool (not `fs::copy`) because `data.db` runs in WAL mode and a plain copy would silently omit every commit since the last checkpoint. The snapshot is `PRAGMA integrity_check`ed and switched to rollback-journal mode before it is shipped, the manifest records app version, `_sqlx_migrations` version, file digests and the destination directory of each entry (`data.db` → appConfig; `store.json` and `images/…` → appData), and the archive is built beside the target and renamed into place so a failure never leaves a truncated `.zip` under the chosen name. Picture entries are stored un-deflated — WebP is already entropy-coded, so deflating them buys nothing and costs a pass over the gallery — which is why the archive can be as large as the pictures: it is the only copy a receipt's photo has (no byte route, nothing else archives it). `store_json` arrives from the frontend because the store plugin writes on a debounce and only the loaded instance knows the latest preference. Returns the path and byte size, or None when the dialog was cancelled. Progress comes back on a Channel as one monotonic bar for the whole run (snapshot → verify → hash → compress → finalize): the snapshot's slice is estimated from the growing temp file against `page_count × page_size`, because `VACUUM INTO` reports nothing while it runs, and the hash and compress slices count the bytes they read. Stage timings are logged.</description>
+        <description>The whole-install backup: Save dialog, then one `.zip` holding `data.db`, `store.json`, every stored picture under `images/&lt;sha256&gt;.&lt;ext&gt;`, and `manifest.json`. The database is snapshotted with `VACUUM INTO` through the live pool (not `fs::copy`) because `data.db` runs in WAL mode and a plain copy would silently omit every commit since the last checkpoint. The snapshot is `PRAGMA integrity_check`ed and switched to rollback-journal mode before it is shipped, the manifest records app version, `_sqlx_migrations` version, file digests and the destination directory of each entry (`data.db` → appConfig; `store.json` and `images/…` → appData), and the archive is built beside the target and renamed into place so a failure never leaves a truncated `.zip` under the chosen name. Picture entries are stored un-deflated — WebP is already entropy-coded, so deflating them buys nothing and costs a pass over the gallery — which is why the archive can be as large as the pictures: it is the only copy a receipt's photo has (no byte route, nothing else archives it). `store_json` arrives from the frontend because the store plugin writes on a debounce and only the loaded instance knows the latest preference; both the frontend caller and `backup_data` defensively strip `sync.token` before writing the archived `store.json`, so the manifest reports `containsSyncToken: false` and sync credentials never enter a new archive (old archives may contain one and require token re-entry after restore). Returns the path and byte size, or None when the dialog was cancelled. Progress comes back on a Channel as one monotonic bar for the whole run (snapshot → verify → hash → compress → finalize): the snapshot's slice is estimated from the growing temp file against `page_count × page_size`, because `VACUUM INTO` reports nothing while it runs, and the hash and compress slices count the bytes they read. Stage timings are logged.</description>
       </command>
       <command name="image_optimize_plan" module="image_opt">
         <signature>async fn(on_progress: Channel&lt;OptProgress&gt;) → Result&lt;Plan, String&gt;</signature>
@@ -346,16 +346,19 @@
         <description>The upload half. `lib/image.ts` writes the picked bytes under a draft name through the fs plugin (raw bytes, which the IPC cannot carry), then calls this: it converts when that helps, writes the content-addressed file, and unlinks the draft through the same refcount the delete paths use. Bytes that are not a picture at all are refused (`UNREADABLE`) and the draft is removed, because naming them honestly would make the damage look finished to every check that trusts a name — the picker only sees the client-declared `file.type`. A pick whose declared type disagrees with its bytes is the other case: it is stored under the type the bytes are, with the disagreement logged, so a lying picker cannot put PNG bytes behind a `.webp` name. Returns the name and mime the caller must commit — a row pointing at the draft name after an adopt would name a file that is no longer there.</description>
       </command>
       <command name="sync_pull" module="sync">
-        <signature>async fn(channel, base_url, token, group, after, limit, client) → Result&lt;StreamSummary, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, channel, base_url, group, after, limit, count, client) → Result&lt;StreamSummary, SyncFailure&gt;</signature>
         <description>GET /v2/&lt;group&gt;/pull/:seq?limit=N: reads the response body chunk by chunk, cuts it into NDJSON lines at the newlines (holding a split line until it completes), and pushes one line per Channel message followed by an explicit end message. `group` is validated against the nine known groups (`GROUPS` in sync.rs, kept in step with `SYNC_GROUPS`) before it becomes a path segment. Advertises Accept-Encoding: gzip and lets reqwest decode it, so the lines are always canonical plaintext. A non-2xx body's `floor` (on a 410) is carried through to the frontend. This is the polyfill for the Streams API the contract is written against; the webview cannot fetch the sync host at all under its CSP, nor read a streamed body under ipc:.</description>
       </command>
       <command name="sync_push" module="sync">
-        <signature>async fn(channel, base_url, token, group, body, client) → Result&lt;StreamSummary, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, channel, base_url, group, body, client) → Result&lt;StreamSummary, SyncFailure&gt;</signature>
         <description>POST /v2/&lt;group&gt;/push: sends one NDJSON batch (bare `{"e":…,"r":{…}}` row lines, or one `{"e":"record","r":{…},"ch":{…}}` aggregate per record, within the group's frame/byte bound) and streams the ack lines back over the channel. Stateless: no session, no offset, no content coding to negotiate.</description>
       </command>
       <command name="sync_health" module="sync">
-        <signature>async fn(base_url, token, client) → Result&lt;HealthReport, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, base_url, token: Option&lt;String&gt;, client) → Result&lt;HealthReport, SyncFailure&gt;</signature>
         <description>GET /v2/health: the Cek button's one request — does this token work against this server right now? Sends the same Authorization and X-Kassir-* identity headers as pull/push, with a 15 s timeout (a health check is a button someone is watching, not a sync). A 2xx returns the status plus the body collapsed to one bounded line; anything else is a SyncFailure, so the screen shows the server's own sentence inline.</description>
+      </command>
+      <command name="sync_token_load / sync_token_store / sync_token_promote_memory / sync_token_adopt / sync_token_clear / sync_token_secure_store_file" module="sync_vault">
+        <description>Rust-owned sync token vault (`src-tauri/src/sync_vault.rs`). `load` reads the OS keyring entry into process memory; `store` writes, reads back and verifies a new token (restoring the previous value on any failure); `promote_memory` moves an active session token into the OS keyring; `adopt` keeps a legacy/opt-in/plaintext token in session memory only; `clear` removes memory and deletes the OS entry; `secure_store_file` applies 0600 to `store.json` on Unix (no-op on Windows). Commands return only presence/storage metadata (`stored`, `storage`, `keyringAvailable`, `message`), never the stored token; all sync/blob/live commands resolve the active token internally, and `sync_health` accepts only an optional typed one-off override. Migration and plaintext opt-in policy are orchestrated by the TS sync service.</description>
       </command>
       <command name="sync_merge" module="sync_merge">
         <signature>async fn(app, plan: { statements: [{ sql, bindings }] }) → Result&lt;{ statements }, MergeFailure&gt;</signature>
@@ -377,15 +380,15 @@
         <description>Flips the cancellation flag the streaming commands registered under request_id; the read loop checks it between chunks, so a cancelled sync stops the HTTP request instead of draining it in the background. Reached by an explicit cancel (the status pill's dialog or the Sinkronisasi panel) — leaving a screen no longer cancels anything, because the run is a background task.</description>
       </command>
       <command name="sync_blob_manifest" module="sync_blob">
-        <signature>async fn(base_url, token, after: Option&lt;String&gt;, limit, client) → Result&lt;BlobManifest, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, base_url, after: Option&lt;String&gt;, limit, product_id, client) → Result&lt;BlobManifest, SyncFailure&gt;</signature>
         <description>GET /v2/product/image/manifest: one JSON page of {image_id, version, sha256, byte_size, mime}, paged by image_id. A join over the entity tables, not a log — no seq, no ETag, no bookmark. The body is parsed with serde_json rather than reqwest's json feature, which this build does not enable.</description>
       </command>
       <command name="sync_blob_put" module="sync_blob">
-        <signature>async fn(base_url, token, image_id, version, file_name, mime, client) → Result&lt;BlobPut, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, base_url, image_id, version, file_name, mime, client) → Result&lt;BlobPut, SyncFailure&gt;</signature>
         <description>PUT /v2/product/image/blob/:image_id?version=: reads AppData/images/&lt;file_name&gt; (the row's image_name; rejected if it could leave the folder), refuses over 8 MB before sending, and posts the bytes as a raw body with the row's mime. The row must already exist on the server, which is why the client pushes rows first. A missing local file answers the code `local_missing` (status 0) — not a server error: the caller forgets the version it recorded and fetches the picture instead. Returns the digest the server stored, the `deduped` and the `current` flags.</description>
       </command>
       <command name="sync_blob_get" module="sync_blob">
-        <signature>async fn(base_url, token, sha256, file_name, client) → Result&lt;BlobGet, SyncFailure&gt;</signature>
+        <signature>async fn(state, vault, app, base_url, sha256, file_name, client) → Result&lt;BlobGet, SyncFailure&gt;</signature>
         <description>GET /v2/blob/:sha256: streams the object into images/&lt;file_name&gt;.part, hashing chunk by chunk and refusing past 8 MB, then verifies the byte count and the digest and only then rename()s it onto images/&lt;file_name&gt; (same directory, so the replace is atomic). Anything that does not match removes the scratch file and leaves the previous picture untouched. Before any of that it refuses a `file_name` shaped like `&lt;sha256&gt;.&lt;ext&gt;` whose digest is not the `sha256` asked for: the optimizer trusts a digest name without reading the bytes, so a sender whose file drifted would otherwise plant a file every peer calls optimal forever and never re-examines. A name the gallery minted makes no claim and is accepted — `image_optimize_run` renames those. Accept-Encoding is identity: the body is verified against the published digest, and a transparent decode would make Content-Length describe the wrong bytes.</description>
       </command>
     </commands>
@@ -394,10 +397,15 @@
       <description>
         No embedded HTTP server and no JWT. Passwords hash and verify through the two bcrypt commands above; the
         session is frontend state (the auth service), persisted in localStorage. The sync credential is the
-        single-tenant SYNC_TOKEN (§10 of the sync contract), typed by the operator and kept in store.json
-        (sync.token) — never compiled into the binary; the server address is an operator setting too
-        (sync.base_url, seeded with SYNC_DEFAULT_BASE_URL = https://api.kassir.store), so one build can talk to
-        a self-hosted backend. All sync HTTP goes through the Rust client:
+        single-tenant SYNC_TOKEN (§10 of the sync contract), typed by the operator and owned by the Rust token
+        vault: stored in the OS credential store (Windows Credential Manager, macOS Keychain, Linux Secret Service
+        through keyring 3 with the pure-Rust async-secret-service/zbus backend), never compiled into the binary.
+        Sync commands resolve the token in Rust; the frontend only sees presence/storage metadata, the Settings
+        field is write-only/masked, and blank preserves the stored token. If the OS keyring is unavailable, the
+        default is session-only memory plus a warning; persisting plaintext `sync.token` in store.json requires
+        an explicit off-by-default insecure opt-in, and a legacy plaintext token is migrated only after a
+        verified keyring write (keyring wins when both exist; scrub failures retry). There is no silent plaintext
+        fallback. All sync HTTP and the live WebSocket go through the Rust client:
         it keeps the window CSP at connect-src 'self' ipc: instead of allowing every origin, and it is the only way
         to consume the NDJSON streams.
       </description>
@@ -1254,8 +1262,8 @@
       </description>
       <error name="SyncError" tag="SyncError">message plus the contract's optional code/status/floor, so the loops can branch on bad_request / too_old / bad_frame / payload_too_large.</error>
       <interface>
-        <method name="config.get() / config.set({baseUrl, token})">The server address and bearer token, from store.json (sync.base_url / sync.token); the address is seeded with SYNC_DEFAULT_BASE_URL when unset.</method>
-        <method name="check(config)">Pings GET /v2/health at the address currently in the Settings field with the token currently in it (not the stored pair), returning the server's status and one-line message — what the Cek button asks before anything is saved.</method>
+        <method name="config.get() / config.set({baseUrl?, token?, clearToken?, plaintextFallback?})">Returns the server address from store.json (sync.base_url, seeded with SYNC_DEFAULT_BASE_URL when unset) plus token metadata only: `hasToken`, `tokenStorage` (os | memory | legacy | plaintext-optin | none), `keyringAvailable`, `migrationStatus` (none | ok | blocked | scrub-pending), `plaintextFallback` and a safe `message`. No stored raw token crosses back to JS. `set` writes/rotates the token (blank preserves, keyring write/verify with previous-token restore on failure; unavailable keyring defaults to memory-only, plaintext only with explicit opt-in), `clearToken` removes keyring/memory/store.json and stops live as needed, and token changes reconnect live. `config.migrate()` retries keyring migration/scrub for blocked legacy/opt-in/session tokens.</method>
+        <method name="check({baseUrl, token?})">Pings GET /v2/health at the requested address. `token` is a typed one-off override for an unsaved Cek test (never persisted or returned); when omitted, Rust uses the stored vault token. Returns the server's status and one-line message.</method>
         <method name="config.deviceId()">This installation's id, minted on first read and persisted in store.json (sync.device_id), sent as X-Kassir-Device-Id and shown in Settings.</method>
         <method name="cursor()">The money group's bookmark: the highest `seq` durably stored, one integer for both tables.</method>
         <method name="run(mode)">The cycle itself, owned by the caller's fiber: mode "sync" | "reset" (reset first clears the bookmark, drops the park and marks every pocket and money row unsynced), returning { lastPulledSeq, pulled, pushed, stale }. Used by `start` and by the tests; the app never calls it directly.</method>
@@ -1361,9 +1369,13 @@
   <sync_ui_design status="implemented">
     <description>
       Manual sync by default, with opt-in live sync. Setting → Sinkronisasi (admin-only) is three numbered panels.
-      "1. Server": the server address (an operator setting seeded with SYNC_DEFAULT_BASE_URL) and a SYNC_TOKEN field, both saved to store.json,
-      plus the last pull cursor and a Cek button that pings /v2/health at that address with that token and renders the answer inline next to Simpan —
-      so a typo is caught before it is written to disk. "2. Sinkronisasi": the
+      "1. Server": the server address (an operator setting seeded with SYNC_DEFAULT_BASE_URL) and a write-only/password-masked token field
+      (placeholder "•••••••• (tersimpan)" when a token exists; blank preserves it, typing rotates it; never prepopulated), plus storage status
+      (secure OS keyring / session-only / migration-blocked / insecure plaintext opt-in), the explicit confirmed "Hapus token" action, the
+      migration action when legacy/plaintext cleanup is pending, and the last pull cursor. Cek pings /v2/health with a typed override when
+      present or the stored token otherwise, distinguishing the two beside the buttons; the answer renders inline. The insecure plaintext
+      fallback switch is off by default with an Indonesian warning and appears when the keyring is unavailable/legacy state exists.
+      "2. Sinkronisasi": the
       action. Its buttons stay DISABLED until the address and token are stored — a sync with no credential
       can only fail, and the failure would be about the field the operator was already meant to fill in. One press
       runs the whole cycle: every group in turn (today one), each with its OWN progress bar — group name, a
@@ -1600,10 +1612,10 @@
       <subpages>
         <subpage path="/setting/profile">Signed-in account: rename (cashier.set.name + auth.set) and change password (Rust hash, then cashier.set.password).</subpage>
         <subpage path="/setting/shop" guard="AdminOnly">Shop identity (owner, address, header, footer) through info, plus the show-cashier toggle; every field label and the save button are static and only the values pulse. The form patches the current info instead of overwriting it.</subpage>
-        <subpage path="/setting/data" guard="AdminOnly">JSON export (Rust export_file) and import for products and records, with the skipped-row panel and a derived success/warning/error toast (describeUpload). Above them sits the whole-install backup (Rust backup_data): one .zip of data.db (VACUUM INTO snapshot), store.json, the whole images/ folder and a manifest, written through a Save dialog — the pictures ride along because a receipt's photo has no other copy.</subpage>
+        <subpage path="/setting/data" guard="AdminOnly">JSON export (Rust export_file) and import for products and records, with the skipped-row panel and a derived success/warning/error toast (describeUpload). Above them sits the whole-install backup (Rust backup_data): one .zip of data.db (VACUUM INTO snapshot), store.json with `sync.token` stripped, the whole images/ folder and a manifest, written through a Save dialog — the pictures ride along because a receipt's photo has no other copy; old backups may still contain a token and require re-entry after restore.</subpage>
         <subpage path="/setting/image" guard="AdminOnly">The image optimizer: what the files under AppData/images weigh now (count, bytes, how many are candidates for WebP — a candidate becomes WebP only if the encode is smaller — how many are duplicates, and how many files nothing names), then a Jalankan Optimasi action with a staged progress bar (scan, convert, sweep), a Batal button and a role="status" summary. Below it a second panel, Periksa berkas, runs the integrity pass with its own progress and summary. Reads through one read-once page-data key (not cached: the answer describes files on disk); both actions are mutations that re-read it, so the figures above are the figures after.</subpage>
         <subpage path="/setting/printer">Printer picker, paper width in mm (Lebar Struk) and a test print, over the printer service and the Rust printer commands. The width decides how the receipt PDF is laid out.</subpage>
-        <subpage path="/setting/sync" guard="AdminOnly">The server address (editable, seeded with SYNC_DEFAULT_BASE_URL) + SYNC_TOKEN with a Cek button that pings /v2/health inline, the pull cursor, and the Sinkronisasi / Sinkronisasi Ulang actions with per-phase progress, over the sync service.</subpage>
+        <subpage path="/setting/sync" guard="AdminOnly">The server address (editable, seeded with SYNC_DEFAULT_BASE_URL) + write-only masked token field backed by the Rust OS-keyring vault (metadata-only status, confirmed Hapus token, migration action, explicit insecure plaintext opt-in warning), Cek pinging /v2/health with typed override or stored token inline, the pull cursor, and the Sinkronisasi / Sinkronisasi Ulang actions with per-phase progress, over the sync service.</subpage>
       </subpages>
     </page>
 
@@ -1636,7 +1648,7 @@
     <module name="lib/utils.ts">cn (tailwind-merge with the app's text-size tokens declared), numerish/numeric/integer (Zod string-number schemas that actually reject), capitalize (total on padded/empty names), formatError.</module>
     <module name="lib/effect-error.ts">NotFound, InvokeError, InvalidCredential, IOError/ArrayBufferError/JsonError, TooBigError, DuplicateError. RedirectError was removed with the redirect loaders.</module>
     <module name="lib/auth.ts">The two Tauri bcrypt bridges plus Unauthenticated. The session lives in the auth service.</module>
-    <module name="lib/backup.ts">saveBackup(store, onProgress): serialise the loaded store.json, then ask Rust (backup_data) for a `.zip` of the database, the store and a manifest, relaying one monotonic progress bar (stage keyword + whole-cycle percent) off a Tauri Channel. Cancelling is null, a failure is an IOError with the cashier sentence.</module>
+    <module name="lib/backup.ts">saveBackup(store, onProgress): strips `sync.token` from the loaded store snapshot, serialises it, then asks Rust (backup_data) for a `.zip` of the database, the sanitized store and a manifest, relaying one monotonic progress bar (stage keyword + whole-cycle percent) off a Tauri Channel. Cancelling is null, a failure is an IOError with the cashier sentence; old backup archives may contain tokens and require re-entry after restore.</module>
     <module name="lib/export.ts">saveJson(defaultName, value): serialise, then ask Rust (export_file) where to write. Cancelling is null, a failure is an IOError with the cashier sentence.</module>
     <module name="lib/image.ts">Product-image files under AppData/images: save (mkdir on first use, then hand the draft to Rust's `image_adopt` and return the content-addressed name + mime the row must carry), load → object URL, del, size. The key is the image_name, never the row id.</module>
     <module name="lib/image-opt.ts">The optimizer bridges: imageOptimizePlan / imageOptimizeRun / imageOptimizeVerify (all relay a staged progress frame off a Tauri Channel — `scan`/`convert`/`sweep`/`verify`) and imageOptimizeCancel, which stops whichever of the two jobs is running. The row shapes mirror the Rust structs field for field.</module>
@@ -1707,12 +1719,18 @@
         against its own record and continue instead of deleting the session.
       </description>
     </feature>
-    <feature name="sync_token_keychain" status="planned" priority="5">
+    <feature name="sync_token_keychain" status="done" priority="5">
       <description>
-        `sync.token` is plain text in store.json. Move it to the OS credential store through a
-        small Rust command pair (Windows Credential Manager, Secret Service on Linux), keeping
-        only the endpoint in store.json. `config.get` reports whether a token is stored; a missing
-        token becomes a re-enter state that does not wipe the cursors.
+        Rust token vault over keyring 3 (`src-tauri/src/sync_vault.rs`): Windows Credential
+        Manager, macOS Keychain, and Linux Secret Service via the pure-Rust async-secret-service/
+        zbus backend. Sync commands resolve the token internally (no token args in pull/push/blob/
+        live); only `sync_health` accepts an optional typed override. TS config exposes presence/
+        storage metadata only. Migration is crash-safe (keyring wins, write+read-back verify then
+        scrub store.json, scrub retries, rotation restores previous token); when the keyring is
+        unavailable the default is session memory, plaintext store.json persistence requires an
+        explicit off-by-default Indonesian-labeled opt-in with Unix 0600 permissions, and backup
+        strips `sync.token` in both JS and Rust. Old builds cannot read migrated tokens; old backup
+        archives may contain a token and require re-entry after restore.
       </description>
     </feature>
     <feature name="sync_stale_notice" status="planned" priority="6">

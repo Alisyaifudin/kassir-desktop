@@ -42,6 +42,7 @@ import { SocialLive } from "./social/live";
 import { SyncService } from "./sync";
 import { SyncLive } from "./sync/live";
 import { SyncLiveTransportLive } from "./sync/live-transport";
+import { SyncTokenVaultLive } from "./sync/vault";
 import { SyncTriggerLive } from "./sync/trigger";
 import { SyncTransportLive } from "./sync/transport";
 import { StoreService } from "./store";
@@ -62,7 +63,12 @@ import { ZoomLive } from "./zoom/live";
  * used by the end-to-end harness (`src/e2e/`) to swap the SQLite backend for an
  * in-browser one. See `buildAppLive`.
  */
-export const hiddenLive = Layer.mergeAll(DatabaseLive, LocalStorageLive, StoreLive);
+export const hiddenLive = Layer.mergeAll(
+  DatabaseLive,
+  LocalStorageLive,
+  StoreLive,
+  SyncTokenVaultLive,
+);
 
 export type HiddenLive = typeof hiddenLive;
 

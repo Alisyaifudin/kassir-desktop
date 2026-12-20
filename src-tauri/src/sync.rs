@@ -46,6 +46,8 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 
+use crate::sync_vault::SyncTokenVaultState;
+
 /// A host that never answers should not hold the sync fiber forever.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -360,10 +362,10 @@ pub fn sync_cancel(state: tauri::State<'_, SyncState>, id: String) -> Result<(),
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_pull(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     channel: Channel<String>,
     base_url: String,
-    token: String,
     group: String,
     after: i64,
     limit: u32,
@@ -373,6 +375,7 @@ pub async fn sync_pull(
     if !valid_group(&group) {
         return Err(SyncFailure::bad_group(&group));
     }
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     // The same id names the log row on the server and the cancel flag here.
@@ -403,10 +406,10 @@ pub async fn sync_pull(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_push(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     channel: Channel<String>,
     base_url: String,
-    token: String,
     group: String,
     body: String,
     client: ClientIdentity,
@@ -414,6 +417,7 @@ pub async fn sync_push(
     if !valid_group(&group) {
         return Err(SyncFailure::bad_group(&group));
     }
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     let flag = state.register(&client.request_id);
@@ -441,10 +445,10 @@ pub async fn sync_push(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_product_pull(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     channel: Channel<String>,
     base_url: String,
-    token: String,
     product_id: String,
     after: Option<String>,
     limit: u32,
@@ -453,6 +457,7 @@ pub async fn sync_product_pull(
     if product_id.trim().is_empty() {
         return Err(SyncFailure::bad_request("product_id must not be empty"));
     }
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     let flag = state.register(&client.request_id);
@@ -479,10 +484,10 @@ pub async fn sync_product_pull(
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_product_push(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     channel: Channel<String>,
     base_url: String,
-    token: String,
     product_id: String,
     body: String,
     client: ClientIdentity,
@@ -490,6 +495,7 @@ pub async fn sync_product_push(
     if product_id.trim().is_empty() {
         return Err(SyncFailure::bad_request("product_id must not be empty"));
     }
+    let token = require_token(&vault)?;
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     let flag = state.register(&client.request_id);
@@ -518,14 +524,35 @@ pub async fn sync_product_push(
 #[tauri::command]
 pub async fn sync_health(
     state: tauri::State<'_, SyncState>,
+    vault: tauri::State<'_, SyncTokenVaultState>,
     app: tauri::AppHandle,
     base_url: String,
-    token: String,
+    token: Option<String>,
     client: ClientIdentity,
 ) -> Result<HealthReport, SyncFailure> {
+    let token = match token {
+        Some(token) if !token.trim().is_empty() => token,
+        _ => require_token(&vault)?,
+    };
     let http = state.client();
     let who = RequestIdentity::new(&app, &client);
     health(&http, &who, &base_url, &token).await
+}
+
+/// Resolves the active session token Rust owns. The value never crosses back to
+/// the webview; every sync command reads it here.
+pub(crate) fn require_token(vault: &SyncTokenVaultState) -> Result<String, SyncFailure> {
+    vault
+        .active_token()
+        .filter(|token| !token.trim().is_empty())
+        .ok_or_else(|| SyncFailure {
+            status: 401,
+            code: "unauthorized".to_string(),
+            message: "Token sinkronisasi belum diatur. Isi di Pengaturan → Sinkronisasi."
+                .to_string(),
+            floor: None,
+            index: None,
+        })
 }
 
 // ============================================================================

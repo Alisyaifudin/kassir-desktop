@@ -40,9 +40,11 @@ export function BackupData() {
         <div className="flex flex-col gap-1">
           <h3 className="text-base font-medium">Seluruh data</h3>
           <p className="text-sm text-muted-foreground">
-            Database, pengaturan aplikasi, dan seluruh foto tersimpan di satu file .zip. Foto tidak
-            dimampatkan lagi karena sudah kecil, jadi ukuran cadangan kurang lebih sebesar jumlah
-            fotonya.
+            Database, pengaturan aplikasi, dan seluruh foto tersimpan di satu file .zip. Token
+            sinkronisasi tidak ikut disimpan; setelah memulihkan cadangan, isi ulang token di
+            Pengaturan → Sinkronisasi. Cadangan lama dari versi sebelumnya mungkin masih memuat
+            token, jadi perlakukan file lama sebagai rahasia. Foto tidak dimampatkan lagi karena
+            sudah kecil, jadi ukuran cadangan kurang lebih sebesar jumlah fotonya.
           </p>
         </div>
         <Button type="button" onClick={handleBackup} disabled={loading}>

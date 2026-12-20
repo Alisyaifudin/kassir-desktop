@@ -15,7 +15,11 @@ import { StoreError, StoreService } from ".";
  */
 export function makeTestStore(
   seed: Record<string, unknown> = {},
-  options: { failSet?: (id: string) => boolean } = {},
+  options: {
+    failSet?: (id: string) => boolean;
+    failRemove?: (id: string) => boolean;
+    failSave?: boolean;
+  } = {},
 ) {
   const entries = new Map<string, unknown>(Object.entries(seed));
 
@@ -37,9 +41,18 @@ export function makeTestStore(
       });
     },
     remove(id: string) {
+      if (options.failRemove?.(id) === true) {
+        return Effect.fail(new StoreError({ message: `Store "${id}" refused the delete` }));
+      }
       return Effect.sync(() => {
         entries.delete(id);
       });
+    },
+    save() {
+      if (options.failSave === true) {
+        return Effect.fail(new StoreError({ message: "Store save refused" }));
+      }
+      return Effect.void;
     },
   });
 

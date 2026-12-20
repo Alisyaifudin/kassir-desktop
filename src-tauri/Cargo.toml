@@ -105,6 +105,17 @@ reqwest = { version = "0.12", default-features = false, features = [
 tokio = { version = "1", features = ["time", "sync"] }
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+# OS credential store for the sync token (`src/sync_vault.rs`). v3 with the
+# pure-Rust async Secret Service backend (zbus) so Linux builds need no libsecret
+# or libdbus development packages; Windows uses Credential Manager and macOS the
+# Keychain. The default credential builder is selected per target by keyring.
+keyring = { version = "3", default-features = false, features = [
+  "apple-native",
+  "windows-native",
+  "async-secret-service",
+  "tokio",
+  "crypto-rust",
+] }
 # `sync_merge` needs a real transaction, which tauri-plugin-sql does not expose:
 # it keeps its pool private and its `execute` runs a multi-statement string in
 # autocommit. Same version and backend the plugin uses, so the SQLite library is
