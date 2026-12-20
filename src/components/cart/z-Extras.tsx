@@ -207,11 +207,18 @@ export function Extras({
     }
   }, [shown, selection.row]);
 
-  // A deferred ArrowDown focus: the list is painted, so take the keys into it.
+  // Hand the keyboard to the results as soon as they are painted: a typed
+  // query lands on the first entry without an extra ArrowDown, and an
+  // arrow-down pressed before the pause flushed lands here too. Only steal
+  // focus from the search field or from the list itself — never from a modal.
   useEffect(() => {
-    if (!shown || !wantListFocus.current) return;
+    if (!shown || results.length === 0) return;
     const list = resultsRef.current;
     if (list === null) return;
+    const active = document.activeElement;
+    const fromSearch = active === searchRef.current;
+    const inList = active === list || (active !== null && list.contains(active));
+    if (!wantListFocus.current && !fromSearch && !inList) return;
     wantListFocus.current = false;
     list.focus();
   }, [shown, results]);
@@ -431,6 +438,25 @@ export function Extras({
     // selection for keys it already handled (Enter picks the highlighted preset).
     if (event.defaultPrevented) return;
     if (editing) return;
+    // The list takes focus as soon as results appear, but continuing to type must
+    // keep editing the query: a printable key or Backspace hands focus back to
+    // the search field and applies the edit there instead of being lost on a row.
+    const inResults = resultsRef.current?.contains(event.target as Node) === true;
+    if (
+      isSearch &&
+      inResults &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.key.length === 1 || event.key === "Backspace")
+    ) {
+      event.preventDefault();
+      setInput((current) =>
+        event.key === "Backspace" ? current.slice(0, -1) : current + event.key,
+      );
+      searchRef.current?.focus();
+      return;
+    }
     // Ctrl/Cmd+Arrow belongs to the tab switcher; leave the grid selection alone.
     if ((event.ctrlKey || event.metaKey) && event.key.startsWith("Arrow")) return;
     // A digit on a selected `Nilai` cell opens its editor with that digit, so the

@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { cn } from "~/lib/utils";
 import type { ExtraPreset } from "~/components/cart/types";
 import { rupiah } from "~/components/cart/util-rupiah";
@@ -27,9 +27,15 @@ export function ExtraSearch({
   onExit: () => void;
 }) {
   const [selected, setSelected] = useState(0);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // A new query starts again from the first result.
   useEffect(() => setSelected(0), [presets]);
+
+  // Keep the highlighted row visible as the keyboard walks past the fold.
+  useEffect(() => {
+    itemRefs.current[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected, presets]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (presets.length === 0) return;
@@ -63,6 +69,9 @@ export function ExtraSearch({
   return (
     <div
       ref={containerRef}
+      role="listbox"
+      aria-label="Pilihan biaya tambahan"
+      aria-activedescendant={presets.length > 0 ? `extra-option-${selected}` : undefined}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       className="min-h-0 flex-1 overflow-y-auto outline-none"
@@ -74,6 +83,12 @@ export function ExtraSearch({
           {presets.map((preset, index) => (
             <button
               key={preset.id}
+              ref={(node) => {
+                itemRefs.current[index] = node;
+              }}
+              id={`extra-option-${index}`}
+              role="option"
+              aria-selected={index === selected}
               type="button"
               onClick={() => onPick(preset)}
               onMouseEnter={() => setSelected(index)}

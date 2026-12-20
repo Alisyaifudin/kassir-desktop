@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import Decimal from "decimal.js";
 import type { Extra, ExtraPreset } from "./types";
@@ -288,6 +288,64 @@ describe("the dual column is a sale's, not a purchase's", () => {
  * filter has run for the text on screen, and then the pane keeps the floor while
  * there is text — a longer query must not flash the rows back.
  */
+describe("Tambahan search focus and scrolling", () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+  test("typing a query hands focus to the first preset automatically", async () => {
+    const { search } = renderGrid();
+
+    fireEvent.change(search, { target: { value: "ongkos" } });
+    await pause();
+
+    const list = screen.getByRole("listbox", { name: "Pilihan biaya tambahan" });
+    expect(document.activeElement).toBe(list);
+    expect(screen.getByRole("option", { name: /Ongkos Kirim/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  test("typing again while the list is focused keeps editing the query", async () => {
+    const { search } = renderGrid();
+    fireEvent.change(search, { target: { value: "ong" } });
+    await pause();
+    const list = screen.getByRole("listbox", { name: "Pilihan biaya tambahan" });
+
+    fireEvent.keyDown(list, { key: "k" });
+    expect(search.value).toBe("ongk");
+    expect(document.activeElement).toBe(search);
+
+    fireEvent.change(search, { target: { value: "ong" } });
+    await pause();
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Pilihan biaya tambahan" }), {
+      key: "Backspace",
+    });
+    expect(search.value).toBe("on");
+    expect(document.activeElement).toBe(search);
+  });
+
+  test("keyboard navigation scrolls the highlighted option into view", async () => {
+    const { search } = renderGrid();
+    fireEvent.change(search, { target: { value: "ongkos" } });
+    await pause();
+
+    const list = screen.getByRole("listbox", { name: "Pilihan biaya tambahan" });
+    expect(document.activeElement).toBe(list);
+    const second = screen.getByRole("option", { name: /Ongkos Packing/ });
+    const calls: Array<ScrollIntoViewOptions | undefined> = [];
+    const original = second.scrollIntoView;
+    second.scrollIntoView = ((arg?: boolean | ScrollIntoViewOptions) => {
+      calls.push(typeof arg === "object" ? arg : undefined);
+    }) as typeof second.scrollIntoView;
+    try {
+      fireEvent.keyDown(list, { key: "ArrowDown" });
+      await waitFor(() => expect(calls).toEqual([{ block: "nearest" }]));
+      expect(second.getAttribute("aria-selected")).toBe("true");
+    } finally {
+      second.scrollIntoView = original;
+    }
+  });
+});
+
 describe("Tambahan search timing", () => {
   /** Past the debounce, with room for the filter and the pane to paint. */
   const pause = () => new Promise((resolve) => setTimeout(resolve, 400));
