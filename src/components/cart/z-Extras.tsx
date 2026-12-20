@@ -23,6 +23,7 @@ import { type Extra, type ExtraPreset } from "~/components/cart/types";
 import { DUAL_FLAG, SEARCH_DELAY } from "~/lib/constants";
 import { useExtraPresets } from "~/components/cart/use-extra-presets";
 import { recalcExtras } from "~/lib/purchase";
+import { getExtraIndex, searchExtras } from "~/lib/search/extras";
 import { rupiah } from "~/components/cart/util-rupiah";
 import { SELECTED_RING, caretAtValueEnd, caretAtValueStart, typedCharacter, typedDigit } from "~/components/cart/z-Cell";
 import { ExtraCard } from "~/components/cart/z-Extra";
@@ -55,14 +56,22 @@ function caretAtEnd(input: HTMLInputElement | null): boolean {
 }
 
 /**
- * The catalog presets whose name contains the query. Pulled out of the render
- * so Enter can match the text that is on screen *now* — before the debounce has
- * settled — instead of picking from the list the previous query left behind.
+ * The catalog presets ranked by the shared search index (the same fuzzy ladder
+ * as the listing search). Pulled out of the render so Enter can match the text
+ * that is on screen *now* — before the debounce has settled — instead of picking
+ * from the list the previous query left behind.
  */
-function matchPresets(presets: readonly ExtraPreset[], query: string): ExtraPreset[] {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") return [];
-  return presets.filter((preset) => preset.name.toLowerCase().includes(needle));
+function matchPresets(presets: ExtraPreset[], query: string): ExtraPreset[] {
+  if (query.trim() === "") return [];
+  const hits = searchExtras(getExtraIndex(presets), query);
+  if (hits.length === 0) return [];
+  const byId = new Map(presets.map((preset) => [preset.id, preset]));
+  const results: ExtraPreset[] = [];
+  for (const hit of hits) {
+    const preset = byId.get(hit.id);
+    if (preset !== undefined) results.push(preset);
+  }
+  return results;
 }
 
 /**
@@ -127,7 +136,7 @@ export function Extras({
   onActivate?: () => void;
 }) {
   const layout = mode === "sale" ? SALE_EXTRA_LAYOUT : PURCHASE_EXTRA_LAYOUT;
-  // What the field shows, and the value the preset list filters on. The filter
+  // What the field shows, and the value the preset list ranks on. The ranking
   // waits for the pause (see `SEARCH_DELAY`): narrowing the list between keys
   // painted a half-word's answer and rebuilt it per keystroke.
   const [input, setInput] = useState("");

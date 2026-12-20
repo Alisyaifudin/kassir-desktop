@@ -11,7 +11,7 @@ import { rupiah } from "~/components/cart/util-rupiah";
  * Arrows move a selection, Enter (or a click) adds the preset, and Up from the
  * top row returns to the search field.
  *
- * It is only rendered once the query has been filtered, so there is no
+ * It is only rendered once the query has been ranked, so there is no
  * "still searching" state to draw: the list on screen always answers the text in
  * the bar, or the text it was typed from a pause ago.
  */

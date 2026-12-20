@@ -18,6 +18,7 @@ import type { Extra, ExtraPreset } from "./types";
 const presets: ExtraPreset[] = [
   { id: "e1", name: "Ongkos Kirim", kind: "number", value: 10_000, flag: 0 },
   { id: "e2", name: "Diskon Grosir", kind: "number", value: 2_000, flag: 0 },
+  { id: "e3", name: "Ongkos Packing", kind: "number", value: 5_000, flag: 0 },
 ];
 
 mock.module("./use-extra-presets", () => ({ useExtraPresets: () => presets }));
@@ -72,8 +73,8 @@ describe("Tambahan grid keyboard", () => {
     // One write, and it is the highlighted preset: the grid must not also
     // append `results[0]` from the same stale `extras` prop.
     expect(writes).toHaveLength(1);
-    expect(writes[0]?.map((extra) => extra.name)).toEqual(["Diskon Grosir"]);
-    expect(writes[0]?.[0]?.value).toBe(2_000);
+    expect(writes[0]?.map((extra) => extra.name)).toEqual(["Ongkos Packing"]);
+    expect(writes[0]?.[0]?.value).toBe(5_000);
   });
 
   test("Enter on the first preset still adds exactly one row", () => {
@@ -81,6 +82,16 @@ describe("Tambahan grid keyboard", () => {
     const list = searchAndEnterList(search);
 
     fireEvent.keyDown(list, { key: "Enter" });
+
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.map((extra) => extra.name)).toEqual(["Ongkos Kirim"]);
+  });
+
+  test("a typo in the search still reaches the preset", () => {
+    const { writes, search } = renderGrid();
+
+    fireEvent.change(search, { target: { value: "ongks" } });
+    fireEvent.keyDown(search, { key: "Enter" });
 
     expect(writes).toHaveLength(1);
     expect(writes[0]?.map((extra) => extra.name)).toEqual(["Ongkos Kirim"]);
