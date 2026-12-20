@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import { IOError } from "~/lib/effect-error";
 import type { Mime } from "~/services/product";
+import { notifyImageChanged } from "~/lib/image-events";
 import { realModule } from "../../test/real-modules";
 
 /**
@@ -16,6 +17,7 @@ type Load = { name: string; mime: string };
 const loads: Load[] = [];
 let mode: "ok" | "fail" | "pending" = "ok";
 let resolvePending: ((url: string) => void) | null = null;
+let sequence: string[] = [];
 
 /**
  * A spy on the live `image` object, not a `mock.module` of `~/lib/image`.
@@ -39,7 +41,7 @@ const load = spyOn(image, "load").mockImplementation((name: string, mime: Mime) 
         }),
     );
   }
-  return Effect.succeed(`blob:${name}`);
+  return Effect.succeed(sequence.shift() ?? `blob:${name}`);
 });
 
 const { useImageUrl } = await import("./use-image");
@@ -55,6 +57,7 @@ beforeEach(() => {
   revoked.length = 0;
   mode = "ok";
   resolvePending = null;
+  sequence = [];
 });
 
 afterAll(() => {
@@ -128,5 +131,51 @@ describe("useImageUrl", () => {
     });
 
     expect(revoked).toEqual(["blob:late"]);
+  });
+
+  test("a changed file reloads and replaces the old object url", async () => {
+    sequence = ["blob:a-v1", "blob:a-v2"];
+    const { result } = renderHook(() => useImageUrl("a.png", "image/png"));
+    await waitFor(() => expect(result.current).toBe("blob:a-v1"));
+
+    await act(async () => {
+      notifyImageChanged("a.png");
+    });
+
+    await waitFor(() => expect(result.current).toBe("blob:a-v2"));
+    expect(loads.map((load) => load.name)).toEqual(["a.png", "a.png"]);
+    expect(revoked).toContain("blob:a-v1");
+  });
+
+  test("a file that appears after an initial miss is retried on change", async () => {
+    mode = "fail";
+    const { result } = renderHook(() => useImageUrl("late.png", "image/png"));
+    await waitFor(() => expect(result.current).toBeNull());
+    expect(loads).toHaveLength(1);
+
+    mode = "ok";
+    await act(async () => {
+      notifyImageChanged("late.png");
+    });
+
+    await waitFor(() => expect(result.current).toBe("blob:late.png"));
+    expect(loads.map((load) => load.name)).toEqual(["late.png", "late.png"]);
+  });
+
+  test("changes to another file or after unmount do not reload", async () => {
+    const { result, unmount } = renderHook(() => useImageUrl("a.png", "image/png"));
+    await waitFor(() => expect(result.current).toBe("blob:a.png"));
+
+    await act(async () => {
+      notifyImageChanged("b.png");
+    });
+    expect(loads).toHaveLength(1);
+
+    unmount();
+    await act(async () => {
+      notifyImageChanged("a.png");
+      notifyImageChanged();
+    });
+    expect(loads).toHaveLength(1);
   });
 });

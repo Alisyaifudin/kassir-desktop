@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Effect } from "effect";
 import { ArrayBufferError, IOError, InvokeError } from "./effect-error";
 import { log } from "./log";
+import { notifyImageChanged } from "./image-events";
 import type { Mime } from "~/services/product";
 
 /** What a written picture ended up as: the file key the row must carry. */
@@ -75,6 +76,9 @@ function save(file: File, fileKey: string, mimeType: Mime) {
         });
       },
     });
+    // The final name is the content-addressed file the row will name. Announce
+    // it so any mounted viewer of that file re-reads the new bytes.
+    notifyImageChanged(stored.name);
     return stored;
   });
 }
@@ -117,6 +121,7 @@ function del(fileKey: string) {
         }),
       catch: (e) => new IOError(e, "Gagal membaca gambar"),
     });
+    notifyImageChanged(fileKey);
   });
 }
 

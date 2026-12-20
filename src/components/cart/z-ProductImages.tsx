@@ -38,9 +38,13 @@ export function ProductImagesDialog({
   useInertApp(open);
   const res = useQuery(
     () =>
-      Stream.fromEffect(
-        productId === null ? Effect.sync(() => null) : service.product.get.byId(productId),
-      ),
+      productId === null
+        ? Stream.fromEffect(Effect.succeed(null))
+        : service.product.get.changesFull.pipe(
+            // Subscribe while the sheet is open: a synced or freshly imported
+            // image row must appear in the gallery without closing/reopening it.
+            Stream.map((products) => products.find((item) => item.id === productId) ?? null),
+          ),
     [productId],
   );
   const product = res.type === "success" ? res.data : null;

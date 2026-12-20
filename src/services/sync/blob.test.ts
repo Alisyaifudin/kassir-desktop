@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseService } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import { subscribeImageChanged } from "~/lib/image-events";
 import { fetchImageBlobs, uploadImageBlobs } from "./blob";
 import { mergePage } from "./merge";
 import {
@@ -451,6 +452,22 @@ describe("fetchImageBlobs", () => {
     expect(row.image_blob_sha256).toBe(sha("server"));
     // Downloaded bytes are already on the server: never upload them back.
     expect(row.image_blob_sync_at).not.toBeNull();
+  });
+
+  test("a downloaded image announces its file changed for mounted viewers", async () => {
+    const h = harness(oneBlob(1000, sha("server")));
+    seedImage(h.db, { blobVersion: null });
+    const changed: string[] = [];
+    const unsubscribe = subscribeImageChanged((name) => {
+      if (name !== null) changed.push(name);
+    });
+    try {
+      const report = await h.fetch();
+      expect(report.fetched).toBe(1);
+    } finally {
+      unsubscribe();
+    }
+    expect(changed).toEqual(["img_1.png"]);
   });
 
   test("a row that already holds the server's bytes moves its bookkeeping only", async () => {

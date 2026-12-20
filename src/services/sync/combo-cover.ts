@@ -58,6 +58,7 @@
  */
 import { Context, Effect } from "effect";
 import { image } from "~/lib/image";
+import { notifyImageChanged } from "~/lib/image-events";
 import { log } from "~/lib/log";
 import type { DatabaseService } from "../db";
 import type { BlobOutcome, BlobTick, FetchReport, UploadReport } from "./blob";
@@ -454,6 +455,7 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
 
       const manifest = yield* readManifest(deps);
       const statements: { sql: string; bindings: (string | number | null)[] }[] = [];
+      const writtenNames: string[] = [];
 
       let planned = 0;
       let passTotal = 0;
@@ -520,9 +522,11 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
         changed += 1;
         bytes += outcome.right.byteSize;
         tick(row.combo_cover_name, "ok");
+        writtenNames.push(row.combo_cover_name);
       }
 
       if (statements.length > 0) yield* deps.db.transaction(statements);
+      for (const name of writtenNames) notifyImageChanged(name);
       if (changed === 0) break;
     }
 

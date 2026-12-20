@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseService } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import { subscribeImageChanged } from "~/lib/image-events";
 import { countComboCoverBlobs, fetchComboCoverBlobs, uploadComboCoverBlobs } from "./combo-cover";
 import {
   TransportError,
@@ -264,6 +265,37 @@ describe("uploadComboCoverBlobs", () => {
 });
 
 describe("fetchComboCoverBlobs", () => {
+
+  test("a downloaded cover announces its file changed for mounted viewers", async () => {
+    const h = harness({
+      manifest: () =>
+        Promise.resolve({
+          blobs: [
+            {
+              comboId: "combo_1",
+              version: 1000,
+              sha256: sha("server"),
+              byteSize: 128,
+              mime: "image/png",
+            },
+          ],
+          more: false,
+          next: null,
+        }),
+    });
+    seedCombo(h.db, { blobVersion: null });
+    const changed: string[] = [];
+    const unsubscribe = subscribeImageChanged((name) => {
+      if (name !== null) changed.push(name);
+    });
+    try {
+      const report = await h.fetch();
+      expect(report.fetched).toBe(1);
+    } finally {
+      unsubscribe();
+    }
+    expect(changed).toEqual(["combo_1.png"]);
+  });
   test("downloads the bytes for the header's current version and records them", async () => {
     const h = harness({
       manifest: () =>

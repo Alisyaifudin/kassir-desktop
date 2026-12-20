@@ -87,6 +87,7 @@
  */
 import { Context, Effect } from "effect";
 import { image } from "~/lib/image";
+import { notifyImageChanged } from "~/lib/image-events";
 import { log } from "~/lib/log";
 import type { DatabaseService } from "../db";
 import type { Endpoint, SyncTransport } from "./transport";
@@ -692,6 +693,7 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
 
       const manifest = yield* readManifest(deps);
       const statements: { sql: string; bindings: (string | number | null)[] }[] = [];
+      const writtenNames: string[] = [];
 
       // What *this pass* will download, decided before the first request so the bar
       // has a denominator while the first photo is still arriving. The same three
@@ -779,9 +781,11 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
         changed += 1;
         bytes += outcome.right.byteSize;
         tick(row.image_name, "ok");
+        writtenNames.push(row.image_name);
       }
 
       if (statements.length > 0) yield* deps.db.transaction(statements);
+      for (const name of writtenNames) notifyImageChanged(name);
       // Nothing changed means nothing will change this cycle: a stale manifest, a
       // manifest entry for a version this device has not merged yet, or a file the
       // server no longer serves.

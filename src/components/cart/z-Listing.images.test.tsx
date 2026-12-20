@@ -2,7 +2,7 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import type { Listing } from "~/services/listing";
 import type { ProductFull } from "~/services/product";
 import type { Line } from "./types";
@@ -112,7 +112,12 @@ offerServiceStub({
         all: () => Effect.succeed([listing, plain]),
       },
     },
-    product: { get: { byId: () => Effect.succeed(product) } },
+    product: {
+      get: {
+        byId: () => Effect.succeed(product),
+        changesFull: Stream.make([product]),
+      },
+    },
   },
 });
 

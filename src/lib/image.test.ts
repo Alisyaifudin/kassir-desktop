@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
+import { subscribeImageChanged } from "./image-events";
 
 /**
  * Product images on disk. Four rules the app depends on: every path is relative
@@ -195,6 +196,24 @@ describe("image.del", () => {
     const result = await Effect.runPromise(Effect.either(image.del("img.png")));
 
     expect(result._tag === "Left" && result.left.e.message).toBe("Gagal membaca gambar");
+  });
+});
+
+describe("image change announcements", () => {
+  test("save announces the stored file name and delete announces the removed one", async () => {
+    const changed: string[] = [];
+    const unsubscribe = subscribeImageChanged((name) => {
+      if (name !== null) changed.push(name);
+    });
+    try {
+      await Effect.runPromise(
+        image.save(new File([new Uint8Array([1])], "a.png"), "a.png", "image/png"),
+      );
+      await Effect.runPromise(image.del("img-1.png"));
+    } finally {
+      unsubscribe();
+    }
+    expect(changed).toEqual(["abc-1.webp", "img-1.png"]);
   });
 });
 
