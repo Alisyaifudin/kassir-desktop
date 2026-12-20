@@ -75,7 +75,7 @@ export const CustomerLive = Layer.effect(
     }
 
     function mutate(query: string, bindings: Binding[]): Effect.Effect<void, CustomerError> {
-      // Every customer write goes through here — the one place the auto-sync
+      // Every customer write goes through here — the one place the live sync
       // triggers can hear about it (`notifySync`).
       return db
         .execute(query, bindings)

@@ -6,7 +6,7 @@ import type { SyncGroup } from "./schema";
  *
  * The domain services are the only thing that knows a *local* write happened;
  * the sync service is the only thing that knows whether a write should start a
- * cycle (`AutoSync.editGroups`). Rather than make `product` depend on `sync` —
+ * targeted live cycle. Rather than make `product` depend on `sync` —
  * which would be a cycle, because `sync` depends on `product` to refresh its
  * refs after a merge — the write side publishes here and the sync side reads.
  *
@@ -72,7 +72,7 @@ export const SyncTriggerLive = Layer.effect(
   SyncTriggerService,
   Effect.gen(function* () {
     // Unbounded on purpose: the publisher is a database write that must never
-    // wait on a listener, and the only subscriber is the sync scheduler, which
+    // wait on a listener, and the only subscriber is the live sync trigger, which
     // consumes a burst into a single cycle anyway.
     const bus = yield* PubSub.unbounded<SyncGroup>();
     return triggerOf(bus);

@@ -16,10 +16,10 @@ const STATUS_LABEL: Record<LiveStatus, string> = {
 /**
  * Live sync: changes leave as they happen, over a direct connection.
  *
- * Opt-in and separate from the scheduled rounds above: the server wakes this
- * device the moment a change is committed, and local edits leave after a short
- * debounce instead of waiting for the next full cycle. Everything here saves on
- * click, so there is no Simpan to forget.
+ * Opt-in and separate from manual sync above: the server wakes this device the
+ * moment a change is committed, and local edits leave after a short debounce
+ * instead of waiting for the next manual run. Everything here saves on click, so
+ * there is no Simpan to forget.
  */
 export function LivePanel({ configured }: { configured: boolean }) {
   const { live, enabled, pending, error, toggle } = useLiveSync();
@@ -36,7 +36,7 @@ export function LivePanel({ configured }: { configured: boolean }) {
           </div>
           <p className="text-sm text-muted-foreground">
             Opsional: aplikasi terhubung langsung ke server agar perubahan data terkirim segera,
-            tanpa menunggu putaran berikutnya.
+            tanpa menunggu sinkronisasi manual berikutnya.
           </p>
         </div>
         <Switch

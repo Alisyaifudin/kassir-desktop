@@ -31,17 +31,10 @@ async function boot() {
     log.error(formatError(error));
   }
 
-  // Auto-sync arming is the one boot step that is *not* awaited: it reads the
-  // schedule out of the store and forks the timers, and a slow disk must never
-  // hold the first paint (a sync is a background task anyway). Its refusal is a
-  // log line, not a blocked app — Settings reports the same failure where it can
-  // be retried.
-  void Effect.runPromise(service.sync.auto.arm()).catch((error: unknown) => {
-    log.error(formatError(error));
-  });
-
-  // Live sync is opt-in and off by default; arming only attaches its listeners
-  // and connects when the stored setting is already on.
+  // Live sync is opt-in and off by default; arming is the one boot step that is
+  // not awaited. It only attaches its listeners and connects when the stored
+  // setting is already on, so a slow disk must never hold the first paint. Its
+  // refusal is a log line, not a blocked app.
   void Effect.runPromise(service.sync.live.arm()).catch((error: unknown) => {
     log.error(formatError(error));
   });

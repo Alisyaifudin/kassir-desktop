@@ -764,7 +764,7 @@ export const ReportLive = Layer.effect(
 
     /**
      * Every write bumps the counter, so an open report page re-reads, and tells the
-     * sync scheduler a `report` row is now dirty. The announcement is best effort
+     * live sync triggers a `report` row is now dirty. The announcement is best effort
      * (`notifySync` swallows a missing or failing bus); a committed write is never
      * turned into a failed one because nobody was listening.
      */

@@ -30,7 +30,6 @@ import {
   LIVE_IDLE,
   SYNC_GROUPS,
   SyncService,
-  type AutoSyncState,
   type SyncGroup,
   type SyncReport,
   type SyncState,
@@ -2815,16 +2814,6 @@ describe("one-product sync", () => {
   });
 });
 
-// ============================================================================
-// Automatic sync (§9.10)
-//
-// The scheduler lives inside the service, so these drive it the way the app does
-// — `arm` once at boot, then let the triggers arrive — and assert on the runs it
-// produced rather than on the fibers it forked. Everything happens inside **one**
-// provided effect: a layer is built per `runPromise`, so a scenario spread across
-// several calls would get a fresh service each time and no scheduler at all.
-// ============================================================================
-
 type Sync = Context.Tag.Service<typeof SyncService>;
 
 /** The run state as a subscriber sees it (a `SubscriptionRef` replays the current value). */
@@ -2845,154 +2834,9 @@ function until(
       if (done(state)) return state;
       yield* Effect.sleep("50 millis");
     }
-    return yield* Effect.die(new Error("auto sync: timed out waiting for a state"));
+    return yield* Effect.die(new Error("sync: timed out waiting for a state"));
   });
 }
-
-/** Polls the schedule until `done` holds — for a deadline a fiber sets, not a state. */
-function untilAuto(
-  sync: Sync,
-  done: (state: AutoSyncState) => boolean,
-  timeoutMs = 8_000,
-): Effect.Effect<AutoSyncState> {
-  return Effect.gen(function* () {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const state = yield* sync.auto.get();
-      if (done(state)) return state;
-      yield* Effect.sleep("50 millis");
-    }
-    return yield* Effect.die(new Error("auto sync: timed out waiting for a schedule"));
-  });
-}
-
-describe("automatic sync", () => {
-  test("the master switch runs a cycle on open and schedules the next one", async () => {
-    const device = setup(new FakeServer(), {
-      "sync.auto": { enabled: true, interval: true, everyMinutes: 5, editGroups: [] },
-    });
-
-    const outcome = await Effect.runPromise(
-      Effect.gen(function* () {
-        const sync = yield* SyncService;
-        // A till that was closed overnight: the switch alone has to catch it up.
-        yield* sync.auto.arm();
-        const finished = yield* until(sync, (state) => state.status === "done");
-        // The timer arms its deadline from the end of that cycle, which is a
-        // quarter-second poll after the state said "done".
-        const auto = yield* untilAuto(sync, (state) => state.nextAt !== null);
-        return { finished, auto };
-      }).pipe(Effect.provide(device.layer)),
-    );
-
-    expect(outcome.finished.report).not.toBeNull();
-    expect(outcome.auto.auto.enabled).toBe(true);
-    // The deadline is one interval from the end of that cycle, not from boot: a
-    // slow connection must not make the next run arrive early.
-    expect(outcome.auto.nextAt).not.toBeNull();
-    const wait = outcome.auto.nextAt! - outcome.finished.finishedAt!;
-    expect(wait).toBeGreaterThan(4 * 60_000);
-    expect(wait).toBeLessThanOrEqual(5 * 60_000 + 2_000);
-  }, 15_000);
-
-  test("a write in an enabled group starts a cycle", async () => {
-    const device = setup(new FakeServer(), {
-      "sync.auto": { enabled: true, interval: false, everyMinutes: 5, editGroups: ["customer"] },
-    });
-
-    const runs = await Effect.runPromise(
-      Effect.gen(function* () {
-        const sync = yield* SyncService;
-        yield* sync.auto.arm();
-        const first = yield* until(sync, (state) => state.status === "done");
-        // Exactly what `customer/live.ts` does after a commit.
-        yield* PubSub.publish(device.bus, "customer");
-        const second = yield* until(
-          sync,
-          (state) => state.status === "done" && (state.startedAt ?? 0) > (first.startedAt ?? 0),
-        );
-        return { first, second };
-      }).pipe(Effect.provide(device.layer)),
-    );
-
-    expect(runs.second.startedAt!).toBeGreaterThan(runs.first.startedAt!);
-  }, 15_000);
-
-  test("a write in a group that is switched off starts nothing", async () => {
-    const device = setup(new FakeServer(), {
-      "sync.auto": { enabled: true, interval: false, everyMinutes: 5, editGroups: [] },
-    });
-
-    const outcome = await Effect.runPromise(
-      Effect.gen(function* () {
-        const sync = yield* SyncService;
-        yield* sync.auto.arm();
-        const first = yield* until(sync, (state) => state.status === "done");
-        yield* PubSub.publish(device.bus, "customer");
-        // Longer than the debounce window, so a cycle would already be running.
-        yield* Effect.sleep("2500 millis");
-        return { first, after: yield* readState(sync) };
-      }).pipe(Effect.provide(device.layer)),
-    );
-
-    expect(outcome.after.status).toBe("done");
-    expect(outcome.after.startedAt).toBe(outcome.first.startedAt);
-  }, 15_000);
-
-  test("nothing runs automatically without a token", async () => {
-    const server = new FakeServer();
-    const device = setup(server, {
-      "sync.token": "",
-      "sync.auto": { enabled: true, interval: false, everyMinutes: 5, editGroups: ["customer"] },
-    });
-
-    const state = await Effect.runPromise(
-      Effect.gen(function* () {
-        const sync = yield* SyncService;
-        yield* sync.auto.arm();
-        yield* PubSub.publish(device.bus, "customer");
-        yield* Effect.sleep("2500 millis");
-        return yield* readState(sync);
-      }).pipe(Effect.provide(device.layer)),
-    );
-
-    // Silent, not a red pill every interval: an unconfigured till is Settings'
-    // problem, and that screen already says so next to the buttons.
-    expect(state.status).toBe("idle");
-    expect(state.finishedAt).toBeNull();
-    expect(server.pulls).toHaveLength(0);
-  }, 15_000);
-
-  test("the switch saves to the store and re-arms the timer", async () => {
-    const device = setup(new FakeServer(), {});
-
-    const outcome = await Effect.runPromise(
-      Effect.gen(function* () {
-        const sync = yield* SyncService;
-        yield* sync.auto.arm();
-        const before = yield* sync.auto.get();
-        // What the panel does when a dot is picked.
-        const after = yield* sync.auto.set({ enabled: true, everyMinutes: 1 });
-        // Switching it on runs a cycle immediately, and the interval only starts
-        // once that run is done — so the deadline is what has to be waited for.
-        const stored = yield* untilAuto(sync, (state) => state.nextAt !== null);
-        return { before, after, stored };
-      }).pipe(Effect.provide(device.layer)),
-    );
-
-    // Off by default: the schedule is opt-in.
-    expect(outcome.before.auto.enabled).toBe(false);
-    expect(outcome.after.auto).toEqual({
-      enabled: true,
-      interval: true,
-      everyMinutes: 1,
-      editGroups: SYNC_GROUPS.slice(),
-    });
-    // Written through, so a restart resumes the same schedule.
-    expect(device.entries.get("sync.auto")).toEqual(outcome.stored.auto);
-    expect(outcome.stored.nextAt).not.toBeNull();
-  }, 15_000);
-});
 
 describe("live sync", () => {
   test("is opt-in, starts only when enabled and saves the setting", async () => {
@@ -3125,16 +2969,13 @@ describe("live sync", () => {
     expect(outcome.afterRelease).toBeGreaterThan(0);
   }, 15_000);
 
-  test("an edit is not lost when live drops during the live debounce", async () => {
+  test("a disconnected live edit waits for reconnect catch-up, with no auto fallback", async () => {
     const server = new FakeServer();
-    const device = setup(server, {
-      "sync.auto": { enabled: true, interval: false, everyMinutes: 5, editGroups: ["customer"] },
-    });
+    const device = setup(server, {});
 
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {
         const sync = yield* SyncService;
-        yield* sync.auto.arm();
         yield* sync.live.arm();
         yield* sync.live.set({ enabled: true });
         yield* Effect.sleep("50 millis");
@@ -3150,28 +2991,48 @@ describe("live sync", () => {
         const before = yield* readState(sync);
         const beforePulls = server.pulls.length;
 
-        yield* PubSub.publish(device.bus, "customer");
-        // The socket drops inside the 200 ms live debounce window.
-        yield* Effect.sleep("30 millis");
         yield* PubSub.publish(device.liveStateBus, {
           state: "reconnecting",
           attempt: 1,
           retryInMs: 1_000,
           message: "putus",
         });
-        const fallback = yield* until(
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.bus, "customer");
+        // Longer than the 200 ms live debounce: nothing may start on its own.
+        yield* Effect.sleep("500 millis");
+        const disconnected = yield* readState(sync);
+        const idlePulls = server.pulls.length;
+
+        // Reconnect catches up with a full cycle, carrying the missed edit.
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const caughtUp = yield* until(
           sync,
           (state) =>
             state.status === "done" &&
             (state.startedAt ?? 0) > (before.startedAt ?? 0),
           6_000,
         );
-        return { fallback, after: server.pulls.slice(beforePulls) };
+        return {
+          before,
+          disconnected,
+          beforePulls,
+          idlePulls,
+          caughtUp,
+          after: server.pulls.slice(beforePulls),
+        };
       }).pipe(Effect.provide(device.layer)),
     );
 
-    expect(outcome.fallback.report?.groups.customer).toBeDefined();
-    // The auto fallback ran a full cycle instead of the targeted live path.
+    expect(outcome.disconnected.status).toBe("done");
+    expect(outcome.disconnected.startedAt).toBe(outcome.before.startedAt);
+    expect(outcome.idlePulls).toBe(outcome.beforePulls);
+    expect(outcome.caughtUp.report?.groups.customer).toBeDefined();
     const groups = new Set(outcome.after.map((pull) => pull.group));
     expect(groups.has("customer")).toBe(true);
     expect(groups.size).toBeGreaterThan(1);

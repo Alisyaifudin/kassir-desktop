@@ -1360,7 +1360,7 @@
 
   <sync_ui_design status="implemented">
     <description>
-      Manual sync only (automatic sync is a v2 idea). Setting → Sinkronisasi (admin-only) is two numbered panels.
+      Manual sync by default, with opt-in live sync. Setting → Sinkronisasi (admin-only) is three numbered panels.
       "1. Server": the server address (an operator setting seeded with SYNC_DEFAULT_BASE_URL) and a SYNC_TOKEN field, both saved to store.json,
       plus the last pull cursor and a Cek button that pings /v2/health at that address with that token and renders the answer inline next to Simpan —
       so a typo is caught before it is written to disk. "2. Sinkronisasi": the
@@ -1374,6 +1374,8 @@
       indeterminate sliver. One bar per group is the point of the layout: a second group is
       another row, not another redesign. Sinkronisasi Ulang sets every group's bookmark to 0 and marks every synced
       row dirty (content and clocks untouched) before running the same flow — it never deletes a row.
+      "3. Sinkronisasi Langsung": the opt-in live WebSocket switch and connection status; when connected,
+      remote hints trigger targeted pulls and local edits push after a short debounce.
     </description>
     <background_task>
       The run is not the screen's: the service forks it as a background task and the screen only reads it. Leaving the
@@ -1680,25 +1682,10 @@
     <!-- Sync roadmap. v1 is manual, rows-only, one device; everything below is additive
          on the wire (backend contract §12), so no item needs a protocol version bump.
          README.md carries the same list with the full rationale. -->
-    <feature name="sync_automatic" status="planned" priority="1">
-      <description>
-        Manual only today: one button on Setting → Sinkronisasi. `service.sync.run()` is
-        already an Effect fiber with a progress stream and a cancel path, so this is policy,
-        not plumbing. Triggers: debounced ~30 s after a record commit, once on app start after
-        the cart is restored, on window focus / machine resume, and a ~15 min idle safety net;
-        never while `transaction` holds an uncommitted cart (a merge refreshes product refs).
-        Retry transport failures with exponential backoff (5 s → 10 m, jitter); never auto-retry
-        401/400 — a wrong token needs the operator. Single-flight via the existing `running`
-        ref. Requires sync_status_pill so a background write is never invisible.
-      </description>
-    </feature>
     <feature name="sync_status_pill" status="planned" priority="2">
       <description>
-        The run is only visible on the Sinkronisasi screen, which is acceptable while sync is
-        manual and wrong once it is automatic. The design exists (&lt;sync_ui_design&gt;): a compact
-        pill in the AuthLayout showing phase, last success and a retry affordance, subscribing to
-        the same `service.sync.progress` stream. UI work plus a decision on where a failure that
-        happened off-screen gets acknowledged.
+        The run stays visible from every screen through the floating status dot, showing phase and
+        failure, and opening the run dialog. The design exists (&lt;sync_ui_design&gt;).
       </description>
     </feature>
     <feature name="sync_blob_frames" status="planned" priority="3">

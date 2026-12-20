@@ -14,9 +14,11 @@ Aplikasi untuk kasir.
 **Sync v2, all ten groups.** Contract: `SYNC-V2.md`. The desktop mirrors `money`
 (pockets + ledger), `customer`, `supplier`, `method`, `social`, `extra`, `product`
 (catalog + stock journal), `combo` (the catalogue template aggregate) and `record`
-(the sale aggregate). It is **started manually by default**: the operator presses a
-button on Pengaturan → Sinkronisasi, or turns on the automatic scheduler there
-(interval and/or "on an edit"), which is off until someone switches it on.
+(the sale aggregate). It is **manual by default**: the operator presses a button
+on Pengaturan → Sinkronisasi. The separate opt-in **Sinkronisasi Langsung** panel
+keeps a WebSocket connected so remote changes wake a targeted pull and local
+edits push after a short debounce; when it is off or disconnected, edits wait for
+a manual sync or the next reconnect catch-up.
 The run itself is a background task: it belongs to the sync service, not to the
 screen, so leaving Pengaturan → Sinkronisasi keeps it going, a small status pill in
 the bottom-left corner follows it on every screen, and only an explicit cancel stops

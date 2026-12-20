@@ -75,8 +75,8 @@ export function RunPanel({ configured }: { configured: boolean }) {
         serta catatan transaksi. Sinkronisasi Ulang mengosongkan posisi unduh lalu memeriksa ulang
         seluruh data lokal terhadap server: yang sudah ada di server tidak dikirim lagi, jadi
         putaran ini hanya mengirim yang benar-benar belum sampai. Gunakan bila data terlihat tidak
-        cocok dengan server, atau sekali setelah pembaruan ke sinkronisasi baru. Untuk sinkronisasi
-        berkala, atur di panel Sinkronisasi Otomatis di bawah.
+        cocok dengan server, atau sekali setelah pembaruan ke sinkronisasi baru. Untuk pengiriman
+        segera saat ada perubahan, aktifkan sinkronisasi langsung di panel bawah.
       </p>
     </div>
   );

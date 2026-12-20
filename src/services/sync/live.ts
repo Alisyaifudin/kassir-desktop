@@ -60,13 +60,10 @@ import {
   SYNC_LOG_LIMIT,
   SyncError,
   SyncService,
-  AUTO_IDLE,
   LIVE_IDLE,
   downloadedOf,
   idleTransfer,
-  normalizeAuto,
   normalizeLive,
-  type AutoSyncState,
   type GroupReport,
   type GroupState,
   type GroupTransfer,
@@ -133,14 +130,6 @@ const KEY_TOKEN = "sync.token";
  */
 const KEY_DEVICE_ID = "sync.device_id";
 
-/**
- * When this device syncs on its own (§9.10), as one stored object.
- *
- * One key rather than three: the switches are one policy, and a partially
- * written policy is a state the scheduler would have to interpret.
- */
-const AUTO_KEY = "sync.auto";
-
 /** Opt-in live sync setting: `{ enabled: boolean }`, default off. */
 const LIVE_KEY = "sync.live";
 
@@ -151,16 +140,6 @@ const LIVE_KEY = "sync.live";
  * its images, its stock) leaves as one targeted push instead of three.
  */
 const LIVE_DEBOUNCE_MS = 200;
-
-/**
- * How long a burst of local writes must be quiet before it starts a cycle.
- *
- * One save in the UI is often several commits, and the operator is still on the
- * form between them; waiting for the quiet means the cycle carries the finished
- * edit instead of its first half. Longer than a save, far shorter than the
- * shortest interval.
- */
-const AUTO_DEBOUNCE_MS = 1_500;
 
 /**
  * How often a running state may be painted.
@@ -403,8 +382,8 @@ export const SyncLive = Layer.effect(
     const store = yield* StoreService;
     const transport = yield* SyncTransportService;
     // The bus the domain services announce local writes on. A dependency rather
-    // than an optional read: the scheduler is useless without it, so a missing
-    // bus should fail the build instead of silently disabling a feature.
+    // than an optional read: the live trigger path is useless without it, so a
+    // missing bus should fail the build instead of silently disabling a feature.
     const money = yield* MoneyService;
     const customer = yield* CustomerService;
     const supplier = yield* SupplierService;
@@ -425,7 +404,7 @@ export const SyncLive = Layer.effect(
     const stateRef = yield* SubscriptionRef.make<SyncState>(SYNC_IDLE);
     /**
      * The single-flight gate. A run outlives whoever started it, so the button,
-     * the sync panel, auto-sync and live triggers all reach the same loop:
+     * the sync panel and live triggers all reach the same loop:
      * whoever wins this gate runs, everyone else queues one more pass (§9.11).
      *
      * `queued` accumulates targeted groups (and the highest hint seq per group)
@@ -554,7 +533,7 @@ export const SyncLive = Layer.effect(
     function read<T>(key: string, fallback: T): Effect.Effect<T> {
       return store.get<T>(key).pipe(
         // "Absent" is the normal first-run path; a storage failure is not — it
-        // silently reverts config, device id and auto-sync state, so it is
+        // silently reverts config, device id and live state, so it is
         // recorded even though the fallback still applies.
         Effect.tapErrorTag("StoreError", (error) =>
           Effect.sync(() => log.error(`sync: gagal membaca ${key} dari store: ${error.message}`)),
@@ -1974,7 +1953,7 @@ export const SyncLive = Layer.effect(
 
     /**
      * Starts the loop as a background task — the one door every trigger uses:
-     * the button, auto-sync, live hints and the edit triggers all end up here, so
+     * the button, live hints and the live local triggers all end up here, so
      * they share one gate and one queue (§9.11).
      */
     function startRequest(request: QueuedRun): Effect.Effect<SyncStart> {
@@ -2029,7 +2008,7 @@ export const SyncLive = Layer.effect(
       });
     }
 
-    /** Full run from the button, timer, manual trigger or auto-sync. */
+    /** Full run from the button or a live catch-up. */
     function startRun(mode: SyncMode): Effect.Effect<SyncStart> {
       return startRequest(requestOf(mode));
     }
@@ -2038,134 +2017,6 @@ export const SyncLive = Layer.effect(
     function startGroups(groups: ReadonlyMap<SyncGroup, number | null>): Effect.Effect<SyncStart> {
       if (groups.size === 0) return Effect.succeed("started" as const);
       return startRequest(requestOf("sync", groups));
-    }
-
-    // ------------------------------------------------------------------------
-    // Automatic sync (§9.10)
-    // ------------------------------------------------------------------------
-
-    /** The stored configuration, plus when the next timer cycle is due. */
-    const autoRef = yield* SubscriptionRef.make<AutoSyncState>(AUTO_IDLE);
-    /**
-     * Whether the store has been read yet.
-     *
-     * A lazy flag rather than a read at build time, for the same reason every
-     * service here hydrates lazily: layer construction must stay synchronous
-     * (`makeService` runs it with `Effect.runSync`) and reading the store is an
-     * async command.
-     */
-    let autoLoaded = false;
-    /** The timer fiber, so a settings change can interrupt and replace it. */
-    const timerFiber = yield* Ref.make<Fiber.RuntimeFiber<void> | null>(null);
-    /** `arm` is called once; a second call (HMR, a remount) must be a no-op. */
-    const armed = yield* Ref.make(false);
-
-    function autoEnsure(): Effect.Effect<AutoSyncState> {
-      return Effect.gen(function* () {
-        if (autoLoaded) return yield* SubscriptionRef.get(autoRef);
-        const stored = yield* read<unknown>(AUTO_KEY, null);
-        const next: AutoSyncState = { auto: normalizeAuto(stored), nextAt: null };
-        autoLoaded = true;
-        yield* SubscriptionRef.set(autoRef, next);
-        return next;
-      });
-    }
-
-    /**
-     * Whether a cycle is worth starting at all.
-     *
-     * A till with no token can only fail, and an auto-run that fails is a red
-     * failure toast at every interval — so an unconfigured device is skipped in silence
-     * instead. The Sinkronisasi screen already says, next to the buttons, that
-     * nothing runs until a server and token are saved.
-     */
-    function autoReady(): Effect.Effect<boolean> {
-      return getConfig().pipe(
-        Effect.map((config) => config.baseUrl.trim() !== "" && config.token.trim() !== ""),
-        Effect.tapErrorTag("SyncError", (error) =>
-          Effect.sync(() =>
-            log.error(`sync: auto-sync dilewati, gagal membaca konfigurasi: ${error.message}`),
-          ),
-        ),
-        Effect.orElseSucceed(() => false),
-      );
-    }
-
-    /** Waits until nothing holds either gate, so the timer counts from the end of a run. */
-    function waitSettled(): Effect.Effect<void> {
-      return Effect.gen(function* () {
-        while ((yield* isBusy) || (yield* Ref.get(scopedBusy))) {
-          yield* Effect.sleep("250 millis");
-        }
-      });
-    }
-
-    /**
-     * The timer: sleep the configured interval, run a cycle, wait for it, repeat.
-     *
-     * The interval is measured from the **end** of the previous cycle, not from a
-     * clock edge: a one-minute interval over a slow connection would otherwise
-     * queue a run behind every run and the till would sync continuously. A tick
-     * that lands while any run is in flight is skipped for the same reason — the
-     * timer's job is "nothing on this device is older than N minutes", and a run
-     * already in flight is doing that job.
-     *
-     * Parks (returns) as soon as the configuration says there is no interval; a
-     * settings change forks a fresh loop through `armTimer`.
-     */
-    function timerLoop(): Effect.Effect<void> {
-      return Effect.gen(function* () {
-        while (true) {
-          const { auto } = yield* SubscriptionRef.get(autoRef);
-          if (!auto.enabled || !auto.interval) return;
-
-          // Count from the end of whatever is running now — the cycle the master
-          // switch started at boot, usually. Setting the deadline first would mean
-          // a boot-time run eats into the interval and a tick immediately after it
-          // finds the gate busy and skips.
-          yield* waitSettled();
-
-          const wait = auto.everyMinutes * 60_000;
-          yield* SubscriptionRef.update(autoRef, (state) => ({
-            ...state,
-            nextAt: Date.now() + wait,
-          }));
-          yield* Effect.sleep(wait);
-          yield* SubscriptionRef.update(autoRef, (state) => ({ ...state, nextAt: null }));
-
-          // Re-read: a `set` during the sleep replaces this fiber, but a racing
-          // one can land between the sleep and here.
-          const now = yield* SubscriptionRef.get(autoRef);
-          if (!now.auto.enabled || !now.auto.interval) return;
-
-          if (yield* isBusy) continue;
-          if (!(yield* autoReady())) continue;
-
-          yield* startRun("sync");
-          yield* waitSettled();
-        }
-      });
-    }
-
-    /** Replaces the timer fiber, so an interval change applies now, not next cycle. */
-    function armTimer(): Effect.Effect<void> {
-      return Effect.gen(function* () {
-        const current = yield* Ref.get(timerFiber);
-        if (current !== null) yield* Fiber.interrupt(current);
-        // The deadline belongs to the fiber that was just interrupted: leaving it
-        // behind would let the panel count down to a cycle that is not scheduled.
-        yield* SubscriptionRef.update(autoRef, (state) => ({ ...state, nextAt: null }));
-        const next = yield* timerLoop().pipe(
-          // The loop has no typed error channel, so a defect here would kill the
-          // auto-sync timer for the rest of the session with no trace. Recorded,
-          // though the fiber still dies — restarting it is a deliberate no.
-          Effect.tapErrorCause((cause) =>
-            Effect.sync(() => log.error(new Error(`sync: timer auto-sync mati: ${String(cause)}`))),
-          ),
-          Effect.forkDaemon,
-        );
-        yield* Ref.set(timerFiber, next);
-      });
     }
 
     // ------------------------------------------------------------------------
@@ -2314,8 +2165,8 @@ export const SyncLive = Layer.effect(
 
     /**
      * Local edits while live is connected: debounce a burst, collect every
-     * touched group, then run targeted cycles for them only. Auto-sync remains
-     * the fallback when live is off or disconnected.
+     * touched group, then run targeted cycles for them only. When live is not
+     * connected, edits wait for a manual sync or reconnect catch-up.
      */
     function listenLiveTriggers(): Effect.Effect<void> {
       return Effect.gen(function* () {
@@ -2392,53 +2243,6 @@ export const SyncLive = Layer.effect(
       });
     }
 
-    /**
-     * The edit triggers: a local write of an enabled group starts a cycle.
-     *
-     * Debounced rather than throttled: one save in the UI is often three commits
-     * (a product, its images, its stock), and the last one is the one that makes
-     * the edit complete. 1,5 s of quiet is longer than a save sequence and far
-     * shorter than the shortest interval, so the two kinds of trigger cannot pile
-     * up. While live is connected the fast live path owns local edits instead,
-     * so this fallback skips the run only if live is still connected when the
-     * debounced pass fires. The event stays in the auto debounce regardless: a
-     * socket that drops during the 200 ms live window must still leave the edit
-     * to this fallback rather than losing it until a later timer or reconnect.
-     */
-    function listenTriggers(): Effect.Effect<void> {
-      return Stream.runForEach(
-        trigger.changes.pipe(
-          Stream.filterEffect((group) =>
-            SubscriptionRef.get(autoRef).pipe(
-              Effect.map(({ auto }) => auto.enabled && auto.editGroups.includes(group)),
-            ),
-          ),
-          Stream.debounce(AUTO_DEBOUNCE_MS),
-        ),
-        () =>
-          Effect.gen(function* () {
-            if (!(yield* autoReady())) return;
-            if (yield* isLiveFast()) return;
-            yield* startRun("sync");
-          }),
-      );
-    }
-
-    /**
-     * The "on open" half of the master switch: one cycle now, if it is on.
-     *
-     * Forked, not awaited — boot must not wait for a sync before the window
-     * paints, and the run is a background task anyway.
-     */
-    function kickoff(): Effect.Effect<void> {
-      return Effect.gen(function* () {
-        const { auto } = yield* autoEnsure();
-        if (!auto.enabled) return;
-        if (!(yield* autoReady())) return;
-        yield* startRun("sync");
-      });
-    }
-
     return {
       config: {
         get: () => getConfig(),
@@ -2461,75 +2265,8 @@ export const SyncLive = Layer.effect(
       run: (mode) => loop(requestOf(mode)),
       start: startRun,
       /**
-       * Automatic sync: the stored configuration, and the two fibers that act on
-       * it.
-       *
-       * `set` applies to memory first (the switches must not feel like they moved
-       * back while the disk write lands) and re-arms only what the patch actually
-       * changed: touching an edit-group switch must not push the next timer cycle
-       * out by a whole interval.
+       * Live sync: the stored connection policy and its state stream.
        */
-      auto: {
-        get: () => autoEnsure(),
-        changes: Stream.unwrap(autoEnsure().pipe(Effect.as(autoRef.changes))),
-        set: (patch) =>
-          Effect.gen(function* () {
-            const before = yield* autoEnsure();
-            const auto = normalizeAuto({ ...before.auto, ...patch });
-            const next: AutoSyncState = { auto, nextAt: before.nextAt };
-            autoLoaded = true;
-            yield* SubscriptionRef.set(autoRef, next);
-
-            const timingChanged =
-              auto.enabled !== before.auto.enabled ||
-              auto.interval !== before.auto.interval ||
-              auto.everyMinutes !== before.auto.everyMinutes;
-            if (timingChanged) {
-              // Switching it on is the operator asking for it now, not in five
-              // minutes — and it is the cheapest way to learn the token works.
-              // Before the timer, so the first interval starts from the end of
-              // that cycle rather than racing it.
-              if (auto.enabled && !before.auto.enabled) yield* kickoff();
-              // No timer to interrupt when it was never armed: Settings works
-              // before boot finished arming, and a switch flipped first still
-              // has to take effect now.
-              const isArmed = yield* Ref.get(armed);
-              if (isArmed) yield* armTimer();
-            }
-
-            // Disk last: a refusal is reported to the panel, but the session keeps
-            // the choice (same posture as the view and theme preferences).
-            yield* write(AUTO_KEY, auto);
-            return yield* SubscriptionRef.get(autoRef);
-          }),
-        arm: () =>
-          Effect.gen(function* () {
-            const first = yield* Ref.modify(armed, (value): readonly [boolean, boolean] =>
-              value ? [false, value] : [true, true],
-            );
-            if (!first) return;
-
-            // The store first: the listener and the timer both decide from it.
-            yield* autoEnsure();
-            // The listener runs even while the switch is off — enabled is read per
-            // event, so turning it on later must not need a reload.
-            yield* listenTriggers().pipe(
-              // Same as the timer: a defect here silently stops edit-triggered
-              // sync for the session. Recorded before the fiber dies.
-              Effect.tapErrorCause((cause) =>
-                Effect.sync(() =>
-                  log.error(new Error(`sync: listener trigger edit mati: ${String(cause)}`)),
-                ),
-              ),
-              Effect.forkDaemon,
-              Effect.asVoid,
-            );
-            // The on-open cycle first: the timer's first interval is then measured
-            // from the end of that cycle, not from a launch it races.
-            yield* kickoff();
-            yield* armTimer();
-          }),
-      },
       live: {
         get: () => liveEnsure(),
         changes: Stream.unwrap(liveEnsure().pipe(Effect.as(liveRef.changes))),

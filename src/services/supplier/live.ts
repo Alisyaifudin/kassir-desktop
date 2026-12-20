@@ -75,7 +75,7 @@ export const SupplierLive = Layer.effect(
     }
 
     function mutate(query: string, bindings: Binding[]): Effect.Effect<void, SupplierError> {
-      // Every supplier write goes through here — the one place the auto-sync
+      // Every supplier write goes through here — the one place the live sync
       // triggers can hear about it (`notifySync`).
       return db
         .execute(query, bindings)

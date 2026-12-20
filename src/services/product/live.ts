@@ -819,7 +819,7 @@ export const ProductLive = Layer.effect(
 
     function commit(statements: Statement[]): Effect.Effect<void, ProductError> {
       // Every mutation of this service goes through here, so this is also the one
-      // place the auto-sync triggers can hear about it (`notifySync`) — a screen
+      // place the live sync triggers can hear about it (`notifySync`) — a screen
       // added later cannot forget to announce its write. The announcement waits
       // for the commit: a failed write must not start a cycle about itself.
       return db
