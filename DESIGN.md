@@ -116,10 +116,12 @@ Colour does jobs, never decoration:
 - **active** (blue, `oklch(0.588 0.158 241.966)`) — selection and the focused grid cell.
 - **destructive** (red) — `Kredit` state, `Hapus`, and refusals.
 - **pay-settled** (emerald 600/500 by theme) — `Lunas` only, always paired with the word,
-  and the sync status pill (`components/sync/z-Pill`): green there means "a background
-  sync is running", which is the same claim as emerald's other job — *this is fine, no
-  action needed*. It is the only place emerald is a ground rather than a text colour,
-  because it is a floating badge and needs to be seen across the counter.
+  and the live-sync dot beside the title (`layouts/authenticated/z-Title`): green there
+  means the direct connection is up, which is the same claim as emerald's other job —
+  *this is fine, no action needed*. The dot is the only place emerald is a ground rather
+  than a text colour, because it is a tiny status mark that must read across a busy
+  topbar. Red (destructive) means the live connection is down; the Sync screen owns the
+  log and a failure toast links to it.
 - **border** — hairlines (`1px`) do the separating. There is no elevation system to
   speak of: shadows only on buttons and popovers, never on content.
 
@@ -191,10 +193,8 @@ of preference.
 
 Radius comes from `--radius: 0.625rem` (`rounded-lg`), `-2px` for `rounded-md`, `-4px`
 for `rounded-sm`. Buttons, chips, inputs and panels use `rounded-md`; a full-height
-band may use `rounded-lg`. No pills, no organic masks, no clipped corners — with one
-exception: the floating sync status pill (`components/sync/z-Pill`) is `rounded-full`,
-because a badge that sits over content reads as a bubble rather than as a panel, and
-nothing behind it should look like a corner to align to.
+band may use `rounded-lg`. No pills, no organic masks, no clipped corners — the one
+`rounded-full` mark is the tiny live-sync status dot beside the shop name.
 
 ## Components
 

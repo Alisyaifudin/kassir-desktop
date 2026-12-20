@@ -23,8 +23,7 @@ export type SyncRunState = {
  * what lets the pill show the same run on every page.
  *
  * It is a reader rather than a context provider because every subscriber is a
- * leaf: a progress paint re-renders the pill and the dialog that asked for it and
- * nothing else.
+ * leaf: a progress paint re-renders only the dot/toast/panel that asked for it.
  */
 export function useSyncRun(): SyncRunState {
   const res = useStream(service.sync.state, () => SYNC_IDLE);

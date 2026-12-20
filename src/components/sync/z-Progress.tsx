@@ -10,10 +10,10 @@ import {
 /**
  * The one word for each phase.
  *
- * Shared by the Sinkronisasi panel and the status pill's dialog: two copies of a
+ * Shared by the Sinkronisasi panel and the run summary: two copies of a
  * map like this is how "Membatalkan" ends up spelled two ways. It covers the
  * run-level statuses (`preparing`, `running`) and the per-group phases
- * (`pull`, `merge`, `push`, …) because a bar and a pill each render one of them.
+ * (`pull`, `merge`, `push`, …) because more than one screen renders one of them.
  */
 export const PHASE_LABEL: Record<string, string> = {
   idle: "Siap",

@@ -4,9 +4,8 @@ import { SaveError } from "~/components/SaveError";
  * The bottom-left corner of the app shell.
  *
  * `SaveError` — a cart write that failed — has lived in this corner since the
- * POS was written. The sync pill used to be stacked here too, but it is
- * draggable now (its own fixed element), so it no longer needs a container to
- * keep the two from overlapping.
+ * POS was written. Sync status lives beside the shop name now, so this rail only
+ * has one child.
  *
  * The container is not interactive; the banner sets its own pointer behaviour.
  * That keeps the empty corner click-through on every screen.

@@ -14,7 +14,8 @@ import { ActiveBar, PHASE_LABEL, summaryOf } from "~/components/sync/z-Progress"
  * indeterminate sliver only until the first page gives it a denominator. The
  * buttons disable each other while a run is in flight, but the run is not theirs:
  * it is a background task (`service.sync.start`), so leaving this screen keeps it
- * going and the status pill takes over from here.
+ * going; the title dot keeps pulsing and failures raise a toast back to this
+ * screen's log.
  */
 export function RunPanel({ configured }: { configured: boolean }) {
   const { state, running, start, cancel } = useSyncRun();

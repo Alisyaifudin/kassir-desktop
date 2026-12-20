@@ -11,9 +11,8 @@ import { service } from "~/services";
  * `get.saveError` (and toasts it once) until a later write succeeds.
  *
  * Rendered by the shell's bottom-left rail (`components/sync/z-Rail`), not by the
- * cart panel: a failed write is the app's problem, not that screen's, and the
- * corner already belongs to the sync status pill. It carries no positioning of
- * its own — the rail does the stacking.
+ * cart panel: a failed write is the app's problem, not that screen's. It carries
+ * no positioning of its own — the rail does the placement.
  */
 export function SaveError() {
   const res = useStream(service.transaction.get.saveError);

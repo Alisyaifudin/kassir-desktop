@@ -425,7 +425,7 @@ export const SyncLive = Layer.effect(
     const stateRef = yield* SubscriptionRef.make<SyncState>(SYNC_IDLE);
     /**
      * The single-flight gate. A run outlives whoever started it, so the button,
-     * the pill's dialog, auto-sync and live triggers all reach the same loop:
+     * the sync panel, auto-sync and live triggers all reach the same loop:
      * whoever wins this gate runs, everyone else queues one more pass (§9.11).
      *
      * `queued` accumulates targeted groups (and the highest hint seq per group)
@@ -1682,7 +1682,7 @@ export const SyncLive = Layer.effect(
     /**
      * The whole run: every group in order, one progress bar each.
      *
-     * Every state published here carries this run's `startedAt`, so the pill can
+     * Every state published here carries this run's `startedAt`, so the status dot can
      * count elapsed time and a finished run still says when it began. The builder
      * is per-run on purpose: two runs must never blend their counters.
      *
@@ -2075,7 +2075,7 @@ export const SyncLive = Layer.effect(
      * Whether a cycle is worth starting at all.
      *
      * A till with no token can only fail, and an auto-run that fails is a red
-     * pill at every interval — so an unconfigured device is skipped in silence
+     * failure toast at every interval — so an unconfigured device is skipped in silence
      * instead. The Sinkronisasi screen already says, next to the buttons, that
      * nothing runs until a server and token are saved.
      */
@@ -2630,7 +2630,7 @@ export const SyncLive = Layer.effect(
           yield* Fiber.interrupt(current);
         }),
       // A `SubscriptionRef.changes` stream already replays the current value, so
-      // a pill that mounts in the middle of a run paints immediately.
+      // a dot or panel that mounts in the middle of a run paints immediately.
       state: stateRef.changes,
     };
   }),

@@ -1,17 +1,18 @@
 import { Outlet } from "react-router";
 import { Toaster } from "~/components/ui/sonner";
 import { BottomRail } from "~/components/sync/z-Rail";
-import { SyncPill } from "~/components/sync/z-Pill";
 import { Loader, useStream } from "~/components/Loader";
 import { service } from "~/services";
 import Redirect from "~/components/Redirect";
 import { Topbar } from "./z-Topbar";
 import { useNavigationShortcuts } from "./use-navigation-shortcuts";
 import { useFlushOnExit } from "./use-flush-on-exit";
+import { useSyncFailureToast } from "./use-sync-failure-toast";
 
 export default function Layout() {
   useNavigationShortcuts();
   useFlushOnExit();
+  useSyncFailureToast();
   const auth = useStream(service.auth.changes);
 
   return (
@@ -32,9 +33,7 @@ export default function Layout() {
             <div id="main-body" className="flex-1 min-h-0 overflow-y-auto">
               <Outlet />
             </div>
-            {/* Outside `#main-body`, so the pill does not scroll with the page. */}
             <BottomRail />
-            <SyncPill />
             <Toaster className="toast" />
           </div>
         )

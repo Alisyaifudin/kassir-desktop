@@ -316,7 +316,7 @@ export type SyncLogEntry =
  */
 export const SYNC_LOG_LIMIT = 2_000;
 
-/** The run's phase — the pill's state, above the per-group phases. */
+/** The run's phase — the sync status's state, above the per-group phases. */
 export type SyncStatus =
   /** Nothing running; the last outcome is in `report` / `error`. */
   | "idle"
@@ -343,7 +343,7 @@ export type SyncState = {
   groups: GroupState[];
   /** One plain sentence for the run as a whole. */
   message: string;
-  /** When the current (or last) run started, so a pill can count up. */
+  /** When the current (or last) run started, so a panel can count up. */
   startedAt: number | null;
   /** When it stopped; null while it is still going. */
   finishedAt: number | null;
@@ -398,7 +398,7 @@ const IN_FLIGHT: ReadonlySet<SyncStatus> = new Set<SyncStatus>([
   "cancelling",
 ]);
 
-/** True while a run is in flight — what the status pill shows for. */
+/** True while a run is in flight — what the title dot pulses for. */
 export function isRunning(state: SyncState): boolean {
   return IN_FLIGHT.has(state.status);
 }
@@ -661,7 +661,7 @@ export class SyncService extends Context.Tag("SyncService")<
     /**
      * The run's state, replayed to every new subscriber.
      *
-     * A stream rather than a context: the pill and its dialog subscribe at their
+     * A stream rather than a context: the title dot and the sync screens subscribe at their
      * own leaves, so a progress tick re-renders those two and nothing else.
      */
     state: Stream.Stream<SyncState>;
