@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -7,6 +7,7 @@ import {
   AccordionTrigger,
 } from "~/components/ui/accordion";
 import { Button } from "~/components/ui/button";
+import { Spinner } from "~/components/Spinner";
 import { SkeletonText } from "~/components/ui/skeleton";
 import { NumberField } from "~/components/NumberField";
 import { cn } from "~/lib/utils";
@@ -42,10 +43,13 @@ export function StocksFields({
   disabled,
   lockedKeys,
   onAdjustValue,
+  onRemoveStock,
+  onRecalculate,
+  recalculating,
 }: {
   form: ProductFormController;
   disabled?: boolean;
-  /** Stock ids that cannot be removed (already persisted lots in edit mode). */
+  /** Stock ids that are already persisted lots in edit mode. */
   lockedKeys?: Set<string>;
   /**
    * Persisted lots render their quantity as plain, clickable text that opens the
@@ -53,6 +57,15 @@ export function StocksFields({
    * lot") stay editable so their opening quantity can be entered.
    */
   onAdjustValue?: (stock: StockDraft, index: number) => void;
+  /**
+   * Drops a persisted sold-out lot from the draft (edit mode only); Simpan turns
+   * the missing lot into a soft delete. The button only enables when another lot
+   * remains and the value is 0, and the service enforces the same rules on save.
+   */
+  onRemoveStock?: (stock: StockDraft) => void;
+  /** Replays the product's journal into the cached stock lots (edit mode only). */
+  onRecalculate?: () => void;
+  recalculating?: boolean;
 }) {
   const { draft, errors } = form;
   const flat = useFlatSection();
@@ -84,6 +97,13 @@ export function StocksFields({
     // when its neighbours are folded away — two rows both saying "lot 1" would
     // read as a mistake.
     const index = draft.stocks.indexOf(stock);
+    const persisted = lockedKeys?.has(stock.key) ?? false;
+    const canRemove = persisted
+      ? onRemoveStock !== undefined &&
+        (lockedKeys?.size ?? 0) > 1 &&
+        draft.stocks.length > 1 &&
+        parseNumber(stock.value) === 0
+      : draft.stocks.length > 1;
     return (
       <StockRow
         key={stock.key}
@@ -91,11 +111,11 @@ export function StocksFields({
         index={index}
         error={errors.stockErrors?.[stock.key]}
         disabled={disabled}
-        canRemove={draft.stocks.length > 1 && !(lockedKeys?.has(stock.key) ?? false)}
-        adjustable={onAdjustValue !== undefined && (lockedKeys?.has(stock.key) ?? false)}
+        canRemove={canRemove}
+        adjustable={onAdjustValue !== undefined && persisted}
         onAdjust={onAdjustValue ? () => onAdjustValue(stock, index) : undefined}
         onChange={(patch) => form.updateStock(stock.key, patch)}
-        onRemove={() => form.removeStock(stock.key)}
+        onRemove={() => (persisted ? onRemoveStock?.(stock) : form.removeStock(stock.key))}
       />
     );
   }
@@ -104,7 +124,24 @@ export function StocksFields({
     <Section
       {...STOCKS_SECTION}
       error={errors.stocks}
-      action={<SectionAdd label="Tambah lot" onClick={form.addStock} disabled={disabled} />}
+      action={
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {onRecalculate === undefined ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 gap-1 text-sm"
+              disabled={disabled || recalculating === true}
+              title="Hitung ulang stok dari seluruh riwayat produk"
+              onClick={onRecalculate}
+            >
+              <RefreshCw className="size-5" /> Kalkulasi ulang{" "}
+              <Spinner when={recalculating === true} />
+            </Button>
+          )}
+          <SectionAdd label="Tambah lot" onClick={form.addStock} disabled={disabled} />
+        </div>
+      }
     >
       <div className={rowsClass(flat)}>
         {active.map(row)}

@@ -549,6 +549,10 @@ export function journalCapitalSql(stockId: string, fallback: string): string {
  * Products that have not arrived yet are skipped, so a child-before-parent page
  * cannot trip the `stocks.product_id` foreign key.
  *
+ * A soft-deleted lot (`stock_deleted_at`) is kept as a tombstone: the live row is
+ * rebuilt as usual, while a retired lot is left untouched and is not re-inserted,
+ * so neither a recalc nor a sync pull can resurrect it.
+ *
  * Idempotent: the delete and the re-insert are in one statement pair, and the
  * fold is over the whole journal for the lot, so re-pulling a page recomputes the
  * same rows.
@@ -561,6 +565,7 @@ export function rebuildStockStatements(productIds: readonly string[]): Statement
     statements.push({
       sql: `DELETE FROM stocks
         WHERE product_id IN (${list})
+          AND stock_deleted_at IS NULL
           AND stock_id IN (
             SELECT stock_id FROM product_events
             WHERE product_id IN (${list}) AND stock_id IS NOT NULL
@@ -586,6 +591,10 @@ export function rebuildStockStatements(productIds: readonly string[]): Statement
         WHERE e.stock_id IS NOT NULL
           AND e.product_id IN (${list})
           AND e.product_event_deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM stocks retired
+            WHERE retired.stock_id = e.stock_id AND retired.stock_deleted_at IS NOT NULL
+          )
           AND EXISTS (SELECT 1 FROM products p WHERE p.product_id = e.product_id)
           AND NOT EXISTS (
             SELECT 1 FROM product_events n

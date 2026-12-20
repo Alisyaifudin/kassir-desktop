@@ -504,7 +504,7 @@ const SELECT_DEBT = `
 const SELECT_LOTS = `
   SELECT stock_id, stock_value, stock_capital
   FROM stocks
-  WHERE product_id = $1
+  WHERE product_id = $1 AND stock_deleted_at IS NULL
   ORDER BY stock_created_at ASC, stock_id ASC`;
 
 // The capital a lot is left with once this record's events are struck from the
@@ -530,7 +530,7 @@ const SELECT_TOUCHED_LOTS = `
       WHERE e.stock_id = pe.stock_id AND e.record_id = $1
         AND e.product_event_deleted_at IS NULL) AS record_delta
   FROM product_events pe
-  JOIN stocks s ON s.stock_id = pe.stock_id
+  JOIN stocks s ON s.stock_id = pe.stock_id AND s.stock_deleted_at IS NULL
   WHERE pe.record_id = $1 AND pe.product_event_deleted_at IS NULL`;
 
 // Which products this record's movement is journaled against. A line whose
@@ -2388,7 +2388,7 @@ export const RecordLive = Layer.effect(
               if (event.stock_id === null) continue;
               statements.push({
                 sql: `UPDATE stocks SET stock_value = stock_value - $1, stock_updated_at = $2
-                       WHERE stock_id = $3`,
+                       WHERE stock_id = $3 AND stock_deleted_at IS NULL`,
                 bindings: [event.product_event_value, now, event.stock_id],
               });
               statements.push(touchProduct(event.product_id, now));

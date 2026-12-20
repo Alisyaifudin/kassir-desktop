@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
-import { Plus } from "lucide-react";
+import { HelpCircle, Plus } from "lucide-react";
 import { Button } from "~/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { cn } from "~/lib/utils";
 
 /**
@@ -68,10 +69,27 @@ export function Section({
       )}
     >
       <header className="flex items-start justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
+        <div className="flex items-center gap-1.5">
           <h2 className={cn("font-semibold", flat ? "text-base" : "text-sm")}>{title}</h2>
           {description ? (
-            <p className="text-sm text-muted-foreground">{description}</p>
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Info ${title}`}
+                  title={`Info ${title}`}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <HelpCircle className="size-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-72 max-w-[calc(100vw-2rem)] text-sm leading-relaxed text-muted-foreground"
+              >
+                {description}
+              </PopoverContent>
+            </Popover>
           ) : null}
         </div>
         {action}

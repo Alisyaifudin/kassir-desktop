@@ -26,6 +26,7 @@ import { log } from "~/lib/log";
 import { generateId } from "~/lib/random";
 import { validateProductInput } from "./validate-input";
 import { captureSyncTrigger } from "../sync/trigger";
+import { rebuildStockStatements } from "../sync/sql";
 import { adjustStatements, consumeStatements, receiveStatements, type StockLot } from "./stock-sql";
 
 type ProductRow = {
@@ -418,7 +419,7 @@ const SELECT_IMAGES =
 const SELECT_PRODUCT_CATEGORIES =
   "SELECT product_category_id, product_id, category_id, product_category_updated_at, product_category_sync_at FROM product_category WHERE product_category_deleted_at IS NULL";
 const SELECT_STOCKS =
-  "SELECT stock_id, product_id, stock_value, stock_capital, stock_created_at, stock_updated_at FROM stocks";
+  "SELECT stock_id, product_id, stock_value, stock_capital, stock_created_at, stock_updated_at FROM stocks WHERE stock_deleted_at IS NULL";
 
 // The three "is this value taken?" questions the writers ask before an insert.
 //
@@ -562,7 +563,7 @@ export const ProductLive = Layer.effect(
             ids,
           ),
           db.selectMany<ImageRow>(`${SELECT_IMAGES} AND product_id IN (${inList})`, ids),
-          db.selectMany<StockRow>(`${SELECT_STOCKS} WHERE product_id IN (${inList})`, ids),
+          db.selectMany<StockRow>(`${SELECT_STOCKS} AND product_id IN (${inList})`, ids),
           db.selectMany<ProductCategoryRow>(
             `${SELECT_PRODUCT_CATEGORIES} AND product_id IN (${inList})`,
             ids,
@@ -701,6 +702,20 @@ export const ProductLive = Layer.effect(
         a.updatedAt === b.updatedAt &&
         a.syncAt === b.syncAt
       );
+    }
+
+    /** Number of lots whose cached row disagrees between the two snapshots. */
+    function countStockDrift(before: readonly Stock[], after: readonly Stock[]): number {
+      const left = new Map(before.map((stock) => [stock.id, stock]));
+      const right = new Map(after.map((stock) => [stock.id, stock]));
+      const ids = new Set([...left.keys(), ...right.keys()]);
+      let changed = 0;
+      for (const id of ids) {
+        const a = left.get(id);
+        const b = right.get(id);
+        if (a === undefined || b === undefined || !sameStock(a, b)) changed += 1;
+      }
+      return changed;
     }
 
     function sameLink(a: ProductCategoryLink, b: ProductCategoryLink): boolean {
@@ -1401,6 +1416,77 @@ export const ProductLive = Layer.effect(
               ),
             );
             yield* hydrateMany([productId]);
+          });
+        },
+        remove(productId, stockId) {
+          return Effect.gen(function* () {
+            yield* ensureLoaded();
+            const states = yield* SubscriptionRef.get(productsRef);
+            const state = states.find((s) => s.id === productId);
+            if (state === undefined) {
+              return yield* Effect.fail(new ProductError({ message: "Produk tidak ditemukan" }));
+            }
+            const lot = state.stocks.find((s) => s.id === stockId);
+            if (lot === undefined) {
+              return yield* Effect.fail(new ProductError({ message: "Lot tidak ditemukan" }));
+            }
+            if (lot.value !== 0) {
+              return yield* Effect.fail(
+                new ProductError({ message: "Hanya lot dengan stok 0 yang dapat dihapus." }),
+              );
+            }
+            if (state.stocks.length <= 1) {
+              return yield* Effect.fail(
+                new ProductError({ message: "Minimal harus tersisa satu lot stok." }),
+              );
+            }
+            const now = Date.now();
+            yield* db
+              .transaction([
+                {
+                  sql: `UPDATE stocks SET
+                      stock_deleted_at = $1,
+                      stock_updated_at = max($1, stock_updated_at + 1)
+                    WHERE stock_id = $2 AND product_id = $3
+                      AND stock_deleted_at IS NULL AND stock_value = 0`,
+                  bindings: [now, stockId, productId],
+                },
+              ])
+              .pipe(Effect.mapError(dbErrorToProductError));
+            yield* hydrateMany([productId]);
+          });
+        },
+        recalculate(productId) {
+          return Effect.gen(function* () {
+            yield* ensureLoaded();
+            const states = yield* SubscriptionRef.get(productsRef);
+            const current = states.find((s) => s.id === productId);
+            if (current === undefined) {
+              return yield* Effect.fail(new ProductError({ message: "Produk tidak ditemukan" }));
+            }
+
+            // Compare the rows actually on disk before and after the fold, not
+            // the in-memory state: a cache corrupted while the app is running
+            // must still be reported as repaired.
+            const beforeRows = yield* db
+              .selectMany<StockRow>(`${SELECT_STOCKS} AND product_id = $1`, [productId])
+              .pipe(Effect.mapError(dbErrorToProductError));
+            const before = beforeRows.map(rowToStock);
+
+            const statements = rebuildStockStatements([productId]);
+            if (statements.length > 0) {
+              yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToProductError));
+            }
+            yield* hydrateMany([productId]);
+
+            const afterRows = yield* db
+              .selectMany<StockRow>(`${SELECT_STOCKS} AND product_id = $1`, [productId])
+              .pipe(Effect.mapError(dbErrorToProductError));
+            const after = afterRows.map(rowToStock);
+            const afterStates = yield* SubscriptionRef.get(productsRef);
+            const stocks = afterStates.find((s) => s.id === productId)?.stocks ?? after;
+
+            return { changed: countStockDrift(before, after), stocks };
           });
         },
         history(productId, input) {

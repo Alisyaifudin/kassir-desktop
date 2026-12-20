@@ -60,8 +60,15 @@ type SyncedStock = { id: string; value: number; capital: number };
  * screen keeps denying exists until the app restarts. Unsaved "Tambah lot" rows
  * go after the persisted ones, where `addStock` put them.
  */
-function applyStockSync(draft: ProductDraft, lots: readonly SyncedStock[]): ProductDraft {
-  if (lots.length === 0) return draft;
+function applyStockSync(
+  draft: ProductDraft,
+  lots: readonly SyncedStock[],
+  syncCapital = false,
+  removed?: ReadonlySet<string>,
+  /** Persisted lots the draft deleted on purpose — do not re-add them. */
+  suppressed?: ReadonlySet<string>,
+): ProductDraft {
+  if (lots.length === 0 && (removed === undefined || removed.size === 0)) return draft;
   const byKey = new Map(draft.stocks.map((stock) => [stock.key, stock]));
   const persisted = new Set(lots.map((lot) => lot.id));
   let changed = false;
@@ -70,21 +77,28 @@ function applyStockSync(draft: ProductDraft, lots: readonly SyncedStock[]): Prod
   for (const lot of lots) {
     const existing = byKey.get(lot.id);
     if (existing === undefined) {
+      if (suppressed?.has(lot.id) === true) continue;
       stocks.push({ key: lot.id, value: String(lot.value), capital: String(lot.capital) });
       changed = true;
       continue;
     }
     const value = String(lot.value);
-    if (value === existing.value) {
+    const capital = syncCapital ? String(lot.capital) : existing.capital;
+    if (value === existing.value && capital === existing.capital) {
       stocks.push(existing);
       continue;
     }
     changed = true;
-    stocks.push({ ...existing, value });
+    stocks.push({ ...existing, value, capital });
   }
 
   for (const stock of draft.stocks) {
-    if (!persisted.has(stock.key)) stocks.push(stock);
+    if (persisted.has(stock.key)) continue;
+    if (removed?.has(stock.key) === true) {
+      changed = true;
+      continue;
+    }
+    stocks.push(stock);
   }
 
   return changed ? { ...draft, stocks } : draft;
@@ -212,7 +226,14 @@ export function useProductForm(initial?: ProductDraft) {
   // immediate stock adjustment is never rolled back to a stale draft value —
   // that write is not part of the draft history — and so a lot a record commit
   // added mid-edit is still there after an undo.
-  const syncedLots = useRef<readonly SyncedStock[]>([]);
+  // Persisted lots the operator removed from the draft; Simpan turns them into
+  // soft deletes. Keeping them here stops a background stock update from
+  // re-adding a row the operator deliberately removed.
+  const removedStockIds = useRef(new Set<string>());
+  const syncedLots = useRef<{ lots: readonly SyncedStock[]; syncCapital: boolean }>({
+    lots: [],
+    syncCapital: false,
+  });
 
   const { draft } = state;
 
@@ -287,10 +308,14 @@ export function useProductForm(initial?: ProductDraft) {
     [edit],
   );
   const removeStock = useCallback(
-    (key: string) =>
+    (key: string) => {
+      if (syncedLots.current.lots.some((lot) => lot.id === key)) {
+        removedStockIds.current.add(key);
+      }
       edit(null, (d) =>
         d.stocks.length <= 1 ? d : { ...d, stocks: d.stocks.filter((s) => s.key !== key) },
-      ),
+      );
+    },
     [edit],
   );
   const updateStock = useCallback(
@@ -308,13 +333,49 @@ export function useProductForm(initial?: ProductDraft) {
    * while this form was open. Deliberately outside the history — it is not a
    * user edit, so it must not become an undo step or be rolled back.
    */
-  const syncStocks = useCallback((lots: readonly SyncedStock[]) => {
-    syncedLots.current = lots;
-    setState((s) => {
-      const draft = applyStockSync(s.draft, lots);
-      return draft === s.draft ? s : { ...s, draft };
-    });
-  }, []);
+  const syncStocks = useCallback(
+    (
+      lots: readonly SyncedStock[],
+      options: {
+        syncCapital?: boolean;
+        updateHistory?: boolean;
+        /** Drop persisted lots the fold removed, while keeping unsaved rows. */
+        reconcile?: boolean;
+      } = {},
+    ) => {
+      const syncCapital = options.syncCapital === true;
+      const updateHistory = options.updateHistory === true;
+      const previousPersisted = new Set(syncedLots.current.lots.map((lot) => lot.id));
+      const nextPersisted = new Set(lots.map((lot) => lot.id));
+      const removed = options.reconcile === true
+        ? new Set([...previousPersisted].filter((id) => !nextPersisted.has(id)))
+        : undefined;
+      syncedLots.current = { lots, syncCapital };
+      const suppressed = new Set(removedStockIds.current);
+      setState((s) => {
+        const draft = applyStockSync(s.draft, lots, syncCapital, removed, suppressed);
+        let pastChanged = false;
+        let futureChanged = false;
+        const past = updateHistory
+          ? s.past.map((item) => {
+              const next = applyStockSync(item, lots, syncCapital, removed, suppressed);
+              if (next !== item) pastChanged = true;
+              return next;
+            })
+          : s.past;
+        const future = updateHistory
+          ? s.future.map((item) => {
+              const next = applyStockSync(item, lots, syncCapital, removed, suppressed);
+              if (next !== item) futureChanged = true;
+              return next;
+            })
+          : s.future;
+        if (draft === s.draft && !pastChanged && !futureChanged) return s;
+        return { ...s, draft, past, future };
+      });
+    },
+    [],
+  );
 
   const addProperty = useCallback(
     () => edit(null, (d) => ({ ...d, properties: [...d.properties, newProperty()] })),
@@ -411,7 +472,13 @@ export function useProductForm(initial?: ProductDraft) {
       const previous = s.past[s.past.length - 1];
       if (previous === undefined) return s;
       return {
-        draft: applyStockSync(previous, syncedLots.current),
+        draft: applyStockSync(
+          previous,
+          syncedLots.current.lots,
+          syncedLots.current.syncCapital,
+          undefined,
+          new Set(removedStockIds.current),
+        ),
         past: s.past.slice(0, -1),
         future: [s.draft, ...s.future].slice(0, HISTORY_LIMIT),
         lastKey: null,
@@ -426,7 +493,13 @@ export function useProductForm(initial?: ProductDraft) {
       const next = s.future[0];
       if (next === undefined) return s;
       return {
-        draft: applyStockSync(next, syncedLots.current),
+        draft: applyStockSync(
+          next,
+          syncedLots.current.lots,
+          syncedLots.current.syncCapital,
+          undefined,
+          new Set(removedStockIds.current),
+        ),
         past: [...s.past, s.draft].slice(-HISTORY_LIMIT),
         future: s.future.slice(1),
         lastKey: null,
@@ -437,6 +510,7 @@ export function useProductForm(initial?: ProductDraft) {
 
   /** Replace the draft wholesale and start a fresh history (used after a save). */
   const reset = useCallback((next: ProductDraft) => {
+    removedStockIds.current.clear();
     setErrors({});
     setState({ draft: next, past: [], future: [], lastKey: null, lastAt: 0 });
   }, []);

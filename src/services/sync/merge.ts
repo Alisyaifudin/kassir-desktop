@@ -298,6 +298,7 @@ function logCapitalDrift(
       )} AS journal
     FROM stocks s
     WHERE s.product_id IN (${list})
+      AND s.stock_deleted_at IS NULL
     LIMIT 500`;
   return db.selectMany<{ product_id: string; stock_id: string; cached: number; journal: number }>(
     sql,

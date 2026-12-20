@@ -83,6 +83,7 @@ export function EditPane({ product }: { product: ProductFull }) {
   const back = useBack("/products");
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [adjustLot, setAdjustLot] = useState<Stock | null>(null);
   // A stock adjustment is written the moment its dialog saves, so the form may
@@ -92,7 +93,7 @@ export function EditPane({ product }: { product: ProductFull }) {
   const [error, setError] = useState<string | null>(null);
 
   const { undo, redo, canUndo, canRedo } = form;
-  const busy = pending || deleting;
+  const busy = pending || deleting || recalculating;
 
   const lockedStockKeys = useMemo(
     () => new Set(product.stocks.map((stock) => stock.id)),
@@ -199,6 +200,7 @@ export function EditPane({ product }: { product: ProductFull }) {
     }
 
     const originalStockIds = new Set(product.stocks.map((stock) => stock.id));
+    const draftStockKeys = new Set(draft.stocks.map((stock) => stock.key));
     for (const stock of draft.stocks) {
       const capital = parseNumber(stock.capital);
       if (originalStockIds.has(stock.key)) {
@@ -217,6 +219,13 @@ export function EditPane({ product }: { product: ProductFull }) {
       } else {
         const value = Math.max(0, Math.round(parseNumber(stock.value)));
         ops.push(service.product.stock.receive(product.id, { value, capital }));
+      }
+    }
+    // A persisted lot missing from the draft is a soft delete, committed with
+    // Simpan like every other form removal — not when the trash button is clicked.
+    for (const stock of product.stocks) {
+      if (!draftStockKeys.has(stock.id)) {
+        ops.push(service.product.stock.remove(product.id, stock.id));
       }
     }
 
@@ -294,6 +303,37 @@ export function EditPane({ product }: { product: ProductFull }) {
     await handleSave();
   }
 
+  /**
+   * Replays the whole product journal into the local `stocks` cache. The write
+   * is immediate, like a stock adjustment, so it is not part of the draft form;
+   * any corrected lot (value and capital) is pushed straight into the draft and
+   * its history snapshots so undo cannot resurrect the drifted cache.
+   */
+  async function handleRecalculate() {
+    setRecalculating(true);
+    setError(null);
+    const result = await Effect.runPromise(
+      service.product.stock.recalculate(product.id).pipe(Effect.either),
+    );
+    if (result._tag === "Left") {
+      setRecalculating(false);
+      setError(result.left.message);
+      return;
+    }
+    if (result.right.changed > 0) {
+      form.syncStocks(result.right.stocks, {
+        syncCapital: true,
+        updateHistory: true,
+        reconcile: true,
+      });
+      setAdjusted(true);
+      toast.success(`Stok dihitung ulang: ${result.right.changed} lot diperbarui.`);
+    } else {
+      toast("Stok sudah sesuai dengan riwayat.");
+    }
+    setRecalculating(false);
+  }
+
   /** Returns an error message, or `null` on success (the dialog closes itself). */
   async function performDelete(): Promise<string | null> {
     setDeleting(true);
@@ -320,6 +360,9 @@ export function EditPane({ product }: { product: ProductFull }) {
             form={form}
             disabled={busy}
             lockedKeys={lockedStockKeys}
+            onRemoveStock={(stock) => form.removeStock(stock.key)}
+            onRecalculate={() => void handleRecalculate()}
+            recalculating={recalculating}
             onAdjustValue={(stock) => {
               const lot = product.stocks.find((item) => item.id === stock.key);
               if (lot !== undefined) setAdjustLot(lot);

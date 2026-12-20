@@ -352,6 +352,158 @@ describe("product writes read narrowly", () => {
   });
 });
 
+describe("stock recalculation", () => {
+  test("folds the cached lots back from the journal and reports the drift", async () => {
+    const { db, layer } = setup();
+
+    const outcome = await run(layer, (product) =>
+      Effect.gen(function* () {
+        const id = yield* product.add(input("Kopi"));
+        const lot = (yield* product.get.byId(id)).stocks[0];
+        if (lot === undefined) throw new Error("no lot");
+        // Simulate a cache that drifted while the journal stayed correct.
+        db.query(
+          "UPDATE stocks SET stock_value = 99, stock_capital = 1234 WHERE stock_id = ?",
+        ).run(lot.id);
+        yield* product.refresh();
+        const drifted = yield* product.get.byId(id);
+        const first = yield* product.stock.recalculate(id);
+        const repaired = yield* product.get.byId(id);
+        const second = yield* product.stock.recalculate(id);
+        return { drifted, first, repaired, second };
+      }),
+    );
+
+    expect(outcome.drifted.stock).toBe(99);
+    expect(outcome.drifted.stocks[0]?.capital).toBe(1234);
+    expect(outcome.first.changed).toBe(1);
+    expect(outcome.first.stocks[0]?.value).toBe(5);
+    expect(outcome.first.stocks[0]?.capital).toBe(500);
+    expect(outcome.repaired.stock).toBe(5);
+    expect(outcome.repaired.stocks[0]?.capital).toBe(500);
+    expect(outcome.second.changed).toBe(0);
+    expect(outcome.second.stocks[0]?.value).toBe(5);
+  });
+
+  test("a product with no journal events is left alone", async () => {
+    const { db, layer } = setup();
+    const outcome = await run(layer, (product) =>
+      Effect.gen(function* () {
+        const id = yield* product.add(input("Kopi"));
+        const lot = (yield* product.get.byId(id)).stocks[0];
+        if (lot === undefined) throw new Error("no lot");
+        // A pre-journal lot has no product_events rows; corrupting its cached
+        // values is not something the journal can speak about.
+        db.query("DELETE FROM product_events WHERE stock_id = ?").run(lot.id);
+        db.query("UPDATE stocks SET stock_value = 9 WHERE stock_id = ?").run(lot.id);
+        yield* product.refresh();
+        const report = yield* product.stock.recalculate(id);
+        const after = yield* product.get.byId(id);
+        return { report, after };
+      }),
+    );
+
+    expect(outcome.report.changed).toBe(0);
+    expect(outcome.after.stocks[0]?.value).toBe(9);
+  });
+});
+
+
+describe("stock soft deletion", () => {
+  test("soft-deletes a zero lot when another lot remains", async () => {
+    const { db, layer } = setup();
+
+    const outcome = await run(layer, (product) =>
+      Effect.gen(function* () {
+        const id = yield* product.add({
+          ...input("Kopi"),
+          stocks: [
+            { value: 5, capital: 500 },
+            { value: 0, capital: 700 },
+          ],
+        });
+        const before = yield* product.get.byId(id);
+        const zero = before.stocks.find((lot) => lot.value === 0);
+        const positive = before.stocks.find((lot) => lot.value > 0);
+        if (zero === undefined || positive === undefined) throw new Error("lots missing");
+
+        const refused = yield* Effect.either(product.stock.remove(id, positive.id));
+        yield* product.stock.remove(id, zero.id);
+        const after = yield* product.get.byId(id);
+        const row = db
+          .query("SELECT stock_value, stock_deleted_at FROM stocks WHERE stock_id = ?")
+          .get(zero.id) as { stock_value: number; stock_deleted_at: number | null };
+
+        return { refused, after, row, positiveId: positive.id };
+      }),
+    );
+
+    expect(outcome.refused._tag).toBe("Left");
+    expect(outcome.after.stocks.map((lot) => lot.id)).toEqual([outcome.positiveId]);
+    expect(outcome.after.stock).toBe(5);
+    expect(outcome.row.stock_value).toBe(0);
+    expect(outcome.row.stock_deleted_at).not.toBeNull();
+  });
+
+  test("refuses to remove the product's only lot", async () => {
+    const { db, layer } = setup();
+
+    const outcome = await run(layer, (product) =>
+      Effect.gen(function* () {
+        const id = yield* product.add({
+          ...input("Kopi"),
+          stocks: [{ value: 0, capital: 500 }],
+        });
+        const lot = (yield* product.get.byId(id)).stocks[0];
+        if (lot === undefined) throw new Error("lot missing");
+        const refused = yield* Effect.either(product.stock.remove(id, lot.id));
+        const after = yield* product.get.byId(id);
+        const row = db
+          .query("SELECT stock_deleted_at FROM stocks WHERE stock_id = ?")
+          .get(lot.id) as { stock_deleted_at: number | null };
+        return { refused, after, row };
+      }),
+    );
+
+    expect(outcome.refused._tag).toBe("Left");
+    expect(outcome.after.stocks).toHaveLength(1);
+    expect(outcome.row.stock_deleted_at).toBeNull();
+  });
+
+  test("a recalculation does not resurrect a soft-deleted lot", async () => {
+    const { db, layer } = setup();
+
+    const outcome = await run(layer, (product) =>
+      Effect.gen(function* () {
+        const id = yield* product.add({
+          ...input("Kopi"),
+          stocks: [
+            { value: 5, capital: 500 },
+            { value: 0, capital: 700 },
+          ],
+        });
+        const before = yield* product.get.byId(id);
+        const zero = before.stocks.find((lot) => lot.value === 0);
+        const positive = before.stocks.find((lot) => lot.value > 0);
+        if (zero === undefined || positive === undefined) throw new Error("lots missing");
+
+        yield* product.stock.remove(id, zero.id);
+        const report = yield* product.stock.recalculate(id);
+        const after = yield* product.get.byId(id);
+        const row = db
+          .query("SELECT stock_deleted_at FROM stocks WHERE stock_id = ?")
+          .get(zero.id) as { stock_deleted_at: number | null };
+
+        return { report, after, row, positiveId: positive.id };
+      }),
+    );
+
+    expect(outcome.report.changed).toBe(0);
+    expect(outcome.after.stocks.map((lot) => lot.id)).toEqual([outcome.positiveId]);
+    expect(outcome.row.stock_deleted_at).not.toBeNull();
+  });
+});
+
 describe("stock history paging", () => {
   const SAME_INSTANT = 1_700_000_000_000;
 

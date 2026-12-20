@@ -91,6 +91,48 @@ describe("persisted lots arriving mid-edit", () => {
     expect(view.result.current.canUndo).toBe(false);
   });
 
+  test("a recalculation can replace existing capitals without reviving the old value on undo", () => {
+    const view = setup([lot("s1", 5, 500)]);
+
+    act(() => view.result.current.updateStock("s1", { capital: "600" }));
+    act(() =>
+      view.result.current.syncStocks([lot("s1", 9, 700)], {
+        syncCapital: true,
+        updateHistory: true,
+      }),
+    );
+    expect(view.result.current.draft.stocks[0]).toEqual({
+      key: "s1",
+      value: "9",
+      capital: "700",
+    });
+
+    act(() => view.result.current.undo());
+    expect(view.result.current.draft.stocks[0]).toEqual({
+      key: "s1",
+      value: "9",
+      capital: "700",
+    });
+  });
+
+  test("a removed persisted lot is not re-added by a sync, and undo brings it back", () => {
+    const view = setup([lot("s1", 5, 500), lot("s2", 0, 700)]);
+    act(() => view.result.current.syncStocks([lot("s1", 5, 500), lot("s2", 0, 700)]));
+
+    act(() => view.result.current.removeStock("s2"));
+    expect(keys(view)).toEqual(["s1"]);
+
+    // A stock update from the till arrives while the deletion is still a draft.
+    act(() => view.result.current.syncStocks([lot("s1", 5, 500), lot("s2", 0, 700)]));
+    expect(keys(view)).toEqual(["s1"]);
+
+    act(() => view.result.current.undo());
+    expect(keys(view)).toEqual(["s1", "s2"]);
+
+    act(() => view.result.current.redo());
+    expect(keys(view)).toEqual(["s1"]);
+  });
+
   test("an undo cannot take the new lot away — it is not a draft edit", () => {
     const view = setup([lot("s1", 5, 500)]);
 

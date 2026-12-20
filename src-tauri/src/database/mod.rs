@@ -426,5 +426,11 @@ pub fn generate_migration() -> Vec<Migration> {
             sql: include_str!("../../src/database/61-70/migration-66.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 67,
+            description: "soft_delete_stocks",
+            sql: include_str!("../../src/database/61-70/migration-67.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }

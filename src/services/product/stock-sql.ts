@@ -160,7 +160,7 @@ export function drainStatements(
     if (take <= 0) continue;
 
     statements.push({
-      sql: "UPDATE stocks SET stock_value = stock_value - $1, stock_updated_at = $2 WHERE stock_id = $3",
+      sql: "UPDATE stocks SET stock_value = stock_value - $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
       bindings: [take, now, lot.id],
     });
     const eventId = generateId();
@@ -225,7 +225,7 @@ export function consumeStatements(
   for (const { lot, take } of takes) {
     const eventId = generateId();
     statements.push({
-      sql: "UPDATE stocks SET stock_value = stock_value - $1, stock_updated_at = $2 WHERE stock_id = $3",
+      sql: "UPDATE stocks SET stock_value = stock_value - $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
       bindings: [take, now, lot.id],
     });
     statements.push(insertEvent(eventId, productId, lot.id, -take, lot.capital, now, note, recordId));
@@ -315,7 +315,7 @@ export function settleNegative(
     filledIndex = index;
     statements.push(
       {
-        sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3",
+        sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
         bindings: [fill, now, lot.id],
       },
       insertEvent(eventId, productId, lot.id, fill, lot.capital, now, "Tutup stok minus", recordId),
@@ -337,7 +337,7 @@ export function settleNegative(
       lot.capital = input.capital;
       statements.push(
         {
-          sql: "UPDATE stocks SET stock_capital = $1, stock_updated_at = $2 WHERE stock_id = $3",
+          sql: "UPDATE stocks SET stock_capital = $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
           bindings: [input.capital, now, lot.id],
         },
         insertEvent(
@@ -424,7 +424,7 @@ export function receiveAtCapital(
     if (source.value === 0) continue;
     statements.push(
       {
-        sql: "UPDATE stocks SET stock_value = 0, stock_updated_at = $1 WHERE stock_id = $2",
+        sql: "UPDATE stocks SET stock_value = 0, stock_updated_at = $1 WHERE stock_id = $2 AND stock_deleted_at IS NULL",
         bindings: [now, source.id],
       },
       insertEvent(
@@ -446,7 +446,7 @@ export function receiveAtCapital(
         "Konsolidasi modal",
       ),
       {
-        sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3",
+        sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
         bindings: [source.value, now, target.id],
       },
     );
@@ -457,7 +457,7 @@ export function receiveAtCapital(
   const eventId = generateId();
   statements.push(
     {
-      sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3",
+      sql: "UPDATE stocks SET stock_value = stock_value + $1, stock_updated_at = $2 WHERE stock_id = $3 AND stock_deleted_at IS NULL",
       bindings: [pcs, now, target.id],
     },
     insertEvent(eventId, productId, target.id, pcs, target.capital, now, "", recordId),
@@ -498,7 +498,7 @@ export function adjustStatements(
   const splits = restated && delta !== 0;
   const statements: Statement[] = [
     {
-      sql: "UPDATE stocks SET stock_value = $1, stock_capital = $2, stock_updated_at = $3 WHERE stock_id = $4",
+      sql: "UPDATE stocks SET stock_value = $1, stock_capital = $2, stock_updated_at = $3 WHERE stock_id = $4 AND stock_deleted_at IS NULL",
       bindings: [next.value, next.capital, now, lot.id],
     },
     insertEvent(generateId(), productId, lot.id, delta, next.capital, now, splits ? "" : note),

@@ -74,6 +74,14 @@ export type Stock = {
   updatedAt: number;
 };
 
+/** What `stock.recalculate` changed in the cached projection. */
+export type StockRecalcResult = {
+  /** Number of lots whose cached row differed from the journal fold. */
+  changed: number;
+  /** The product's stock lots after the fold, in projection order. */
+  stocks: Stock[];
+};
+
 export type ProductEvent = {
   id: string;
   createdAt: number;
@@ -292,6 +300,20 @@ export class ProductService extends Context.Tag("ProductService")<
         stockId: string,
         input: { value: number; capital: number; note?: string },
       ) => Effect.Effect<void, ProductError>;
+      /**
+       * Soft-deletes a sold-out lot (`value === 0`) while the product still has
+       * another live lot. The row stays in `stocks` with `stock_deleted_at` set
+       * so history is kept and recalc/sync folds do not resurrect it.
+       */
+      remove: (productId: string, stockId: string) => Effect.Effect<void, ProductError>;
+      /**
+       * Replays the product's whole `product_events` journal into the local
+       * `stocks` cache and updates any drifted lot (value, capital, timestamps,
+       * missing/removed rows). The journal is the source of truth; lots that
+       * have no event (pre-journal balances) and soft-deleted lots are left
+       * untouched.
+       */
+      recalculate: (productId: string) => Effect.Effect<StockRecalcResult, ProductError>;
       history: (
         productId: string,
         input: {
