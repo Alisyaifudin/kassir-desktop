@@ -61,9 +61,11 @@ import {
   SyncError,
   SyncService,
   AUTO_IDLE,
+  LIVE_IDLE,
   downloadedOf,
   idleTransfer,
   normalizeAuto,
+  normalizeLive,
   type AutoSyncState,
   type GroupReport,
   type GroupState,
@@ -72,6 +74,8 @@ import {
   type SyncGroup,
   type SyncHealth,
   type SyncLogEntry,
+  type LiveState,
+  type LiveStatus,
   type SyncMode,
   type SyncReport,
   type SyncStart,
@@ -100,6 +104,7 @@ import {
   forgetUploadedComboCoversStatement,
   markAllUnsyncedStatements,
 } from "./sql";
+import { SyncLiveTransportService } from "./live-transport";
 import { SyncTransportService, type Endpoint } from "./transport";
 import { SyncTriggerService } from "./trigger";
 
@@ -135,6 +140,17 @@ const KEY_DEVICE_ID = "sync.device_id";
  * written policy is a state the scheduler would have to interpret.
  */
 const AUTO_KEY = "sync.auto";
+
+/** Opt-in live sync setting: `{ enabled: boolean }`, default off. */
+const LIVE_KEY = "sync.live";
+
+/**
+ * How long a burst of local writes waits before a live-targeted cycle.
+ *
+ * Short enough to feel immediate, long enough that one save sequence (a product,
+ * its images, its stock) leaves as one targeted push instead of three.
+ */
+const LIVE_DEBOUNCE_MS = 200;
 
 /**
  * How long a burst of local writes must be quiet before it starts a cycle.
@@ -313,6 +329,73 @@ function withoutSeqs(page: PullPage, drop: ReadonlySet<number>): PullPage {
   };
 }
 
+/** A zeroed report for a group a targeted live cycle did not visit. */
+function emptyGroupReport(): GroupReport {
+  return {
+    bookmark: 0,
+    pulled: 0,
+    noop: 0,
+    pushed: 0,
+    remaining: 0,
+    stale: 0,
+    rejected: 0,
+    pending: 0,
+    orphans: 0,
+    imagesUp: 0,
+    imagesDown: 0,
+    imagesAdopted: 0,
+    imagesOwed: 0,
+  };
+}
+
+function isSyncGroup(value: string): value is SyncGroup {
+  return (SYNC_GROUPS as readonly string[]).includes(value);
+}
+
+/** One requested pass through the sync loop: all groups, or a targeted subset. */
+type QueuedRun = {
+  mode: SyncMode;
+  full: boolean;
+  /** Per-group hint target (`s`); `null` means only pull until no more pages. */
+  targets: Map<SyncGroup, number | null>;
+};
+
+type SyncGate = { running: boolean; queued: QueuedRun | null };
+
+/** Keep the higher hint seq; `null` means the group is pulled normally. */
+function maxSeq(left: number | null, right: number | null): number | null {
+  if (left === null) return right;
+  if (right === null) return left;
+  return Math.max(left, right);
+}
+
+function mergeQueued(current: QueuedRun | null, next: QueuedRun): QueuedRun {
+  if (current === null) return next;
+  if (current.full) return current;
+  if (next.full) return next;
+  const targets = new Map(current.targets);
+  for (const [group, seq] of next.targets) {
+    targets.set(group, maxSeq(targets.get(group) ?? null, seq));
+  }
+  return { mode: "sync", full: false, targets };
+}
+
+function requestOf(
+  mode: SyncMode,
+  groups?: ReadonlyMap<SyncGroup, number | null>,
+): QueuedRun {
+  if (mode === "reset" || groups === undefined) {
+    return { mode, full: true, targets: new Map() };
+  }
+  const targets = new Map<SyncGroup, number | null>();
+  // Canonical order matters for cross-group dependencies (product before combo,
+  // record before report), so the map is rebuilt in SYNC_GROUPS order.
+  for (const group of SYNC_GROUPS) {
+    if (groups.has(group)) targets.set(group, groups.get(group) ?? null);
+  }
+  return { mode: "sync", full: false, targets };
+}
+
 export const SyncLive = Layer.effect(
   SyncService,
   Effect.gen(function* () {
@@ -337,21 +420,26 @@ export const SyncLive = Layer.effect(
     // merged classification lands.
     const report = yield* ReportService;
     const trigger = yield* SyncTriggerService;
+    const liveTransport = yield* SyncLiveTransportService;
 
     const stateRef = yield* SubscriptionRef.make<SyncState>(SYNC_IDLE);
     /**
      * The single-flight gate. A run outlives whoever started it, so the button,
-     * the pill's dialog and any future trigger all reach the same loop: whoever
-     * wins this flag runs, everyone else asks for one more pass (§9.11).
+     * the pill's dialog, auto-sync and live triggers all reach the same loop:
+     * whoever wins this gate runs, everyone else queues one more pass (§9.11).
+     *
+     * `queued` accumulates targeted groups (and the highest hint seq per group)
+     * so hints arriving during a run are not lost, and a full request always wins
+     * over a targeted one.
      */
-    const busy = yield* Ref.make(false);
+    const gate = yield* Ref.make<SyncGate>({ running: false, queued: null });
+    const isBusy = Effect.map(Ref.get(gate), (current) => current.running);
     /**
-     * The scoped one-product gate. Separate from `busy` because a scoped run is
-     * foreground and has no loop to consume `rerun`; a full `start` that arrives
-     * while it runs is refused instead of queued.
+     * The scoped one-product gate. Separate from the loop gate because a scoped
+     * run is foreground and has no loop to consume queued hints; a full `start`
+     * that arrives while it runs is refused instead of queued.
      */
     const scopedBusy = yield* Ref.make(false);
-    const rerun = yield* Ref.make(false);
     const running = yield* Ref.make<Fiber.RuntimeFiber<SyncReport, SyncError> | null>(null);
 
     /** Whether `GET /v2/health` has answered `protocol: 2` this session (§2.8). */
@@ -982,6 +1070,7 @@ export const SyncLive = Layer.effect(
     function groupCycle(
       group: SyncGroup,
       endpoint: Endpoint,
+      untilSeq: number | null = null,
     ): Effect.Effect<GroupReport, SyncError> {
       return Effect.gen(function* () {
         let parked = yield* readParked(group);
@@ -1069,6 +1158,8 @@ export const SyncLive = Layer.effect(
           askCount: boolean,
           /** Entries this cycle's own push created — dropped, not merged (§9.2). */
           skip: ReadonlySet<number> | null = null,
+          /** Hint target: keep pulling while the committed bookmark is below it. */
+          targetSeq: number | null = null,
         ): Effect.Effect<void, SyncError> =>
           Effect.gen(function* () {
             const settling = stage === "settle";
@@ -1198,7 +1289,7 @@ export const SyncLive = Layer.effect(
                 target = null;
                 pullChanges = null;
                 plan = null;
-                return yield* pullAll(false, stage, true, skip);
+                return yield* pullAll(false, stage, true, skip, targetSeq);
               }
 
               const page = outcome.right;
@@ -1358,7 +1449,13 @@ export const SyncLive = Layer.effect(
                       : "Unduhan selesai",
                 transfer: transfer(),
               });
-              if (!page.more) {
+              // A live hint carries the server's max applied seq for this group.
+              // Keep pulling when the page ended below it (a commit raced the
+              // hint or the server paged below the target); stop if a page made
+              // no progress so a bad hint cannot loop forever.
+              const reachedTarget =
+                targetSeq === null || stored >= targetSeq || stored <= after;
+              if (!page.more && reachedTarget) {
                 // The pages are done; the rest of the pictures follow now. This is
                 // the difference between "synced" and "downloaded the rows and
                 // twenty photos".
@@ -1368,7 +1465,7 @@ export const SyncLive = Layer.effect(
             }
           });
 
-        yield* pullAll(true, "pull", true);
+        yield* pullAll(true, "pull", true, null, untilSeq);
 
         publishGroupNow(group, { phase: "push", message: "Mengunggah perubahan…" });
         const pushed = yield* push({
@@ -1523,7 +1620,7 @@ export const SyncLive = Layer.effect(
         // (`ownSeqs`) — they are this device's rows coming back, and re-merging
         // them is a page of `noop`s that costs a page's worth of waiting.
         const beforeSettle = pulled;
-        yield* pullAll(false, "settle", false, ownSeqs);
+        yield* pullAll(false, "settle", false, ownSeqs, untilSeq);
         // The closing pull is usually one empty page, and saying so is the
         // difference between "it checked and there was nothing" and "it never
         // checked". A settle that did find something has its own lines above.
@@ -1592,7 +1689,10 @@ export const SyncLive = Layer.effect(
      * A group's failure is its own, except `401`: an unauthorised device would
      * produce eight identical errors, so that one stops every group (§9.11).
      */
-    function execute(mode: SyncMode): Effect.Effect<SyncReport, SyncError> {
+    function execute(
+      mode: SyncMode,
+      targets: ReadonlyMap<SyncGroup, number | null> | null = null,
+    ): Effect.Effect<SyncReport, SyncError> {
       const startedAt = Date.now();
       const state = (status: SyncStatus, fields: Partial<SyncState> = {}): SyncState => ({
         status,
@@ -1639,9 +1739,11 @@ export const SyncLive = Layer.effect(
 
         const reports = {} as Record<SyncGroup, GroupReport>;
         const failures: { group: SyncGroup; error: SyncError }[] = [];
+        const plannedGroups =
+          targets === null ? SYNC_GROUPS : SYNC_GROUPS.filter((group) => targets.has(group));
 
-        for (const group of SYNC_GROUPS) {
-          const outcome = yield* groupCycle(group, endpoint).pipe(
+        for (const group of plannedGroups) {
+          const outcome = yield* groupCycle(group, endpoint, targets?.get(group) ?? null).pipe(
             Effect.map((report) => ({ report, error: null as SyncError | null })),
             Effect.catchAll((error) =>
               Effect.succeed({ report: null, error: error as SyncError | null }),
@@ -1708,12 +1810,18 @@ export const SyncLive = Layer.effect(
         const complete = {} as Record<SyncGroup, GroupReport>;
         for (const group of SYNC_GROUPS) {
           const report = reports[group];
-          if (report === undefined) {
+          if (report !== undefined) {
+            complete[group] = report;
+            continue;
+          }
+          // A full run must account for every group; a targeted live cycle only
+          // visited the hinted groups, so the untouched ones carry a zero report.
+          if (targets === null) {
             return yield* Effect.fail(
               new SyncError({ message: `Sinkronisasi grup ${group} tidak selesai` }),
             );
           }
-          complete[group] = report;
+          complete[group] = emptyGroupReport();
         }
 
         const totals = Object.values(complete).reduce(
@@ -1803,55 +1911,133 @@ export const SyncLive = Layer.effect(
      * The loop, registering itself so `cancel` can interrupt it.
      *
      * A trigger that arrives while the loop is running asked for one more pass,
-     * not for a second loop: the flag is consumed once, after the current run
-     * settles, so a burst of triggers costs one extra cycle (§9.11).
+     * not for a second loop: queued targeted groups (or a queued full run) are
+     * drained one pass at a time inside the same gate, so a burst of triggers
+     * costs one extra cycle and a targeted/full run can never interleave (§9.11).
      */
-    function loop(mode: SyncMode): Effect.Effect<SyncReport, SyncError> {
+    function loop(initial: QueuedRun): Effect.Effect<SyncReport, SyncError> {
       return Effect.withFiberRuntime((fiber) =>
         Effect.gen(function* () {
           yield* Ref.set(running, fiber);
+          let ownsGate = true;
           return yield* Effect.gen(function* () {
-            let report = yield* execute(mode);
-            const again = yield* Ref.modify(rerun, (value) => [value, false] as const);
-            if (again) report = yield* execute("sync");
-            return report;
-          }).pipe(Effect.ensuring(Ref.set(running, null)));
+            let current: QueuedRun | null = initial;
+            let report: SyncReport | null = null;
+            while (current !== null) {
+              const request = current;
+              report = yield* execute(request.mode, request.full ? null : request.targets);
+              const next = yield* Ref.modify(gate, (state): readonly [QueuedRun | null, SyncGate] => {
+                if (state.queued !== null) {
+                  return [state.queued, { running: true, queued: null }];
+                }
+                return [null, { running: false, queued: null }];
+              });
+              // The gate is released atomically with observing no queued work;
+              // a newer loop may own it now, so this loop must not clear it below.
+              if (next === null) ownsGate = false;
+              current = next;
+            }
+            return report!;
+          }).pipe(
+            Effect.ensuring(
+              Effect.gen(function* () {
+                yield* Ref.set(running, null);
+                if (ownsGate) {
+                  ownsGate = false;
+                  yield* Ref.update(gate, (state) => ({ ...state, running: false, queued: null }));
+                }
+              }),
+            ),
+          );
         }),
       );
     }
 
     /**
-     * Starts the loop as a background task — the one door every trigger uses:
-     * the button, the auto-sync timer and the edit triggers all end up here, so
-     * they share one gate and one `rerun` flag (§9.11).
+     * Claims a queued request and starts its loop when nothing else owns the
+     * gate and no scoped product sync is running.
      */
-    function startRun(mode: SyncMode): Effect.Effect<SyncStart> {
+    function drainQueued(): Effect.Effect<void> {
       return Effect.gen(function* () {
-        // A scoped product sync is foreground and has no loop to consume
-        // `rerun`; refuse a full run rather than queue a phantom extra pass.
-        if (yield* Ref.get(scopedBusy)) return "already-running" as const;
-
-        // Atomic claim: two callers that both saw "not busy" must not both fork.
-        const free = yield* Ref.modify(busy, (current): readonly [boolean, boolean] =>
-          current ? [false, current] : [true, true],
+        if (yield* Ref.get(scopedBusy)) return;
+        const next = yield* Ref.modify(
+          gate,
+          (current): readonly [QueuedRun | null, SyncGate] => {
+            if (current.running || current.queued === null) return [null, current];
+            return [current.queued, { running: true, queued: null }];
+          },
         );
-        if (!free) {
-          // One cycle per group at a time: coalesce the request into one more
-          // pass of the running loop (§9.11).
-          yield* Ref.set(rerun, true);
+        if (next === null) return;
+        yield* loop(next).pipe(Effect.forkDaemon);
+      });
+    }
+
+    /**
+     * Starts the loop as a background task — the one door every trigger uses:
+     * the button, auto-sync, live hints and the edit triggers all end up here, so
+     * they share one gate and one queue (§9.11).
+     */
+    function startRequest(request: QueuedRun): Effect.Effect<SyncStart> {
+      return Effect.gen(function* () {
+        // A scoped product sync is foreground and briefly owns the database for
+        // its product only. Queue live/manual requests instead of dropping them;
+        // `syncProduct` drains this queue as soon as its scoped gate releases.
+        if (yield* Ref.get(scopedBusy)) {
+          yield* Ref.update(gate, (current) => ({
+            ...current,
+            queued: mergeQueued(current.queued, request),
+          }));
+          // If the scoped run released between the check and the enqueue, this
+          // call owns the drain; otherwise `syncProduct`'s ensuring will do it.
+          yield* drainQueued();
           return "already-running" as const;
         }
 
+        // Atomic claim: two callers that both saw "not busy" must not both fork.
+        type Claim =
+          | { started: false }
+          | { started: true; request: QueuedRun };
+        const claimed = yield* Ref.modify(
+          gate,
+          (current): readonly [Claim, SyncGate] => {
+            if (current.running) {
+              return [
+                { started: false },
+                { running: true, queued: mergeQueued(current.queued, request) },
+              ];
+            }
+            return [{ started: true, request }, { running: true, queued: null }];
+          },
+        );
+        if (!claimed.started) return "already-running" as const;
+
         // A daemon, not a child of the caller: the run must outlive the fiber
         // that asked for it (a screen that unmounts, a dialog that closes).
-        yield* loop(mode).pipe(Effect.ensuring(Ref.set(busy, false)), Effect.forkDaemon);
-        return "started" as const;
-      }).pipe(
-        // Between the claim and the fork there is no fiber to inherit the
-        // release, so an interrupt here would leave the gate shut for the rest
-        // of the session — every later `start` answering `already-running`.
-        Effect.onInterrupt(() => Ref.set(busy, false)),
-      );
+        return yield* Effect.gen(function* () {
+          yield* loop(claimed.request).pipe(Effect.forkDaemon);
+          return "started" as const;
+        }).pipe(
+          // Between the claim and the fork there is no fiber to inherit the
+          // release, so an interrupt here would leave the gate shut for the rest
+          // of the session — every later `start` answering `already-running`.
+          Effect.onInterrupt(() =>
+            Ref.update(gate, (current) =>
+              current.running ? { running: false, queued: null } : current,
+            ),
+          ),
+        );
+      });
+    }
+
+    /** Full run from the button, timer, manual trigger or auto-sync. */
+    function startRun(mode: SyncMode): Effect.Effect<SyncStart> {
+      return startRequest(requestOf(mode));
+    }
+
+    /** Targeted live cycle for one or more hinted/edited groups, in canonical order. */
+    function startGroups(groups: ReadonlyMap<SyncGroup, number | null>): Effect.Effect<SyncStart> {
+      if (groups.size === 0) return Effect.succeed("started" as const);
+      return startRequest(requestOf("sync", groups));
     }
 
     // ------------------------------------------------------------------------
@@ -1908,7 +2094,7 @@ export const SyncLive = Layer.effect(
     /** Waits until nothing holds either gate, so the timer counts from the end of a run. */
     function waitSettled(): Effect.Effect<void> {
       return Effect.gen(function* () {
-        while ((yield* Ref.get(busy)) || (yield* Ref.get(scopedBusy))) {
+        while ((yield* isBusy) || (yield* Ref.get(scopedBusy))) {
           yield* Effect.sleep("250 millis");
         }
       });
@@ -1952,7 +2138,7 @@ export const SyncLive = Layer.effect(
           const now = yield* SubscriptionRef.get(autoRef);
           if (!now.auto.enabled || !now.auto.interval) return;
 
-          if (yield* Ref.get(busy)) continue;
+          if (yield* isBusy) continue;
           if (!(yield* autoReady())) continue;
 
           yield* startRun("sync");
@@ -1982,6 +2168,230 @@ export const SyncLive = Layer.effect(
       });
     }
 
+    // ------------------------------------------------------------------------
+    // Live sync: opt-in WebSocket hints and live local triggers
+    // ------------------------------------------------------------------------
+
+    const liveRef = yield* SubscriptionRef.make<LiveState>(LIVE_IDLE);
+    let liveLoaded = false;
+    let activeLiveKey: string | null = null;
+    const liveArmed = yield* Ref.make(false);
+
+    function liveEnsure(): Effect.Effect<LiveState> {
+      return Effect.gen(function* () {
+        if (!liveLoaded) {
+          const stored = yield* read<unknown>(LIVE_KEY, null);
+          const next: LiveState = { ...LIVE_IDLE, enabled: normalizeLive(stored).enabled };
+          liveLoaded = true;
+          yield* SubscriptionRef.set(liveRef, next);
+        }
+        return yield* SubscriptionRef.get(liveRef);
+      });
+    }
+
+    function updateLive(patch: Partial<LiveState>): Effect.Effect<void> {
+      return SubscriptionRef.update(liveRef, (current) => ({ ...current, ...patch }));
+    }
+
+    /** True only while the live setting is on AND its socket is actually connected. */
+    function isLiveFast(): Effect.Effect<boolean> {
+      return SubscriptionRef.get(liveRef).pipe(
+        Effect.map((live) => live.enabled && live.connection === "connected"),
+      );
+    }
+
+    function disconnectLive(): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        activeLiveKey = null;
+        yield* Effect.tryPromise({
+          try: () => liveTransport.stop(),
+          catch: (cause) => new Error(cause instanceof Error ? cause.message : String(cause)),
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => log.error(new Error(`sync live: gagal menghentikan koneksi: ${error.message}`))),
+          ),
+          Effect.orElseSucceed(() => undefined),
+        );
+        yield* updateLive({ connection: "off", retryInMs: null, message: null });
+      });
+    }
+
+    function connectLive(force: boolean): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        const live = yield* liveEnsure();
+        const stopIfRunning = Effect.gen(function* () {
+          if (activeLiveKey !== null) yield* disconnectLive();
+          else yield* updateLive({ connection: "off", retryInMs: null, message: null });
+        });
+        if (!live.enabled) {
+          yield* stopIfRunning;
+          return;
+        }
+        const configOutcome = yield* getConfig().pipe(Effect.either);
+        if (configOutcome._tag === "Left") {
+          yield* stopIfRunning;
+          const message = configOutcome.left.message;
+          log.error(new Error(`sync live: gagal membaca konfigurasi: ${message}`));
+          yield* updateLive({ connection: "unsupported", retryInMs: null, message });
+          return;
+        }
+        const config = configOutcome.right;
+        const baseUrl = config.baseUrl.trim();
+        const token = config.token.trim();
+        if (baseUrl === "" || token === "") {
+          yield* stopIfRunning;
+          return;
+        }
+        const outcome = yield* endpointOf(config).pipe(Effect.either);
+        if (outcome._tag === "Left") {
+          yield* stopIfRunning;
+          const message = outcome.left.message;
+          log.error(new Error(`sync live: konfigurasi tidak valid: ${message}`));
+          yield* updateLive({ connection: "unsupported", retryInMs: null, message });
+          return;
+        }
+        const endpoint = outcome.right;
+        const key = `${endpoint.baseUrl}\u0000${endpoint.token}`;
+        const current = yield* SubscriptionRef.get(liveRef);
+        if (!force && key === activeLiveKey && current.connection !== "off") return;
+        activeLiveKey = key;
+        yield* updateLive({ connection: "connecting", retryInMs: null, message: null });
+        const started = yield* Effect.tryPromise({
+          try: () => liveTransport.start(endpoint),
+          catch: (cause) => new Error(cause instanceof Error ? cause.message : String(cause)),
+        }).pipe(Effect.either);
+        if (started._tag === "Left") {
+          activeLiveKey = null;
+          const message = started.left.message;
+          log.error(new Error(`sync live: gagal memulai koneksi: ${message}`));
+          yield* updateLive({ connection: "unsupported", retryInMs: null, message });
+        }
+      });
+    }
+
+    function listenLiveStates(): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        let connected = false;
+        yield* Stream.runForEach(liveTransport.states, (event) =>
+          Effect.gen(function* () {
+            const current = yield* liveEnsure();
+            if (!current.enabled && event.state !== "stopped") {
+              connected = false;
+              return;
+            }
+            const connection: LiveStatus = event.state === "stopped" ? "off" : event.state;
+            yield* updateLive({
+              connection,
+              retryInMs: event.retryInMs ?? null,
+              message: event.message ?? null,
+            });
+            const nowConnected = connection === "connected";
+            if (nowConnected && !connected) {
+              connected = true;
+              // No replay buffer: every connect/reconnect pulls all groups once
+              // from their committed bookmarks to close whatever gap there was.
+              yield* startRun("sync");
+            } else if (!nowConnected) {
+              connected = false;
+            }
+          }),
+        );
+      });
+    }
+
+    function listenLiveHints(): Effect.Effect<void> {
+      return Stream.runForEach(liveTransport.hints, (hint) =>
+        Effect.gen(function* () {
+          const current = yield* liveEnsure();
+          if (!current.enabled) return;
+          if (!isSyncGroup(hint.group)) return;
+          const seq =
+            typeof hint.seq === "number" && Number.isFinite(hint.seq) ? hint.seq : null;
+          yield* startGroups(new Map([[hint.group, seq]]));
+        }),
+      );
+    }
+
+    /**
+     * Local edits while live is connected: debounce a burst, collect every
+     * touched group, then run targeted cycles for them only. Auto-sync remains
+     * the fallback when live is off or disconnected.
+     */
+    function listenLiveTriggers(): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        const pending = yield* Ref.make<Set<SyncGroup>>(new Set());
+        yield* Stream.runForEach(
+          trigger.changes.pipe(
+            Stream.filterEffect(() => isLiveFast()),
+            Stream.tap((group) =>
+              Ref.update(pending, (current) => {
+                const next = new Set(current);
+                next.add(group);
+                return next;
+              }),
+            ),
+            Stream.debounce(LIVE_DEBOUNCE_MS),
+            Stream.mapEffect(() =>
+              Ref.modify(pending, (current): readonly [SyncGroup[], Set<SyncGroup>] => [
+                [...current],
+                new Set(),
+              ]),
+            ),
+          ),
+          (groups) =>
+            Effect.gen(function* () {
+              if (groups.length === 0) return;
+              if (!(yield* isLiveFast())) return;
+              const targets = new Map<SyncGroup, number | null>();
+              for (const group of groups) targets.set(group, null);
+              yield* startGroups(targets);
+            }),
+        );
+      });
+    }
+
+    function liveRuntimeReady(): Effect.Effect<boolean> {
+      return Effect.gen(function* () {
+        const first = yield* Ref.modify(liveArmed, (value): readonly [boolean, boolean] =>
+          value ? [false, value] : [true, true],
+        );
+        if (!first) return true;
+        yield* liveEnsure();
+        const attached = yield* liveTransport.listen().pipe(Effect.either);
+        if (attached._tag === "Left") {
+          yield* Ref.set(liveArmed, false);
+          const message = attached.left.message;
+          log.error(new Error(`sync live: ${message}`));
+          yield* updateLive({ connection: "unsupported", retryInMs: null, message });
+          return false;
+        }
+        yield* listenLiveStates().pipe(
+          Effect.tapErrorCause((cause) =>
+            Effect.sync(() => log.error(new Error(`sync live: listener state mati: ${String(cause)}`))),
+          ),
+          Effect.forkDaemon,
+          Effect.asVoid,
+        );
+        yield* listenLiveHints().pipe(
+          Effect.tapErrorCause((cause) =>
+            Effect.sync(() => log.error(new Error(`sync live: listener hint mati: ${String(cause)}`))),
+          ),
+          Effect.forkDaemon,
+          Effect.asVoid,
+        );
+        yield* listenLiveTriggers().pipe(
+          Effect.tapErrorCause((cause) =>
+            Effect.sync(() =>
+              log.error(new Error(`sync live: listener local mati: ${String(cause)}`)),
+            ),
+          ),
+          Effect.forkDaemon,
+          Effect.asVoid,
+        );
+        return true;
+      });
+    }
+
     /**
      * The edit triggers: a local write of an enabled group starts a cycle.
      *
@@ -1989,11 +2399,11 @@ export const SyncLive = Layer.effect(
      * (a product, its images, its stock), and the last one is the one that makes
      * the edit complete. 1,5 s of quiet is longer than a save sequence and far
      * shorter than the shortest interval, so the two kinds of trigger cannot pile
-     * up.
-     *
-     * `startRun` is asked without checking the gate first: unlike a timer tick, a
-     * local edit must reach the server, and the gate's `rerun` flag is exactly
-     * what makes a burst cost one extra pass.
+     * up. While live is connected the fast live path owns local edits instead,
+     * so this fallback skips the run only if live is still connected when the
+     * debounced pass fires. The event stays in the auto debounce regardless: a
+     * socket that drops during the 200 ms live window must still leave the edit
+     * to this fallback rather than losing it until a later timer or reconnect.
      */
     function listenTriggers(): Effect.Effect<void> {
       return Stream.runForEach(
@@ -2008,6 +2418,7 @@ export const SyncLive = Layer.effect(
         () =>
           Effect.gen(function* () {
             if (!(yield* autoReady())) return;
+            if (yield* isLiveFast()) return;
             yield* startRun("sync");
           }),
       );
@@ -2038,11 +2449,16 @@ export const SyncLive = Layer.effect(
           Effect.gen(function* () {
             yield* write(KEY_BASE_URL, config.baseUrl.trim());
             yield* write(KEY_TOKEN, config.token.trim());
+            const live = yield* liveEnsure();
+            if (live.enabled) {
+              const ready = yield* liveRuntimeReady();
+              if (ready) yield* connectLive(true);
+            }
           }),
       },
       check: (config) => checkHealth(config),
       cursor: (group: SyncGroup = "money") => readBookmark(group),
-      run: (mode) => loop(mode),
+      run: (mode) => loop(requestOf(mode)),
       start: startRun,
       /**
        * Automatic sync: the stored configuration, and the two fibers that act on
@@ -2114,6 +2530,33 @@ export const SyncLive = Layer.effect(
             yield* armTimer();
           }),
       },
+      live: {
+        get: () => liveEnsure(),
+        changes: Stream.unwrap(liveEnsure().pipe(Effect.as(liveRef.changes))),
+        set: (patch) =>
+          Effect.gen(function* () {
+            const before = yield* liveEnsure();
+            const enabled = patch.enabled === undefined ? before.enabled : patch.enabled === true;
+            yield* updateLive(
+              enabled
+                ? { enabled }
+                : { enabled, connection: "off", retryInMs: null, message: null },
+            );
+            const ready = yield* liveRuntimeReady();
+            if (ready) {
+              if (enabled) yield* connectLive(true);
+              else yield* disconnectLive();
+            }
+            yield* write(LIVE_KEY, { enabled });
+            return yield* SubscriptionRef.get(liveRef);
+          }),
+        arm: () =>
+          Effect.gen(function* () {
+            yield* liveEnsure();
+            const ready = yield* liveRuntimeReady();
+            if (ready) yield* connectLive(false);
+          }),
+      },
       syncProduct: (productId) =>
         Effect.gen(function* () {
           const id = productId.trim();
@@ -2142,7 +2585,7 @@ export const SyncLive = Layer.effect(
           }
 
           return yield* Effect.gen(function* () {
-            const fullRunning = yield* Ref.get(busy);
+            const fullRunning = yield* isBusy;
             if (fullRunning) {
               return yield* Effect.fail(
                 new SyncError({
@@ -2163,7 +2606,14 @@ export const SyncLive = Layer.effect(
               execute: mergeExecutor,
               refresh: () => refreshGroup("product"),
             });
-          }).pipe(Effect.ensuring(Ref.set(scopedBusy, false)));
+          }).pipe(
+            Effect.ensuring(
+              Effect.gen(function* () {
+                yield* Ref.set(scopedBusy, false);
+                yield* drainQueued();
+              }),
+            ),
+          );
         }),
       cancel: () =>
         Effect.gen(function* () {

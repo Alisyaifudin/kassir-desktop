@@ -561,6 +561,51 @@ export type AutoSyncState = { auto: AutoSync; nextAt: number | null };
 /** The value a fresh subscription sees, before the store has been read. */
 export const AUTO_IDLE: AutoSyncState = { auto: AUTO_DEFAULT, nextAt: null };
 
+/**
+ * Live sync is opt-in and separate from `AutoSync`.
+ *
+ * Auto-sync stays the offline/timer fallback. When the live WebSocket is
+ * connected, local edits push after a short debounce and server hints pull only
+ * the named group instead of waiting for the next interval.
+ */
+export type LiveSetting = { enabled: boolean };
+
+export const LIVE_DEFAULT: LiveSetting = { enabled: false };
+
+/** What the live connection itself is doing. `off` means the setting is off. */
+export type LiveStatus =
+  | "off"
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "unauthorized"
+  | "unsupported";
+
+export type LiveState = {
+  enabled: boolean;
+  connection: LiveStatus;
+  retryInMs: number | null;
+  message: string | null;
+};
+
+export const LIVE_IDLE: LiveState = {
+  enabled: false,
+  connection: "off",
+  retryInMs: null,
+  message: null,
+};
+
+/**
+ * A stored `sync.live` value, or the default when it is absent or malformed.
+ *
+ * Only a literal `true` turns the feature on: a string, a number from an older
+ * shape or a partial file must never silently start a persistent connection.
+ */
+export function normalizeLive(value: unknown): LiveSetting {
+  if (typeof value !== "object" || value === null) return LIVE_DEFAULT;
+  return { enabled: (value as { enabled?: unknown }).enabled === true };
+}
+
 export class SyncService extends Context.Tag("SyncService")<
   SyncService,
   {
@@ -649,6 +694,22 @@ export class SyncService extends Context.Tag("SyncService")<
        * (`Effect.runSync`) while this reads the store — and because "arm the
        * scheduler" is a decision the boot sequence makes, not a side effect of
        * asking for the service.
+       */
+      arm: () => Effect.Effect<void>;
+    };
+    /**
+     * Live sync: the opt-in persistent WebSocket and its connection state.
+     *
+     * Failure here is never a sync failure: the connection reports its own
+     * state, while manual and auto sync keep working as the fallback.
+     */
+    live: {
+      get: () => Effect.Effect<LiveState>;
+      set: (patch: Partial<LiveSetting>) => Effect.Effect<LiveState, SyncError>;
+      changes: Stream.Stream<LiveState>;
+      /**
+       * Starts the listeners and connects if the stored setting is on.
+       * Idempotent, and the app calls it once at boot beside `auto.arm`.
        */
       arm: () => Effect.Effect<void>;
     };

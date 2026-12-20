@@ -27,6 +27,7 @@ import { SocialLive } from "../social/live";
 import { makeTestStore } from "../store/test-support";
 import { SupplierLive } from "../supplier/live";
 import {
+  LIVE_IDLE,
   SYNC_GROUPS,
   SyncService,
   type AutoSyncState,
@@ -35,6 +36,12 @@ import {
   type SyncState,
 } from ".";
 import { SyncLive } from "./live";
+import {
+  SyncLiveTransportService,
+  type SyncLiveTransport,
+  type LiveTransportHintEvent,
+  type LiveTransportStateEvent,
+} from "./live-transport";
 import { decide, decideAggregate, sameAggregate } from "./merge";
 import { parsePullFrame } from "./frames";
 import {
@@ -403,12 +410,21 @@ const TRUNCATE = [
   "DELETE FROM sync_parked_money",
 ].join("; ");
 
+/** Optional live-transport hooks for setup(). */
+type SetupLiveOptions = {
+  /** Publish `connected` synchronously inside start, before listeners subscribe. */
+  immediateConnected?: boolean;
+  /** Hold the one-product pull open, to test a live request during scoped sync. */
+  holdProduct?: { entered: () => void; wait: Promise<void> };
+};
+
 /** A client device: its own database, its own store, one shared server. */
 function setup(
   server = new FakeServer(),
   seed: Record<string, unknown> = {},
   /** Runs just before a push response is produced, to simulate a mid-flight edit. */
   beforePush?: () => void,
+  liveOptions: SetupLiveOptions = {},
 ) {
   const { db, layer: dbLayer } = makeTestDatabase();
   db.exec(TRUNCATE);
@@ -444,7 +460,20 @@ function setup(
     },
     productPull(_endpoint, input) {
       try {
-        return lineStream(server.productPull(input.productId));
+        const lines = server.productPull(input.productId);
+        const hold = liveOptions.holdProduct;
+        if (hold === undefined) return lineStream(lines);
+        hold.entered();
+        return {
+          requestId: "test",
+          head: null,
+          lines: (async function* () {
+            await hold.wait;
+            for (const line of lines) yield line;
+          })(),
+          summary: Promise.resolve({ lines: lines.length, cancelled: false }),
+          cancel: () => undefined,
+        };
       } catch (error) {
         return failedStream(error);
       }
@@ -531,6 +560,37 @@ function setup(
   // cycle it started (``auto` sync`, below).
   const bus = Effect.runSync(PubSub.unbounded<SyncGroup>());
   const triggerLayer = Layer.succeed(SyncTriggerService, triggerOf(bus));
+  const liveStateBus = Effect.runSync(
+    PubSub.unbounded<LiveTransportStateEvent>({ replay: 1 }),
+  );
+  const liveHintBus = Effect.runSync(
+    PubSub.unbounded<LiveTransportHintEvent>({ replay: 64 }),
+  );
+  const liveCalls: { kind: "start" | "stop"; baseUrl?: string; deviceId?: string }[] = [];
+  const liveTransport: SyncLiveTransport = {
+    listen: () => Effect.void,
+    start: (endpoint) => {
+      liveCalls.push({ kind: "start", baseUrl: endpoint.baseUrl, deviceId: endpoint.deviceId });
+      if (liveOptions.immediateConnected === true) {
+        Effect.runSync(
+          PubSub.publish(liveStateBus, {
+            state: "connected",
+            attempt: 0,
+            retryInMs: null,
+            message: null,
+          }),
+        );
+      }
+      return Promise.resolve();
+    },
+    stop: () => {
+      liveCalls.push({ kind: "stop" });
+      return Promise.resolve();
+    },
+    states: Stream.fromPubSub(liveStateBus),
+    hints: Stream.fromPubSub(liveHintBus),
+  };
+  const liveTransportLayer = Layer.succeed(SyncLiveTransportService, liveTransport);
   const appLayer = SyncLive.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -538,6 +598,7 @@ function setup(
         storeLayer,
         transportLayer,
         triggerLayer,
+        liveTransportLayer,
         moneyLayer,
         customerLayer,
         supplierLayer,
@@ -561,6 +622,9 @@ function setup(
     server,
     merges,
     bus,
+    liveCalls,
+    liveStateBus,
+    liveHintBus,
     productLayer,
     recordLayer,
     layer: appLayer,
@@ -2927,5 +2991,224 @@ describe("automatic sync", () => {
     // Written through, so a restart resumes the same schedule.
     expect(device.entries.get("sync.auto")).toEqual(outcome.stored.auto);
     expect(outcome.stored.nextAt).not.toBeNull();
+  }, 15_000);
+});
+
+describe("live sync", () => {
+  test("is opt-in, starts only when enabled and saves the setting", async () => {
+    const device = setup(new FakeServer(), {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        const before = yield* sync.live.get();
+        const callsBefore = device.liveCalls.length;
+        const after = yield* sync.live.set({ enabled: true });
+        return { before, callsBefore, after, calls: device.liveCalls.slice() };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.before).toEqual({ ...LIVE_IDLE });
+    expect(outcome.callsBefore).toBe(0);
+    expect(outcome.after.enabled).toBe(true);
+    expect(outcome.after.connection).toBe("connecting");
+    expect(outcome.calls).toHaveLength(1);
+    expect(outcome.calls[0]).toMatchObject({
+      kind: "start",
+      baseUrl: "https://sync.test",
+    });
+    expect(device.entries.get("sync.live")).toEqual({ enabled: true });
+  }, 15_000);
+
+  test("a hint pulls only its group after the connected catch-up", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        // Let the event subscribers attach before the fake transport emits.
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        const beforeHint = server.pulls.length;
+
+        server.push(
+          `${JSON.stringify({ e: "customer", r: customer("c_remote", "Remote", 2_000) })}\n`,
+        );
+        const seq = server.changes[server.changes.length - 1]!.seq;
+        yield* PubSub.publish(device.liveHintBus, { group: "customer", seq });
+        const hinted = yield* until(
+          sync,
+          (state) =>
+            state.status === "done" &&
+            (state.startedAt ?? 0) > (catchup.startedAt ?? 0),
+        );
+        return { hinted, after: server.pulls.slice(beforeHint) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.hinted.report?.groups.customer.pulled).toBeGreaterThan(0);
+    expect(outcome.after.length).toBeGreaterThan(0);
+    // No ten-group scan: every pull after the hint belongs to customer.
+    expect(outcome.after.every((pull) => pull.group === "customer")).toBe(true);
+  }, 15_000);
+
+  test("an immediate connected event before listener subscription still catches up", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {}, undefined, { immediateConnected: true });
+
+    const state = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        return yield* until(sync, (current) => current.status === "done", 5_000);
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    // The replay of the latest state carries `connected`, so the full catch-up
+    // wakes even though `start` published before the listeners subscribed.
+    expect(state.report?.groups.money).toBeDefined();
+    expect(server.pulls.length).toBeGreaterThan(0);
+  }, 15_000);
+
+  test("a live hint during one-product sync runs after the scoped sync releases", async () => {
+    const server = new FakeServer();
+    let enteredResolve!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredResolve = resolve;
+    });
+    let releaseResolve!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      releaseResolve = resolve;
+    });
+    const device = setup(server, {}, undefined, {
+      holdProduct: { entered: () => enteredResolve(), wait },
+    });
+    insertProduct(device.db, "P1", "Kopi", 1_000);
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        const scoped = yield* sync.syncProduct("P1").pipe(Effect.forkDaemon);
+        yield* Effect.promise(() => entered);
+
+        yield* PubSub.publish(device.liveHintBus, { group: "customer", seq: null });
+        yield* Effect.sleep("100 millis");
+        const beforeRelease = server.pulls.filter((pull) => pull.group === "customer").length;
+
+        releaseResolve();
+        const done = yield* until(sync, (current) => current.status === "done", 5_000);
+        yield* Fiber.join(scoped);
+        return {
+          beforeRelease,
+          done,
+          afterRelease: server.pulls.filter((pull) => pull.group === "customer").length,
+        };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.beforeRelease).toBe(0);
+    expect(outcome.done.status).toBe("done");
+    expect(outcome.afterRelease).toBeGreaterThan(0);
+  }, 15_000);
+
+  test("an edit is not lost when live drops during the live debounce", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {
+      "sync.auto": { enabled: true, interval: false, everyMinutes: 5, editGroups: ["customer"] },
+    });
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.auto.arm();
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        yield* until(sync, (state) => state.status === "done");
+        // Let the connected catch-up finish too, so the next run is the edit.
+        yield* Effect.sleep("300 millis");
+        const before = yield* readState(sync);
+        const beforePulls = server.pulls.length;
+
+        yield* PubSub.publish(device.bus, "customer");
+        // The socket drops inside the 200 ms live debounce window.
+        yield* Effect.sleep("30 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "reconnecting",
+          attempt: 1,
+          retryInMs: 1_000,
+          message: "putus",
+        });
+        const fallback = yield* until(
+          sync,
+          (state) =>
+            state.status === "done" &&
+            (state.startedAt ?? 0) > (before.startedAt ?? 0),
+          6_000,
+        );
+        return { fallback, after: server.pulls.slice(beforePulls) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.fallback.report?.groups.customer).toBeDefined();
+    // The auto fallback ran a full cycle instead of the targeted live path.
+    const groups = new Set(outcome.after.map((pull) => pull.group));
+    expect(groups.has("customer")).toBe(true);
+    expect(groups.size).toBeGreaterThan(1);
+  }, 15_000);
+
+  test("a local edit while connected targets only its group", async () => {
+    const server = new FakeServer();
+    const device = setup(server, {});
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.live.arm();
+        yield* sync.live.set({ enabled: true });
+        yield* Effect.sleep("50 millis");
+        yield* PubSub.publish(device.liveStateBus, {
+          state: "connected",
+          attempt: 0,
+          retryInMs: null,
+          message: null,
+        });
+        const catchup = yield* until(sync, (state) => state.status === "done");
+        const beforeEdit = server.pulls.length;
+
+        yield* PubSub.publish(device.bus, "customer");
+        const edited = yield* until(
+          sync,
+          (state) =>
+            state.status === "done" &&
+            (state.startedAt ?? 0) > (catchup.startedAt ?? 0),
+        );
+        return { edited, after: server.pulls.slice(beforeEdit) };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.edited.report?.groups.customer.bookmark).toBeGreaterThanOrEqual(0);
+    expect(outcome.after.length).toBeGreaterThan(0);
+    expect(outcome.after.every((pull) => pull.group === "customer")).toBe(true);
   }, 15_000);
 });

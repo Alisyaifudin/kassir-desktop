@@ -65,6 +65,13 @@ pub struct SyncState {
 }
 
 impl SyncState {
+    /// The process-stable client id sent on the live WebSocket handshake and
+    /// on every sync HTTP request. One value for the whole app process, so a
+    /// change pushed over HTTP and its live hint come from the same client.
+    pub(crate) fn client_id(&self) -> &'static str {
+        process_client_id()
+    }
+
     pub(crate) fn client(&self) -> reqwest::Client {
         self.http
             .get_or_init(|| {
@@ -152,6 +159,7 @@ pub(crate) struct RequestIdentity {
     device_id: String,
     version: String,
     request_id: String,
+    client_id: String,
 }
 
 impl RequestIdentity {
@@ -166,13 +174,31 @@ impl RequestIdentity {
             device_id: header_safe(&client.device_id, 64),
             version: header_safe(version, 40),
             request_id: header_safe(&client.request_id, 80),
+            client_id: process_client_id().to_string(),
         }
     }
 }
 
+/// A id for this app process, stable across every WebSocket and HTTP request.
+///
+/// Generated once and kept for the process lifetime: the live hub uses it to
+/// attribute the socket, and pushes carry the same value so a row is never
+/// attributed to a second client that looks like another device.
+fn process_client_id() -> &'static str {
+    static CLIENT_ID: OnceLock<String> = OnceLock::new();
+    CLIENT_ID.get_or_init(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let raw = format!("kassir-{}-{nanos:x}", std::process::id());
+        header_safe(&raw, 64)
+    })
+}
+
 /// Restricted to the shapes the server will store (it drops anything else) and
 /// bounded, because these values also land in indexed log columns.
-fn header_safe(value: &str, max: usize) -> String {
+pub(crate) fn header_safe(value: &str, max: usize) -> String {
     value
         .chars()
         .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | ':' | '-'))
@@ -187,6 +213,7 @@ pub(crate) fn identify(
     who: &RequestIdentity,
 ) -> reqwest::RequestBuilder {
     for (name, value) in [
+        ("x-kassir-client-id", &who.client_id),
         ("x-kassir-device-id", &who.device_id),
         ("x-kassir-version", &who.version),
         ("x-kassir-request-id", &who.request_id),
@@ -200,7 +227,7 @@ pub(crate) fn identify(
 
 /// `KassirDesktop/0.4.2 (windows)` — the platform is part of the identity: a
 /// Windows-only bug in a desktop app is not a rare thing.
-fn user_agent(version: &str) -> String {
+pub(crate) fn user_agent(version: &str) -> String {
     let version = if version.is_empty() {
         "unknown"
     } else {
@@ -299,7 +326,7 @@ const GROUPS: [&str; 10] = [
     "report",
 ];
 
-fn valid_group(group: &str) -> bool {
+pub(crate) fn valid_group(group: &str) -> bool {
     GROUPS.contains(&group)
 }
 
@@ -921,6 +948,18 @@ mod tests {
         assert_eq!(who.device_id, "dev-01");
         assert_eq!(who.request_id, "req-01");
         assert_eq!(who.version, "1.2.3");
+        assert_eq!(who.client_id, process_client_id());
+    }
+
+    #[test]
+    fn the_process_client_id_is_stable_and_header_safe() {
+        let first = process_client_id();
+        let second = process_client_id();
+        assert_eq!(first, second);
+        assert!(!first.is_empty() && first.len() <= 64);
+        assert!(first
+            .chars()
+            .all(|ch| { ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | ':' | '-') }));
     }
 
     #[test]

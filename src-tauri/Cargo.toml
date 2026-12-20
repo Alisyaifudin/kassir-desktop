@@ -99,7 +99,12 @@ reqwest = { version = "0.12", default-features = false, features = [
   "stream",
   "http2",
 ] }
-futures-util = { version = "0.3", default-features = false }
+# Persistent live sync (`src/sync_live.rs`): one long-lived WebSocket to the
+# `/v2/live` hub. rustls + webpki roots keeps TLS self-contained, matching the
+# HTTP client above and avoiding a native OpenSSL dependency.
+tokio = { version = "1", features = ["time", "sync"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 # `sync_merge` needs a real transaction, which tauri-plugin-sql does not expose:
 # it keeps its pool private and its `execute` runs a multi-statement string in
 # autocommit. Same version and backend the plugin uses, so the SQLite library is

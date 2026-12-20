@@ -40,6 +40,12 @@ async function boot() {
     log.error(formatError(error));
   });
 
+  // Live sync is opt-in and off by default; arming only attaches its listeners
+  // and connects when the stored setting is already on.
+  void Effect.runPromise(service.sync.live.arm()).catch((error: unknown) => {
+    log.error(formatError(error));
+  });
+
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <RouterProvider router={router} />,
   );

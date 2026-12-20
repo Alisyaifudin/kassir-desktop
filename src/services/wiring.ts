@@ -41,6 +41,7 @@ import { SocialService } from "./social";
 import { SocialLive } from "./social/live";
 import { SyncService } from "./sync";
 import { SyncLive } from "./sync/live";
+import { SyncLiveTransportLive } from "./sync/live-transport";
 import { SyncTriggerLive } from "./sync/trigger";
 import { SyncTransportLive } from "./sync/transport";
 import { StoreService } from "./store";
@@ -113,6 +114,7 @@ export function buildAppLive(hidden: HiddenLive) {
   const syncLive = SyncLive.pipe(
     Layer.provide(hidden),
     Layer.provide(SyncTransportLive),
+    Layer.provide(SyncLiveTransportLive),
     Layer.provide(SyncTriggerLive),
     Layer.provide(
       Layer.mergeAll(

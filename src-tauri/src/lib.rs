@@ -14,6 +14,7 @@ mod receipt;
 mod report;
 mod sync;
 mod sync_blob;
+mod sync_live;
 mod sync_merge;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,6 +24,9 @@ pub fn run() {
         // The sync transport's state: cancellation flags plus one shared HTTP
         // client (so one connection pool serves every pull and chunk).
         .manage(sync::SyncState::default())
+        // The persistent live-sync socket (`src/sync_live.rs`): generation and
+        // task handle, so start restarts it and stop cancels it.
+        .manage(sync_live::LiveState::default())
         // The optimizer's own state: the stop flag of the job, if one is running.
         .manage(image_opt::ImageOptState::default())
         // Registered first, before any window or database plugin initialises: the
@@ -75,6 +79,8 @@ pub fn run() {
             sync::sync_product_push,
             sync::sync_health,
             sync::sync_cancel,
+            sync_live::sync_live_start,
+            sync_live::sync_live_stop,
             // The product group's image-byte side channel: the row travels in the
             // change log, its bytes do not (`SYNC-V2.md` §8.7.1).
             sync_blob::sync_blob_manifest,

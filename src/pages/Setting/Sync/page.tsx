@@ -3,13 +3,14 @@ import { PageHeader } from "../z-PageHeader";
 import { Panel } from "../z-Panel";
 import { navItemOf } from "../util-nav";
 import { AutoPanel } from "./z-AutoPanel";
+import { LivePanel } from "./z-LivePanel";
 import { CursorLine, ServerForm } from "./z-ServerForm";
 import { RunPanel } from "./z-RunPanel";
 
 const item = navItemOf("/setting/sync");
 
 /**
- * Sinkronisasi: the device's mirror of the cloud, in three panels.
+ * Sinkronisasi: the device's mirror of the cloud, in four panels.
  *
  * "Server" is configuration, "Sinkronisasi" is the action and "Sinkronisasi
  * Otomatis" is the standing policy, in the order an operator needs them: a fresh
@@ -35,6 +36,9 @@ export default function Page() {
       </Panel>
       <Panel title="3. Sinkronisasi Otomatis">
         <AutoPanel configured={configured} />
+      </Panel>
+      <Panel title="4. Sinkronisasi Langsung">
+        <LivePanel configured={configured} />
       </Panel>
     </div>
   );
