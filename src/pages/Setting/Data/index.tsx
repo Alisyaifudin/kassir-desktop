@@ -1,6 +1,8 @@
 import type { RouteObject } from "react-router";
 import { AdminOnly } from "~/components/AdminOnly";
 import Page from "./page";
+import { withPhone } from "~/phone/with-phone";
+import { PhoneDataPage } from "../phone/DataPage";
 
 /**
  * Eager on purpose: the page's head, panel titles and field labels are static
@@ -8,11 +10,23 @@ import Page from "./page";
  * inside the screen. A lazy screen under `Suspense` only hid that static half
  * behind a page-shaped skeleton, so the route imports it directly.
  */
-export const dataRoute: RouteObject = {
-  Component: () => (
+function DesktopDataPage() {
+  return (
     <AdminOnly>
       <Page />
     </AdminOnly>
-  ),
+  );
+}
+
+function PhoneDataRoute() {
+  return (
+    <AdminOnly>
+      <PhoneDataPage />
+    </AdminOnly>
+  );
+}
+
+export const dataRoute: RouteObject = {
+  Component: withPhone(DesktopDataPage, PhoneDataRoute),
   path: "data",
 };

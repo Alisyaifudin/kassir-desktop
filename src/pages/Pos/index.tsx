@@ -1,7 +1,9 @@
 import { RouteObject } from "react-router";
+import { withPhone } from "~/phone/with-phone";
 import Page from "./page";
+import PhonePage from "./phone";
 
 export const posRoute: RouteObject = {
-  Component: Page,
+  Component: withPhone(Page, PhonePage),
   path: "pos",
 };

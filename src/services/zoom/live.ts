@@ -1,7 +1,15 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Effect, Layer, SubscriptionRef } from "effect";
 import { formatError } from "~/lib/utils";
-import { DEFAULT_ZOOM, ZOOM_LEVELS, ZoomError, ZoomService, iconScaleOf, type Zoom } from ".";
+import {
+  capZoomForViewport,
+  DEFAULT_ZOOM,
+  ZOOM_LEVELS,
+  ZoomError,
+  ZoomService,
+  iconScaleOf,
+  type Zoom,
+} from ".";
 import { LocalStorageService } from "../local-storage";
 import { log } from "~/lib/log";
 
@@ -32,6 +40,14 @@ export const ZoomLive = Layer.effect(
     );
 
     const zoomRef = yield* SubscriptionRef.make<Zoom>(initialZoom);
+    // `appliedZoom` is the factor the webview is currently at, so the window's
+    // *layout* width before zoom is `innerWidth * appliedZoom` (webview zoom
+    // shrinks the CSS viewport like browser page zoom). The user preference is
+    // remembered separately: a temporary narrow window snaps the effective zoom
+    // down, and widening the window restores the preferred level.
+    let appliedZoom: Zoom = DEFAULT_ZOOM;
+    let preferredZoom: Zoom = initialZoom;
+    let effectiveZoom: Zoom = initialZoom;
 
     /**
      * The one place the app touches the webview's own scale. The ACL has to grant
@@ -65,22 +81,82 @@ export const ZoomLive = Layer.effect(
       return applyToWebview(zoom).pipe(Effect.zipRight(Effect.sync(() => mirrorToCss(zoom))));
     }
 
+    function baseLayoutWidth(): number {
+      if (typeof window === "undefined") return 0;
+      const width = window.innerWidth;
+      if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) return 0;
+      return width * appliedZoom;
+    }
+
+    function targetZoom(level: Zoom): Zoom {
+      const width = baseLayoutWidth();
+      if (width <= 0) return level;
+      const cap = capZoomForViewport(width);
+      return level <= cap ? level : cap;
+    }
+
+    function applyLevel(level: Zoom): Effect.Effect<void, ZoomError> {
+      return scale(level).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            appliedZoom = level;
+            effectiveZoom = level;
+          }),
+        ),
+        Effect.tap(() => SubscriptionRef.set(zoomRef, level)),
+      );
+    }
+
+    // A window resize can make the current zoom too large for the available
+    // width. Snap the effective scale down immediately; growing the window
+    // again re-applies the operator's preferred level without rewriting it.
+    //
+    // The layer is built by `makeService` with a synchronous, immediately
+    // closing scope, so this listener deliberately lives for the module/app
+    // lifetime instead of being an acquireRelease finalizer (that finalizer ran
+    // as soon as `makeService` returned, removing the listener before the first
+    // resize). Replacing a previous handler also keeps HMR/test reloads from
+    // stacking listeners.
+    yield* Effect.sync(() => {
+      if (typeof window === "undefined") return;
+      const holder = window as unknown as { __kassirZoomResize?: () => void };
+      if (holder.__kassirZoomResize !== undefined) {
+        window.removeEventListener("resize", holder.__kassirZoomResize);
+      }
+      const handleResize = () => {
+        const next = targetZoom(preferredZoom);
+        if (next === effectiveZoom) return;
+        void Effect.runPromise(applyLevel(next)).catch((error: unknown) =>
+          log.error(`zoom: gagal menyesuaikan skala layar: ${formatError(error)}`),
+        );
+      };
+      holder.__kassirZoomResize = handleResize;
+      window.addEventListener("resize", handleResize);
+    });
+
     return {
       get: () => SubscriptionRef.get(zoomRef),
-      apply: () => SubscriptionRef.get(zoomRef).pipe(Effect.flatMap(scale)),
+      apply: () => Effect.suspend(() => applyLevel(targetZoom(preferredZoom))),
       set: (zoom) =>
-        scale(zoom).pipe(
-          Effect.zipRight(SubscriptionRef.set(zoomRef, zoom)),
-          // Memory and webview first, disk second: the screen is already at the
-          // new scale, so a refused write must not undo it. localStorage fails on
-          // a full or disabled profile, and the operator would otherwise watch the
-          // slider snap back for a reason they cannot act on.
-          Effect.zipRight(
-            storage
-              .set(ZOOM_KEY, zoom)
-              .pipe(Effect.mapError((error) => new ZoomError({ message: error.message }))),
-          ),
-        ),
+        Effect.suspend(() => {
+          const next = targetZoom(zoom);
+          return applyLevel(next).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                preferredZoom = next;
+              }),
+            ),
+            // Memory and webview first, disk second: the screen is already at the
+            // new scale, so a refused write must not undo it. localStorage fails on
+            // a full or disabled profile, and the operator would otherwise watch the
+            // slider snap back for a reason they cannot act on.
+            Effect.zipRight(
+              storage
+                .set(ZOOM_KEY, next)
+                .pipe(Effect.mapError((error) => new ZoomError({ message: error.message }))),
+            ),
+          );
+        }),
       changes: zoomRef.changes,
     };
   }),

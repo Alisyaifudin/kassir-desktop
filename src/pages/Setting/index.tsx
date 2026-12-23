@@ -7,6 +7,9 @@ import { printerRoute } from "./Printer";
 import { syncRoute } from "./Sync";
 import Layout from "./layout";
 import Page from "./page";
+import { withPhone } from "~/phone/with-phone";
+import { PhoneSettingLayout } from "./phone/PhoneLayout";
+import { PhoneSettingHubPage } from "./phone/SettingHubPage";
 
 /**
  * The settings section.
@@ -30,7 +33,7 @@ export const settingRoute: RouteObject = {
     imageRoute,
     syncRoute,
     printerRoute,
-    { index: true, Component: Page },
+    { index: true, Component: withPhone(Page, PhoneSettingHubPage) },
   ],
-  Component: Layout,
+  Component: withPhone(Layout, PhoneSettingLayout),
 };

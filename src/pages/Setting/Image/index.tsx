@@ -1,6 +1,8 @@
 import type { RouteObject } from "react-router";
 import { AdminOnly } from "~/components/AdminOnly";
 import Page from "./page";
+import { withPhone } from "~/phone/with-phone";
+import { PhoneImagePage } from "../phone/ImagePage";
 
 /**
  * Eager on purpose, like the rest of the section: the head, the panel titles and
@@ -10,11 +12,23 @@ import Page from "./page";
  * Admins only: the job rewrites the files every product's gallery draws from, and
  * it is the shop's storage — not a cashier's screen.
  */
-export const imageRoute: RouteObject = {
-  Component: () => (
+function DesktopImagePage() {
+  return (
     <AdminOnly>
       <Page />
     </AdminOnly>
-  ),
+  );
+}
+
+function PhoneImageRoute() {
+  return (
+    <AdminOnly>
+      <PhoneImagePage />
+    </AdminOnly>
+  );
+}
+
+export const imageRoute: RouteObject = {
+  Component: withPhone(DesktopImagePage, PhoneImageRoute),
   path: "image",
 };

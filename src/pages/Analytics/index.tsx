@@ -1,6 +1,8 @@
 import { lazy } from "react";
 import { RouteObject } from "react-router";
+import { withPhone } from "~/phone/with-phone";
 import Page from "./page";
+import PhoneShell from "./PhoneShell";
 
 const Cashflow = lazy(() => import("./Cashflow/page"));
 const Profit = lazy(() => import("./Profit/page"));
@@ -8,6 +10,21 @@ const Products = lazy(() => import("./Products/page"));
 const Time = lazy(() => import("./Time/page"));
 const Payments = lazy(() => import("./Payments/page"));
 const Network = lazy(() => import("./Network/page"));
+
+const PhoneCashflow = lazy(() => import("./Cashflow/PhonePage"));
+const PhoneProfit = lazy(() => import("./Profit/PhonePage"));
+const PhoneProducts = lazy(() => import("./Products/PhonePage"));
+const PhoneTime = lazy(() => import("./Time/PhonePage"));
+const PhonePayments = lazy(() => import("./Payments/PhonePage"));
+const PhoneNetwork = lazy(() => import("./Network/PhonePage"));
+
+const ShellRoute = withPhone(Page, PhoneShell);
+const CashflowRoute = withPhone(Cashflow, PhoneCashflow);
+const ProfitRoute = withPhone(Profit, PhoneProfit);
+const ProductsRoute = withPhone(Products, PhoneProducts);
+const TimeRoute = withPhone(Time, PhoneTime);
+const PaymentsRoute = withPhone(Payments, PhonePayments);
+const NetworkRoute = withPhone(Network, PhoneNetwork);
 
 /**
  * `/analytics`: a rail of six questions over one shared period, and the one
@@ -21,19 +38,19 @@ const Network = lazy(() => import("./Network/page"));
  */
 export const analyticsRoute: RouteObject = {
   path: "analytics",
-  Component: Page,
+  Component: ShellRoute,
   children: [
-    { index: true, element: <Cashflow /> },
-    { path: "profit", element: <Profit /> },
-    { path: "products", element: <Products /> },
-    { path: "time", element: <Time /> },
-    { path: "payments", element: <Payments /> },
+    { index: true, Component: CashflowRoute },
+    { path: "profit", Component: ProfitRoute },
+    { path: "products", Component: ProductsRoute },
+    { path: "time", Component: TimeRoute },
+    { path: "payments", Component: PaymentsRoute },
   ],
 };
 
 /** The product network keeps the Analytics shell but owns the top-level `/network` URL. */
 export const networkRoute: RouteObject = {
   path: "network",
-  Component: Page,
-  children: [{ index: true, element: <Network /> }],
+  Component: ShellRoute,
+  children: [{ index: true, Component: NetworkRoute }],
 };

@@ -1,5 +1,7 @@
 import type { RouteObject } from "react-router";
 import Page from "./page";
+import { withPhone } from "~/phone/with-phone";
+import { PhoneProfilePage } from "../phone/ProfilePage";
 
 /**
  * Eager on purpose: the page's head, panel titles and field labels are static
@@ -8,6 +10,6 @@ import Page from "./page";
  * behind a page-shaped skeleton, so the route imports it directly.
  */
 export const profileRoute: RouteObject = {
-  Component: Page,
+  Component: withPhone(Page, PhoneProfilePage),
   path: "profile",
 };

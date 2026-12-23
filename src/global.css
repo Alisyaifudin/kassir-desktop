@@ -308,3 +308,28 @@ main {
     @apply text-base;
   }
 }
+
+/* Phone-only helpers. Never place phone layout rules outside this media query:
+   desktop must stay byte-identical to the OG baseline at >=640px CSS width. */
+@media (max-width: 39.999rem) {
+  .phone-scroll-x {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .phone-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+  .phone-fade-x {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      black 12px,
+      black calc(100% - 16px),
+      transparent 100%
+    );
+  }
+  .phone-tap {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Context, Effect, Layer, Option, Stream } from "effect";
 import { makeTestLocalStorage } from "../local-storage/test-support";
 import { DEFAULT_ZOOM, ZoomService } from ".";
@@ -50,10 +50,28 @@ function iconScale(): number {
   return Number(document.documentElement.style.getPropertyValue("--icon-scale"));
 }
 
+const originalInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: width,
+  });
+}
+
 beforeEach(() => {
   applied.length = 0;
   refused = null;
   document.documentElement.style.removeProperty("--icon-scale");
+  // Most cases exercise a desktop window where every zoom level fits.
+  setViewportWidth(1440);
+});
+
+afterAll(() => {
+  if (originalInnerWidth !== undefined) {
+    Object.defineProperty(window, "innerWidth", originalInnerWidth);
+  }
 });
 
 describe("ZoomService", () => {
@@ -90,6 +108,58 @@ describe("ZoomService", () => {
     // grows but its outline grows by √1.75 instead of by 1.75, which is between
     // the two wrong answers (a marker pen, or a hairline).
     expect(iconScale()).toBeCloseTo(1 / Math.sqrt(1.75), 5);
+  });
+
+  test("a phone-sized window clamps a stored 175% down to 100%", async () => {
+    setViewportWidth(390);
+    const { layer } = setup({ zoom: 1.75 });
+
+    await run(layer, (zoom) => zoom.apply());
+
+    expect(applied).toEqual([1]);
+    expect(iconScale()).toBeCloseTo(1, 5);
+  });
+
+  test("a small window snaps a requested high zoom to the level that fits", async () => {
+    setViewportWidth(390);
+    const { entries, layer } = setup();
+
+    await run(layer, (zoom) => zoom.set(1.75));
+
+    expect(applied).toEqual([1]);
+    expect(entries.get("zoom")).toBe(1);
+  });
+
+  test("an 800px window keeps the largest level that still leaves 640px of layout", async () => {
+    setViewportWidth(800);
+    const { layer } = setup({ zoom: 1.75 });
+
+    await run(layer, (zoom) => zoom.apply());
+
+    expect(applied).toEqual([1.25]);
+  });
+
+  test("resizing the window down snaps the applied zoom and growing restores it", async () => {
+    const { layer } = setup({ zoom: 1.75 });
+
+    const seen = await run(layer, (zoom) =>
+      Effect.gen(function* () {
+        yield* zoom.apply();
+        const afterApply = [...applied];
+        setViewportWidth(390);
+        window.dispatchEvent(new Event("resize"));
+        yield* Effect.sleep("20 millis");
+        const afterShrink = [...applied];
+        setViewportWidth(1440);
+        window.dispatchEvent(new Event("resize"));
+        yield* Effect.sleep("20 millis");
+        return { afterApply, afterShrink, afterGrow: [...applied] };
+      }),
+    );
+
+    expect(seen.afterApply).toEqual([1.75]);
+    expect(seen.afterShrink).toEqual([1.75, 1]);
+    expect(seen.afterGrow).toEqual([1.75, 1, 1.75]);
   });
 
   test("a chosen level is applied, persisted, and read back on the next launch", async () => {

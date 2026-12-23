@@ -25,6 +25,42 @@ export function zoomIndexOf(zoom: Zoom): number {
   return index === -1 ? 0 : index;
 }
 
+/**
+ * The narrowest layout width the interface is designed for at 100%. Above this
+ * the app keeps its existing desktop arrangement; a phone-width window gets
+ * the phone layout. Zoom is capped so its enlarged layout never falls below
+ * this width: at 175% a 1120px window is needed, at 100% a 640px one is.
+ */
+export const MIN_ZOOM_LAYOUT_WIDTH = 640;
+
+/**
+ * The highest zoom level that still gives the app at least
+ * {@link MIN_ZOOM_LAYOUT_WIDTH} of layout width. A narrow window snaps a large
+ * stored zoom down rather than squeezing the desktop layout into a phone.
+ */
+export function capZoomForViewport(width: number): Zoom {
+  if (!Number.isFinite(width) || width <= 0) return ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
+  let best: Zoom = DEFAULT_ZOOM;
+  for (const level of ZOOM_LEVELS) {
+    if (level * MIN_ZOOM_LAYOUT_WIDTH <= width) best = level;
+  }
+  return best;
+}
+
+/**
+ * The zoom levels a window can actually offer. `viewportWidth` is the current
+ * CSS viewport width, which shrinks with the applied webview zoom; multiplying
+ * by `currentZoom` recovers the unzoomed layout width the cap is measured on.
+ */
+export function zoomLevelsForViewport(
+  viewportWidth: number,
+  currentZoom: Zoom = DEFAULT_ZOOM,
+): readonly Zoom[] {
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return ZOOM_LEVELS;
+  const cap = capZoomForViewport(viewportWidth * currentZoom);
+  return ZOOM_LEVELS.filter((level) => level <= cap);
+}
+
 /** The readout beside the slider: `150%`, never `1.5%`. */
 export function zoomPercent(zoom: Zoom): string {
   return `${Math.round(zoom * 100)}%`;
