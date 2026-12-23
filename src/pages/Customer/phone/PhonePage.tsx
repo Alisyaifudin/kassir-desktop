@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Either } from "effect";
-import { Plus, Search as SearchIcon, Trash2, Users, X } from "lucide-react";
+import { Search as SearchIcon, Trash2, Users, X } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { FieldError } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
@@ -10,6 +10,8 @@ import { TextError } from "~/components/TextError";
 import { useMutation } from "~/components/Loader";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { service } from "~/services";
 import type { Customer } from "~/services/customer";
 import { pageData } from "../data";
@@ -22,7 +24,7 @@ export function PhoneCustomerPage() {
 
   return (
     <pageData.Provider sources={{ customers: service.customer.get.changes }}>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden">
+      <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
         <div className="shrink-0 border-b bg-background px-4 pb-3 pt-3">
           <div className="relative flex min-w-0 items-center">
             <SearchIcon
@@ -49,7 +51,7 @@ export function PhoneCustomerPage() {
             ) : null}
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <PhoneScrollBox suffix="customers-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
           <pageData.Gate
             keys={["customers"]}
             pulse={<Loading />}
@@ -62,38 +64,18 @@ export function PhoneCustomerPage() {
             )}
           >
             {({ customers }) => (
-              <CustomersList
-                customers={customers}
-                search={search}
-                onResetSearch={() => setSearch("")}
-                onAdd={() => setAddOpen(true)}
-              />
+              <CustomersList customers={customers} search={search} />
             )}
           </pageData.Gate>
-        </div>
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button className="h-11 w-full" onClick={() => setAddOpen(true)}>
-            <Plus className="size-5" />
-            Tambah Pelanggan
-          </Button>
-        </div>
+        </PhoneScrollBox>
+        <PhoneFabButton label="Tambah Pelanggan" onClick={() => setAddOpen(true)} />
         <AddCustomerSheet open={addOpen} onOpenChange={setAddOpen} />
       </main>
     </pageData.Provider>
   );
 }
 
-function CustomersList({
-  customers,
-  search,
-  onResetSearch,
-  onAdd,
-}: {
-  customers: Customer[];
-  search: string;
-  onResetSearch: () => void;
-  onAdd: () => void;
-}) {
+function CustomersList({ customers, search }: { customers: Customer[]; search: string }) {
   const needle = search.trim().toLowerCase();
   const filtered =
     needle === ""
@@ -110,11 +92,7 @@ function CustomersList({
         icon={<Users className="size-6" />}
         title="Belum ada pelanggan"
         description="Tambahkan pelanggan agar transaksi kredit dan riwayatnya tercatat."
-        action={
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onAdd}>
-            Tambah Pelanggan
-          </Button>
-        }
+
       />
     );
   }
@@ -125,11 +103,6 @@ function CustomersList({
         icon={<Users className="size-6" />}
         title="Pelanggan tidak ditemukan"
         description={`Tidak ada pelanggan untuk “${search.trim()}”.`}
-        action={
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onResetSearch}>
-            Reset pencarian
-          </Button>
-        }
       />
     );
   }

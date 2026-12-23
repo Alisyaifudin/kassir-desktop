@@ -47,6 +47,8 @@ import {
 } from "~/components/cart/phone/PhoneCartInfo";
 import { PhoneCartComplete } from "~/components/cart/phone/PhoneComplete";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 
 const PHONE_STAGES = ["listing", "extras", "payment"] as const;
 type PhoneStage = (typeof PHONE_STAGES)[number];
@@ -181,6 +183,9 @@ function PhoneScreen({
         : active.supplierName.trim();
   const supplierSummary = supplierLabel === "" ? "belum dipilih" : supplierLabel;
 
+  const { pathname, search } = useLocation();
+  const paymentScrollRef = usePhoneScroll(phoneSlot(pathname, search, "payment"));
+
   const tabs: PhoneTabItem[] = cart.tabs.map((draft, index) => {
     const stored = (draft.flag & STORED_FLAG) !== 0;
     const titleText = stored
@@ -283,7 +288,6 @@ function PhoneScreen({
           loading={draftsRes.type === "init" || !cart.opened}
           compact
           onOpenSheet={() => setTabsOpen(true)}
-          onCreate={cart.startNew}
         />
         <PhoneStageNav
           stages={PHONE_STAGES}
@@ -315,7 +319,7 @@ function PhoneScreen({
             onChange={cart.setExtras}
           />
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto pb-1">
+          <div ref={paymentScrollRef} className="min-h-0 flex-1 overflow-y-auto pb-1">
             <div className="flex flex-col gap-2">
               {active === null ? (
                 <div className="flex flex-col gap-2" aria-busy="true" aria-label="Memuat pembayaran">

@@ -1,4 +1,7 @@
 import { useMemo } from "react";
+import { useSetPhoneBack, useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { Effect } from "effect";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { useMutation } from "~/components/Loader";
@@ -35,10 +38,13 @@ export function PhoneClassifier({
   onDone: () => void;
 }) {
   const sources = useMemo(() => detailSources(recordId), [recordId]);
+  useSetPhoneTitle("Klasifikasi");
+  useSetPhoneBack(onBack);
   return (
     <pageData.Provider sources={sources} deps={[recordId]}>
       <pageData.Gate
         keys={["record", "lines"]}
+        delay={0}
         pulse={<PhoneDetailSkeleton />}
         error={(error) => <PhoneDetailError error={error} />}
       >
@@ -46,9 +52,6 @@ export function PhoneClassifier({
           record === null ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
               <p className="text-base font-semibold">Rekaman tidak ditemukan</p>
-              <Button type="button" variant="outline" className="min-h-11" onClick={onBack}>
-                Kembali ke daftar
-              </Button>
             </div>
           ) : (
             <ClassifierBody
@@ -56,7 +59,6 @@ export function PhoneClassifier({
               lines={lines}
               records={records}
               categories={categories}
-              onBack={onBack}
               onDone={onDone}
             />
           )
@@ -84,17 +86,19 @@ function ClassifierBody({
   lines,
   records,
   categories,
-  onBack,
   onDone,
 }: {
   record: RecordFull;
   lines: LineClassification[];
   records: DayRecord[];
   categories: Categories;
-  onBack: () => void;
   onDone: () => void;
 }) {
   const [, setSelected] = useSelected();
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(
+    phoneSlot(pathname, search, `report:classifier:${record.id}`),
+  );
   const byLine = useMemo(
     () => new Map(lines.map((line) => [line.lineId, line] as const)),
     [lines],
@@ -112,24 +116,15 @@ function ClassifierBody({
   const running = extrasRunningTotals(record);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 pb-4">
-        <div className="flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 gap-1"
-            onClick={onBack}
-          >
-            <ChevronLeft aria-hidden="true" className="size-4" />
-            Daftar
-          </Button>
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 pb-4">
+        <div className="flex items-center justify-end gap-2">
           <span className="text-sm font-medium text-muted-foreground tabular-nums">
             Rek. {Math.max(index, 0) + 1}/{records.length}
           </span>
         </div>
 
-        <section className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
+        <section className="flex flex-col gap-2 rounded-none border border-border bg-card p-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-base font-semibold tabular-nums">
@@ -142,7 +137,7 @@ function ClassifierBody({
             </div>
             <span
               className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                "shrink-0 rounded-none px-2 py-0.5 text-[11px] font-semibold",
                 record.mode === "incoming"
                   ? "bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300"
                   : "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
@@ -153,16 +148,16 @@ function ClassifierBody({
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {missing > 0 ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+              <span className="rounded-none bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                 {missing} belum
               </span>
             ) : (
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+              <span className="rounded-none bg-emerald-100 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                 Semua terisi
               </span>
             )}
             {stale ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+              <span className="rounded-none bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                 Rekaman berubah
               </span>
             ) : null}
@@ -170,7 +165,7 @@ function ClassifierBody({
         </section>
 
         {empty ? (
-          <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground">
+          <p className="rounded-none border border-border bg-card p-4 text-sm text-muted-foreground">
             Rekaman ini tidak punya baris barang maupun biaya, jadi tidak ada yang perlu
             diklasifikasi.
           </p>
@@ -190,7 +185,7 @@ function ClassifierBody({
               return (
                 <div
                   key={listing.id}
-                  className="flex flex-col gap-2 rounded-2xl border bg-card p-3"
+                  className="flex flex-col gap-2 rounded-none border border-border bg-card p-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -237,12 +232,12 @@ function ClassifierBody({
               <h2 className="text-xs font-medium text-muted-foreground">Biaya & potongan</h2>
               <span className="text-xs text-muted-foreground">{record.extras.length} biaya</span>
             </div>
-            <div className="flex items-center justify-between gap-2 rounded-2xl border bg-muted/30 px-3 py-2 text-sm">
+            <div className="flex items-center justify-between gap-2 rounded-none border bg-muted/30 px-3 py-2 text-sm">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="tabular-nums">{rupiah(record.subTotal, record.fix)}</span>
             </div>
             {record.extras.map((extra, extraIndex) => (
-              <div key={extra.id} className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
+              <div key={extra.id} className="flex flex-col gap-2 rounded-none border border-border bg-card p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="break-words text-sm font-medium">{extra.name}</p>
@@ -270,7 +265,7 @@ function ClassifierBody({
           </section>
         ) : null}
 
-        <div className="flex items-start gap-2 rounded-xl bg-primary/5 p-3 text-xs text-muted-foreground">
+        <div className="flex items-start gap-2 rounded-none bg-primary/5 p-3 text-xs text-muted-foreground">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
           <p>Item tanpa kategori masuk ke &ldquo;Lainnya&rdquo;. Perubahan tersimpan otomatis.</p>
         </div>
@@ -407,15 +402,15 @@ export function PhoneDetailSkeleton() {
       aria-label="Memuat klasifikasi"
     >
       <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-11 w-28 rounded-xl" />
+        <Skeleton className="h-11 w-28 rounded-none" />
         <Skeleton className="h-4 w-16" />
       </div>
-      <Skeleton className="h-24 w-full rounded-2xl" />
+      <Skeleton className="h-24 w-full rounded-none" />
       {[0, 1, 2].map((index) => (
-        <div key={index} className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
+        <div key={index} className="flex flex-col gap-2 rounded-none border border-border bg-card p-3">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-3 w-24" />
-          <Skeleton className="h-11 w-full rounded-xl" />
+          <Skeleton className="h-11 w-full rounded-none" />
         </div>
       ))}
     </div>

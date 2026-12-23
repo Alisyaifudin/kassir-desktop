@@ -66,18 +66,71 @@ describe("phone POS", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Pembayaran" })).toBeTruthy());
   });
 
-  test("search result row is add-only and cart line opens the product peek", async () => {
+  test("tab bar has no new-tab button or X; Tab baru lives only in the tab sheet", async () => {
+    renderPhone(PhonePosPage, "/pos");
+    await waitFor(() => expect(screen.getByText("Belum ada barang")).toBeTruthy());
+    if (screen.queryByRole("button", { name: /Tab transaksi \(/ }) === null) {
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: /Tab transaksi \(/ })).not.toBeNull(),
+      );
+    }
+    const selector = screen.getByRole("button", { name: /Tab transaksi \(\d+ tab\)/ });
+    expect(screen.queryByRole("button", { name: "Draft baru" })).toBeNull();
+    expect(screen.queryByTitle("Draft baru")).toBeNull();
+    expect(selector.querySelector(".lucide-chevron-down")).toBeTruthy();
+    expect(selector.querySelector(".lucide-x")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tab baru" })).toBeNull();
+    const beforeLabel = selector.getAttribute("aria-label") ?? "";
+    expect(beforeLabel).toMatch(/Tab transaksi \(\d+ tab\)/);
+
+    fireEvent.click(selector);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tab transaksi" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tab baru" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Hapus / })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Tab transaksi" })).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /Tab transaksi \(/ }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tab transaksi" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Tab transaksi" })).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /Tab transaksi \(/ }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tab transaksi" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Tab baru" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Tab transaksi" })).toBeNull());
+    let afterLabel = beforeLabel;
+    await waitFor(() => {
+      const current = screen.getByRole("button", { name: /Tab transaksi \(\d+ tab\)/ });
+      afterLabel = current.getAttribute("aria-label") ?? "";
+      expect(afterLabel).not.toBe(beforeLabel);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: afterLabel }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tab transaksi" })).toBeTruthy());
+    fireEvent.click(screen.getAllByRole("button", { name: /^Hapus / })[0]!);
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Hapus transaksi?" })).toBeTruthy(),
+    );
+  });
+
+  test("search result row is add-only and only the cart image opens the product peek", async () => {
     renderPhone(PhonePosPage, "/pos");
     await waitFor(() => expect(screen.getByText("Belum ada barang")).toBeTruthy());
     const search = screen.getByRole("searchbox", { name: /Cari barang atau kombo/i });
     fireEvent.change(search, { target: { value: "Kopi" } });
     const add = await screen.findByRole("button", { name: "Tambah Kopi" });
     expect(screen.queryByRole("button", { name: "Lihat gambar Kopi" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Lihat detail Kopi" })).toBeNull();
     fireEvent.click(add);
     const imageTrigger = await screen.findByRole("button", { name: "Lihat gambar Kopi" });
-    const detailTrigger = await screen.findByRole("button", { name: "Lihat detail Kopi" });
-    expect(detailTrigger).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lihat detail Kopi" })).toBeNull();
+    const name = screen.getByRole("heading", { name: "Kopi" });
+    fireEvent.click(name);
+    expect(screen.queryByRole("button", { name: "Tutup" })).toBeNull();
+
     fireEvent.click(imageTrigger);
     await waitFor(() => expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy());
     // No product image in this seed: the dialog is Detail-only, no tab strip.
@@ -86,9 +139,6 @@ describe("phone POS", () => {
     expect(await screen.findByRole("link", { name: "Buka detail produk" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Tutup" })).toBeNull());
-    fireEvent.click(await screen.findByRole("button", { name: "Lihat detail Kopi" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy());
-    expect(screen.queryByRole("tab", { name: "Detail" })).toBeNull();
   });
 
   test("peek shows Gambar and Detail tabs when a cover image exists", () => {
@@ -500,15 +550,15 @@ describe("phone Restock", () => {
 describe("phone Transaction", () => {
   test("fills a line and shows a live total", async () => {
     renderPhone(PhoneTransactionPage, "/transaction");
-    await waitFor(() => expect(screen.getByText("Detail transaksi")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("Belum ada baris")).toBeTruthy());
-    fireEvent.change(screen.getByPlaceholderText("Nama transaksi"), {
-      target: { value: "Ongkos kirim" },
-    });
-    fireEvent.blur(screen.getByPlaceholderText("Nama transaksi"));
-    await waitFor(() => expect(screen.getByText(/1 baris/)).toBeTruthy());
-    const nilai = screen.getByLabelText("Nilai");
+    await waitFor(() => expect(screen.getByRole("radiogroup", { name: "Jenis transaksi" })).toBeTruthy());
+    expect(screen.queryByText("Belum ada baris")).toBeNull();
+    const line = await screen.findByRole("group", { name: "Baris transaksi 1" });
+    const name = within(line).getByLabelText("Nama");
+    fireEvent.change(name, { target: { value: "Ongkos kirim" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(screen.getByText("1 baris")).toBeTruthy());
+    const nilai = within(line).getByLabelText("Nilai");
     fireEvent.change(nilai, { target: { value: "25000" } });
-    await waitFor(() => expect(screen.getByText("Rp25.000")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Rp25.000").length).toBeGreaterThan(0));
   });
 });

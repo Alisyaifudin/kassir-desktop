@@ -7,11 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
-  LayoutGrid,
-  List as ListIcon,
   Package,
   Pencil,
-  Plus,
   Search as SearchIcon,
   SlidersHorizontal,
   X,
@@ -34,7 +31,9 @@ import { rupiah } from "~/components/cart/util-rupiah";
 import { lineGrandTotal, purchaseTotal } from "~/lib/purchase";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
-import { Link } from "~/services/route/react";
+import { PhoneFabLink } from "~/phone/ui/PhoneFab";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { Link, useLocation } from "~/services/route/react";
 import type { Combo } from "~/services/combo";
 import type { Extra } from "~/services/extra";
 import type { Listing } from "~/services/listing";
@@ -120,15 +119,17 @@ export function PhoneCombosPage() {
 function List() {
   const { state, set } = useListState();
   const role = useUser().role;
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "combos-list"));
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden">
+    <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
       <h1 className="sr-only">Combo</h1>
       <Toolbar state={state} set={set} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
         <pageData.Gate
           keys={["combos", "listings", "extras"]}
-          pulse={<Loading view={state.view} />}
+          pulse={<Loading />}
           error={(error) => (
             <PhoneErrorState
               title="Combo gagal dimuat"
@@ -142,16 +143,7 @@ function List() {
           )}
         </pageData.Gate>
       </div>
-      {role === "admin" ? (
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button asChild className="h-11 w-full">
-            <Link to="/combos/new" behavior="push">
-              <Plus className="size-5" />
-              Buat combo
-            </Link>
-          </Button>
-        </div>
-      ) : null}
+      {role === "admin" ? <PhoneFabLink to="/combos/new" label="Buat combo" /> : null}
     </main>
   );
 }
@@ -209,28 +201,6 @@ function Toolbar({
         >
           {state.dir === "asc" ? <ArrowUp className="size-5" /> : <ArrowDown className="size-5" />}
         </Button>
-        <div className="inline-flex h-11 shrink-0 items-center rounded-xl border">
-          <Button
-            type="button"
-            variant="ghost"
-            className={cn("h-11 w-11 rounded-xl px-0", state.view === "grid" && "bg-muted")}
-            aria-label="Tampilan kartu"
-            aria-pressed={state.view === "grid"}
-            onClick={() => set({ view: "grid" })}
-          >
-            <LayoutGrid className="size-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className={cn("h-11 w-11 rounded-xl px-0", state.view === "table" && "bg-muted")}
-            aria-label="Tampilan tabel"
-            aria-pressed={state.view === "table"}
-            onClick={() => set({ view: "table" })}
-          >
-            <ListIcon className="size-5" />
-          </Button>
-        </div>
       </div>
 
       <PhoneSheet
@@ -396,11 +366,9 @@ function Rows({
     <div className="flex flex-col gap-3 pb-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
-          {state.view === "table"
-            ? `Tabel diringkas jadi kartu di ponsel · ${filtered.length} kombo`
-            : state.q.trim() !== ""
-              ? `${filtered.length} kombo ditemukan`
-              : `${filtered.length} kombo`}
+          {state.q.trim() !== ""
+            ? `${filtered.length} kombo ditemukan`
+            : `${filtered.length} kombo`}
         </span>
         <span className="shrink-0 tabular-nums">{activeCount} aktif</span>
       </div>
@@ -411,8 +379,8 @@ function Rows({
         ))}
       </ul>
 
-      <div className="flex gap-2 rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-primary">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex gap-2 rounded-none border border-border bg-muted/30 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         <p>Combo aktif tampil di halaman Toko dan bisa dipilih kasir saat transaksi.</p>
       </div>
 
@@ -436,56 +404,52 @@ function PhoneComboCard({
   );
   return (
     <li>
-      <div className="flex min-w-0 gap-3 rounded-2xl border bg-card p-3">
+      <div
+        className={cn(
+          "relative flex min-w-0 items-start gap-3 rounded-2xl border border-border bg-card p-3",
+          !combo.active && "text-muted-foreground",
+        )}
+      >
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-none bg-primary/5 text-primary">
+          <Boxes className="size-7" aria-hidden="true" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pr-10">
+          <span className="line-clamp-2 break-words text-sm font-medium leading-snug">
+            {combo.name}
+          </span>
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="min-w-0 truncate">
+              {combo.components.length} listing · {combo.extras.length} tambahan
+            </span>
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center rounded-none px-1.5 py-0.5 text-[10px] font-medium",
+                combo.active
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              {combo.active ? "Aktif" : "Nonaktif"}
+            </span>
+          </span>
+          <span className="mt-1 text-base font-semibold text-foreground tabular-nums">
+            {summary.total === null ? "—" : rupiah(summary.total)}
+          </span>
+          {summary.savings.gt(0) ? (
+            <span className="text-xs font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
+              Hemat {rupiah(summary.savings)}
+            </span>
+          ) : null}
+        </div>
         <Link
           to={`/combos/${combo.id}`}
           behavior="push"
           aria-label={`Ubah ${combo.name}`}
-          className={cn(
-            "flex min-w-0 flex-1 items-start gap-3 rounded-xl transition-colors active:bg-accent/40",
-            !combo.active && "text-muted-foreground",
-          )}
+          title="Ubah"
+          className="absolute top-2 right-2 flex size-11 items-center justify-center rounded-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary">
-            <Boxes className="size-7" aria-hidden="true" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="line-clamp-2 break-words text-sm font-medium leading-snug">
-              {combo.name}
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {combo.components.length} listing · {combo.extras.length} tambahan
-            </span>
-            <span className="mt-1 text-base font-semibold text-foreground tabular-nums">
-              {summary.total === null ? "—" : rupiah(summary.total)}
-            </span>
-            {summary.savings.gt(0) ? (
-              <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
-                Hemat {rupiah(summary.savings)}
-              </span>
-            ) : null}
-          </span>
+          <Pencil className="size-5" />
         </Link>
-        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
-              combo.active
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                : "bg-muted text-muted-foreground",
-            )}
-          >
-            {combo.active ? "Aktif" : "Nonaktif"}
-          </span>
-          <Link
-            to={`/combos/${combo.id}`}
-            behavior="push"
-            aria-label={`Ubah ${combo.name}`}
-            className="flex size-11 items-center justify-center rounded-xl border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <Pencil className="size-4" />
-          </Link>
-        </div>
       </div>
     </li>
   );
@@ -506,13 +470,13 @@ function Pagination({
   const from = total === 0 ? 0 : (page - 1) * state.size + 1;
   const to = Math.min(total, page * state.size);
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
+    <div className="flex flex-col gap-2 rounded-none border border-border bg-card p-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground tabular-nums">
           {from}–{to} dari {total}
         </span>
         <Select value={String(state.size)} onValueChange={(value) => set({ size: Number(value) })}>
-          <SelectTrigger className="h-11 w-[110px] text-sm" aria-label="Jumlah per halaman">
+          <SelectTrigger className="h-10 w-[110px] rounded-none border-border text-xs" aria-label="Jumlah per halaman">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -529,7 +493,7 @@ function Pagination({
           type="button"
           variant="outline"
           size="icon"
-          className="size-11"
+          className="size-10 rounded-none border-border"
           disabled={page <= 1}
           onClick={() => set({ page: page - 1 })}
           aria-label="Halaman sebelumnya"
@@ -543,7 +507,7 @@ function Pagination({
           type="button"
           variant="outline"
           size="icon"
-          className="size-11"
+          className="size-10 rounded-none border-border"
           disabled={page >= totalPage}
           onClick={() => set({ page: page + 1 })}
           aria-label="Halaman berikutnya"
@@ -555,18 +519,18 @@ function Pagination({
   );
 }
 
-function Loading({ view }: { view: "grid" | "table" }) {
+function Loading() {
   return (
-    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat combo" data-view={view}>
-      <Skeleton className="h-4 w-40 rounded" />
-      <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat combo">
+      <Skeleton className="h-4 w-40 rounded-none" />
+      <div className="flex flex-col gap-2">
         {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
-            <Skeleton className="size-14 shrink-0 rounded-xl" />
+          <div key={index} className="flex items-center gap-3 rounded-none border border-border bg-card p-3">
+            <Skeleton className="size-14 shrink-0 rounded-none" />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-3/4 rounded" />
-              <Skeleton className="h-3 w-1/2 rounded" />
-              <Skeleton className="h-4 w-24 rounded" />
+              <Skeleton className="h-4 w-3/4 rounded-none" />
+              <Skeleton className="h-3 w-1/2 rounded-none" />
+              <Skeleton className="h-4 w-24 rounded-none" />
             </div>
           </div>
         ))}

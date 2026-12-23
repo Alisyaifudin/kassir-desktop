@@ -16,6 +16,8 @@ import { cn } from "~/lib/utils";
 import { generateId } from "~/lib/random";
 import { SEARCH_DELAY, type ValueKind } from "~/lib/constants";
 import { service } from "~/services";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import type { Combo } from "~/services/combo";
 import type { Listing } from "~/services/listing";
 import { getComboIndex, searchCombos } from "~/lib/search/combos";
@@ -296,6 +298,8 @@ export function PhoneListingStage({
   const [query] = useDebounce(input, SEARCH_DELAY);
   const [retry, setRetry] = useState(0);
   const [peek, setPeek] = useState<PhonePeekTarget | null>(null);
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "listing"));
   const searchRef = useRef<HTMLInputElement>(null);
   const combosEnabled = onPickCombo !== undefined;
 
@@ -523,7 +527,7 @@ export function PhoneListingStage({
             <ChevronRight className="size-3.5 shrink-0" />
           </span>
         </button>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
               <div className="flex flex-col pt-1">
                 {loading ? (
                   <ReservedSkeleton className="flex flex-col gap-1">

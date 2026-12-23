@@ -8,6 +8,8 @@ import { Spinner } from "~/components/Spinner";
 import { Button } from "~/components/ui/button";
 import { useUser } from "~/hooks/use-user";
 import { service } from "~/services";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import type { ProductInput } from "~/services/product";
 import { categoryMessage } from "~/pages/Category/util-category";
 import { useProductForm } from "../Form/useProductForm";
@@ -23,6 +25,8 @@ export function PhoneNewProductPage() {
   const [error, setError] = useState<string | null>(null);
   const [duplicateCode, setDuplicateCode] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "product-new"));
 
   if (role !== "admin") return <Redirect to="/products" />;
 
@@ -68,7 +72,7 @@ export function PhoneNewProductPage() {
   return (
     <main className="flex h-full min-h-0 flex-col overflow-hidden">
       <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <PhoneProductFields form={form} disabled={locked} />
           <div className="flex flex-col gap-1 px-3 py-3">
             {error === null ? null : <TextError>{error}</TextError>}

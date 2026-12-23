@@ -232,14 +232,13 @@ function PhoneLoginForm({ cashiers }: { cashiers: Cashier[] }) {
             selector={(state) => ({
               submitting: state.isSubmitting,
               id: state.values.id,
-              password: state.values.password,
             })}
           >
-            {({ submitting, id, password }) => (
+            {({ submitting, id }) => (
               <Button
                 type="submit"
                 className="min-h-11 w-full"
-                disabled={submitting || id === "" || password === ""}
+                disabled={submitting || id === ""}
               >
                 Masuk
                 <Spinner when={submitting} />

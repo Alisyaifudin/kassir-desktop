@@ -5,7 +5,6 @@ import {
   ArrowUp,
   GripVertical,
   Info,
-  Plus,
   Tags,
   Trash2,
 } from "lucide-react";
@@ -20,6 +19,8 @@ import { service } from "~/services";
 import type { ReportCategory } from "~/services/report";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { pageData, sources } from "./data";
 
 /** Phone Kategori Laporan: stacked rename/reorder cards and add/delete sheets. */
@@ -28,8 +29,8 @@ export default function PhoneCategoriesPage() {
 
   return (
     <pageData.Provider sources={sources}>
-      <main className="flex h-full min-h-0 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 pb-4">
+      <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <PhoneScrollBox suffix="report-categories" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-3 pb-20">
           <p className="text-sm text-muted-foreground">
             Arti tiap baris di laporan keuangan. Urutannya menentukan urutan di PDF.
           </p>
@@ -41,14 +42,9 @@ export default function PhoneCategoriesPage() {
           <p className="text-center text-[11px] text-muted-foreground">
             Perubahan tersimpan otomatis
           </p>
-        </div>
+        </PhoneScrollBox>
 
-        <div className="shrink-0 border-t bg-background px-4 pt-3 pb-3">
-          <Button type="button" className="min-h-12 w-full" onClick={() => setOpen(true)}>
-            <Plus aria-hidden="true" className="size-5" />
-            Tambah kategori
-          </Button>
-        </div>
+        <PhoneFabButton label="Tambah kategori" onClick={() => setOpen(true)} />
       </main>
       <AddCategorySheet open={open} onOpenChange={setOpen} />
     </pageData.Provider>

@@ -10,7 +10,8 @@ import { NumberField } from "~/components/NumberField";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
-import { useBack } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { useBack, useLocation } from "~/services/route/react";
 import { service } from "~/services";
 import type { CategoryDuplicateName, CategoryError } from "~/services/category";
 import type {
@@ -86,14 +87,18 @@ export function PhoneInfoPage() {
 
 function InfoBody({ product }: { product: ProductFull }) {
   const role = useUser().role;
-  if (role !== "admin") {
-    return (
-      <div className="h-full overflow-y-auto px-4 py-3">
-        <UserInfo product={product} />
-      </div>
-    );
-  }
+  if (role !== "admin") return <ReadOnlyInfo product={product} />;
   return <PhoneEditPane product={product} />;
+}
+
+function ReadOnlyInfo({ product }: { product: ProductFull }) {
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `product:${product.id}:info`));
+  return (
+    <div ref={scrollRef} className="h-full overflow-y-auto px-4 py-3">
+      <UserInfo product={product} />
+    </div>
+  );
 }
 
 function PhoneInfoLoading() {
@@ -116,6 +121,8 @@ function PhoneInfoLoading() {
 
 function PhoneEditPane({ product }: { product: ProductFull }) {
   const form = useProductForm(draftFromProduct(product));
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `product:${product.id}:info`));
   const back = useBack("/products");
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -325,7 +332,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col pb-2">
           <PhoneProductFields
             form={form}

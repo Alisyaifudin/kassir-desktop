@@ -24,7 +24,8 @@ import { image } from "~/lib/image";
 import { generateId } from "~/lib/random";
 import { lineDiscountTotal, lineGrandTotal, purchaseTotal, recalcExtras } from "~/lib/purchase";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
-import { useBack } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { useBack, useLocation } from "~/services/route/react";
 import { service } from "~/services";
 import type { Combo, ComboCover, ComboInput } from "~/services/combo";
 import type { Extra } from "~/services/extra";
@@ -77,6 +78,8 @@ export function PhoneComboForm({
 }) {
   const editingId = combo?.id ?? null;
   const back = useBack("/combos");
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `combo-form:${editingId ?? "new"}`));
   const [name, setName] = useState(combo?.name ?? "");
   const [active, setActive] = useState(combo?.active ?? true);
   const [components, setComponents] = useState<ComboComponentDraft[]>(
@@ -364,7 +367,7 @@ export function PhoneComboForm({
         aria-busy={saving}
       >
         <fieldset disabled={saving} className="contents">
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
             <div className="flex flex-col gap-3 pb-2">
               <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
                 Nama kombo
@@ -373,7 +376,7 @@ export function PhoneComboForm({
                   onChange={(event) => setName(event.currentTarget.value)}
                   required
                   placeholder="cth. Paket Kopi Hemat"
-                  className="h-11 w-full min-w-0"
+                  className="h-11 w-full min-w-0 rounded-none"
                 />
               </label>
 
@@ -381,7 +384,7 @@ export function PhoneComboForm({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 gap-1.5 px-3 text-sm"
+                  className="min-h-11 gap-1.5 px-3 text-sm rounded-none border border-border"
                   onClick={() => setSettingsOpen(true)}
                 >
                   <Settings2 className="size-4" />
@@ -415,7 +418,7 @@ export function PhoneComboForm({
                       value={query}
                       onChange={(event) => setQuery(event.currentTarget.value)}
                       placeholder="Cari listing..."
-                      className="h-11 w-full min-w-0 pl-10 pr-12 text-base"
+                      className="h-11 w-full min-w-0 rounded-none pl-10 pr-12 text-base"
                       aria-label="Cari listing"
                     />
                     {query !== "" ? (
@@ -423,7 +426,7 @@ export function PhoneComboForm({
                         type="button"
                         aria-label="Hapus pencarian"
                         onClick={() => setQuery("")}
-                        className="absolute right-0 flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                        className="absolute right-0 flex size-11 items-center justify-center rounded-none text-muted-foreground"
                       >
                         <X className="size-5" />
                       </button>
@@ -437,7 +440,7 @@ export function PhoneComboForm({
                         <span>Pilih untuk menambah</span>
                       </div>
                       {listingMatches.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                        <p className="rounded-none border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
                           Tidak ada listing yang cocok.
                         </p>
                       ) : (
@@ -445,9 +448,9 @@ export function PhoneComboForm({
                           {listingMatches.map((listing) => (
                             <li
                               key={listing.id}
-                              className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3"
+                              className="flex min-w-0 items-center gap-3 rounded-none border bg-card p-3"
                             >
-                              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary">
+                              <span className="flex size-11 shrink-0 items-center justify-center rounded-none bg-primary/5 text-primary">
                                 <Package className="size-5" aria-hidden="true" />
                               </span>
                               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -462,12 +465,12 @@ export function PhoneComboForm({
                                 </span>
                               </div>
                               <div className="flex shrink-0 flex-col items-end gap-1.5">
-                                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
+                                <span className="rounded-none bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
                                   Stok {listing.stock}
                                 </span>
                                 <Button
                                   type="button"
-                                  className="min-h-11 px-3 text-sm"
+                                  className="min-h-11 px-3 text-sm rounded-none border border-border"
                                   aria-label={`Tambah ${listing.name}`}
                                   onClick={() => {
                                     addListing(listing.id);
@@ -487,8 +490,8 @@ export function PhoneComboForm({
                       </p>
                     </>
                   ) : components.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-muted/20 px-4 py-8 text-center">
-                      <span className="flex size-14 items-center justify-center rounded-full bg-primary/5 text-primary">
+                    <div className="flex flex-col items-center gap-3 rounded-none border border-dashed bg-muted/20 px-4 py-8 text-center">
+                      <span className="flex size-14 items-center justify-center rounded-none bg-primary/5 text-primary">
                         <PackageOpen className="size-7" aria-hidden="true" />
                       </span>
                       <div className="flex flex-col gap-1">
@@ -506,7 +509,7 @@ export function PhoneComboForm({
                                 key={listing.id}
                                 type="button"
                                 variant="outline"
-                                className="min-h-11 max-w-full px-3 text-sm"
+                                className="min-h-11 max-w-full px-3 text-sm rounded-none border border-border"
                                 onClick={() => addListing(listing.id)}
                               >
                                 <span className="truncate">{listing.name}</span>
@@ -556,7 +559,7 @@ export function PhoneComboForm({
                           return (
                             <li
                               key={component.listingId}
-                              className="flex flex-col gap-3 rounded-2xl border bg-card p-3"
+                              className="flex flex-col gap-3 rounded-none border bg-card p-3"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -582,7 +585,7 @@ export function PhoneComboForm({
                                     type="button"
                                     variant="outline"
                                     size="icon"
-                                    className="size-11"
+                                    className="size-11 rounded-none border border-border"
                                     aria-label={`Kurangi jumlah ${listing?.name ?? "listing"}`}
                                     disabled={component.quantity <= 1}
                                     onClick={() =>
@@ -601,7 +604,7 @@ export function PhoneComboForm({
                                     type="button"
                                     variant="outline"
                                     size="icon"
-                                    className="size-11"
+                                    className="size-11 rounded-none border border-border"
                                     aria-label={`Tambah jumlah ${listing?.name ?? "listing"}`}
                                     onClick={() =>
                                       changeQuantity(component.listingId, component.quantity + 1)
@@ -613,7 +616,7 @@ export function PhoneComboForm({
                                 <Button
                                   type="button"
                                   variant="outline"
-                                  className="min-h-11 min-w-0 px-2.5 text-xs"
+                                  className="min-h-11 min-w-0 px-2.5 text-xs rounded-none border border-border"
                                   aria-label={`Atur diskon ${listing?.name ?? "listing"}`}
                                   onClick={() => setDiscountFor(component.listingId)}
                                 >
@@ -630,7 +633,7 @@ export function PhoneComboForm({
                       <Button
                         type="button"
                         variant="outline"
-                        className="min-h-11 w-full text-sm"
+                        className="min-h-11 w-full text-sm rounded-none border border-border"
                         onClick={() => {
                           setStage("extra");
                           setQuery("");
@@ -653,7 +656,7 @@ export function PhoneComboForm({
                       value={query}
                       onChange={(event) => setQuery(event.currentTarget.value)}
                       placeholder="Cari biaya atau potongan..."
-                      className="h-11 w-full min-w-0 pl-10 pr-12 text-base"
+                      className="h-11 w-full min-w-0 rounded-none pl-10 pr-12 text-base"
                       aria-label="Cari biaya atau potongan"
                     />
                     {query !== "" ? (
@@ -661,7 +664,7 @@ export function PhoneComboForm({
                         type="button"
                         aria-label="Hapus pencarian"
                         onClick={() => setQuery("")}
-                        className="absolute right-0 flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                        className="absolute right-0 flex size-11 items-center justify-center rounded-none text-muted-foreground"
                       >
                         <X className="size-5" />
                       </button>
@@ -671,7 +674,7 @@ export function PhoneComboForm({
                   {needle !== "" ? (
                     <>
                       {extraMatches.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                        <p className="rounded-none border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
                           Tidak ada biaya atau potongan yang cocok.
                         </p>
                       ) : (
@@ -679,7 +682,7 @@ export function PhoneComboForm({
                           {extraMatches.map((extra) => (
                             <li
                               key={extra.id}
-                              className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3"
+                              className="flex min-w-0 items-center gap-3 rounded-none border bg-card p-3"
                             >
                               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="line-clamp-2 break-words text-sm font-medium">
@@ -694,7 +697,7 @@ export function PhoneComboForm({
                               </span>
                               <Button
                                 type="button"
-                                className="min-h-11 shrink-0 px-3 text-sm"
+                                className="min-h-11 shrink-0 px-3 text-sm rounded-none border border-border"
                                 aria-label={`Tambah ${extra.name}`}
                                 onClick={() => {
                                   addExtra(extra.id);
@@ -710,8 +713,8 @@ export function PhoneComboForm({
                       )}
                     </>
                   ) : extraIds.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-muted/20 px-4 py-8 text-center">
-                      <span className="flex size-14 items-center justify-center rounded-full bg-primary/5 text-primary">
+                    <div className="flex flex-col items-center gap-3 rounded-none border border-dashed bg-muted/20 px-4 py-8 text-center">
+                      <span className="flex size-14 items-center justify-center rounded-none bg-primary/5 text-primary">
                         <PackageOpen className="size-7" aria-hidden="true" />
                       </span>
                       <div className="flex flex-col gap-1">
@@ -727,7 +730,7 @@ export function PhoneComboForm({
                               key={extra.id}
                               type="button"
                               variant="outline"
-                              className="min-h-11 max-w-full px-3 text-sm"
+                              className="min-h-11 max-w-full px-3 text-sm rounded-none border border-border"
                               onClick={() => addExtra(extra.id)}
                             >
                               <span className="truncate">{extra.name}</span>
@@ -744,7 +747,7 @@ export function PhoneComboForm({
                         return (
                           <li
                             key={extraId}
-                            className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3"
+                            className="flex min-w-0 items-center gap-3 rounded-none border bg-card p-3"
                           >
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="break-words text-sm font-medium">
@@ -783,7 +786,7 @@ export function PhoneComboForm({
           </div>
         </fieldset>
 
-        <footer className="shrink-0 border-t bg-background px-4 py-3">
+        <footer className="shrink-0 border-t-2 border-foreground bg-background px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-xs text-muted-foreground">Total</span>
@@ -800,7 +803,7 @@ export function PhoneComboForm({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="size-11 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="size-11 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive rounded-none"
                   aria-label="Hapus combo"
                   disabled={saving}
                   onClick={() => setConfirmDelete(true)}
@@ -811,7 +814,7 @@ export function PhoneComboForm({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 px-3 text-sm"
+                className="min-h-11 px-3 text-sm rounded-none border border-border"
                 onClick={back}
                 disabled={saving}
               >
@@ -819,7 +822,7 @@ export function PhoneComboForm({
               </Button>
               <Button
                 type="submit"
-                className="min-h-11 min-w-20 px-4 text-sm"
+                className="min-h-11 min-w-20 px-4 text-sm rounded-none border border-border"
                 disabled={saveDisabled}
                 title={
                   components.length === 0
@@ -843,7 +846,7 @@ export function PhoneComboForm({
         footer={
           <Button
             type="button"
-            className="min-h-11 w-full"
+            className="min-h-11 w-full rounded-none border border-border"
             onClick={() => setSettingsOpen(false)}
             disabled={saving}
           >
@@ -869,7 +872,7 @@ export function PhoneComboForm({
           <fieldset className="flex flex-col gap-2">
             <legend className="text-base font-semibold">Foto combo</legend>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted/30">
+              <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-none border bg-muted/30">
                 {coverUrl === null ? (
                   <PackageOpen className="size-8 text-muted-foreground" aria-hidden="true" />
                 ) : (
@@ -881,7 +884,7 @@ export function PhoneComboForm({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-none border px-3 text-sm hover:bg-accent">
                   <ImagePlus className="size-4" />
                   Pilih foto
                   <input
@@ -899,7 +902,7 @@ export function PhoneComboForm({
                   <Button
                     type="button"
                     variant="ghost"
-                    className="min-h-11 text-sm"
+                    className="min-h-11 text-sm rounded-none border border-border"
                     disabled={saving}
                     onClick={() => {
                       setCoverFile(null);
@@ -931,7 +934,7 @@ export function PhoneComboForm({
             <Button
               type="button"
               variant="destructive"
-              className="min-h-12 w-full"
+              className="min-h-12 w-full rounded-none border border-border"
               disabled={saving}
               onClick={() => void deleteCombo()}
             >
@@ -941,7 +944,7 @@ export function PhoneComboForm({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 w-full"
+              className="min-h-11 w-full rounded-none border border-border"
               disabled={saving}
               onClick={() => setConfirmDelete(false)}
             >
@@ -955,7 +958,7 @@ export function PhoneComboForm({
             Hapus {combo?.name ?? "combo ini"} dari pencarian Toko? Riwayat transaksi yang sudah
             dibuat tidak berubah. Foto sampul yang tidak dipakai gambar lain ikut terhapus.
           </p>
-          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <div className="rounded-none border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
             Tindakan ini tidak bisa dibatalkan.
           </div>
           {error !== "" ? <TextError>{error}</TextError> : null}

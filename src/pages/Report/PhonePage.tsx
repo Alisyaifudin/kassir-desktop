@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Effect } from "effect";
 import {
   AlertCircle,
@@ -19,7 +19,7 @@ import { useTime } from "~/hooks/use-time";
 import { saveBytes, saveJson } from "~/lib/export";
 import { formatDate, formatTime } from "~/lib/date";
 import { capitalize, cn } from "~/lib/utils";
-import { Link } from "~/services/route/react";
+import { Link, useLocation, useSearchParams } from "~/services/route/react";
 import { service } from "~/services";
 import type { Info as ShopInfo } from "~/services/info";
 import type { PeriodDay, ReportDay, ReportTotals } from "~/services/report";
@@ -34,6 +34,7 @@ import { toReportData, toReportJson } from "~/services/report/print";
 import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { pageData, reportSources, startDay } from "./data";
 import { PhoneClassifier } from "./PhoneDetail";
 import { usePeriod } from "./use-period";
@@ -56,6 +57,25 @@ const CLOSE_LABEL: Record<PeriodKind, string> = {
   quarter: "Buat laporan kuartalan",
   year: "Buat laporan tahunan",
 };
+
+function useOpenKlasifikasiDay() {
+  const [, setSearch] = useSearchParams();
+  return useCallback(
+    (day: number) => {
+      setSearch(
+        (old) => {
+          const next = new URLSearchParams(old);
+          next.set("time", day.toString());
+          next.delete("selected");
+          next.delete("view");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearch],
+  );
+}
 
 /** Phone Laporan: list, full-screen classifier and viewer over the same reads. */
 export default function PhoneReportPage() {
@@ -98,33 +118,18 @@ function Screen({
 }) {
   const [selected, setSelected] = useSelected();
   const busy = useDelayedFlag(pageData.useStatus("day") === "refreshing");
-  useSetPhoneTitle(view === "klasifikasi" && selected !== null ? "Klasifikasi" : "Laporan");
-
-  if (view === "klasifikasi" && selected !== null) {
-    return (
-      <pageData.Gate
-        keys={["day", "categories"]}
-        pulse={<PhoneDetailLoading />}
-        error={(error) => <PhoneError error={error} />}
-      >
-        {({ day, categories }) => (
-          <PhoneClassifier
-            records={day.records}
-            recordId={selected}
-            categories={categories}
-            onBack={() => setSelected(null)}
-            onDone={() => setSelected(null)}
-          />
-        )}
-      </pageData.Gate>
-    );
-  }
+  useSetPhoneTitle("Laporan");
+  const showClassifier = view === "klasifikasi" && selected !== null;
 
   return (
-    <main className="flex h-full min-h-0 flex-col">
+    <main className="relative flex h-full min-h-0 flex-col">
       <div
+        aria-hidden={showClassifier || undefined}
         aria-busy={busy}
-        className={cn("flex min-h-0 flex-1 flex-col", busy && "pointer-events-none opacity-50")}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          busy && "pointer-events-none opacity-50"
+        )}
       >
         <PhoneReportHeader time={time} view={view} period={period} />
         {view === "laporan" ? (
@@ -133,6 +138,27 @@ function Screen({
           <PhoneKlasifikasi time={time} />
         )}
       </div>
+
+      {showClassifier ? (
+        <div className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-hidden">
+          <pageData.Gate
+            keys={["day", "categories"]}
+            delay={0}
+            pulse={null}
+            error={(error) => <PhoneError error={error} />}
+          >
+            {({ day, categories }) => (
+              <PhoneClassifier
+                records={day.records}
+                recordId={selected}
+                categories={categories}
+                onBack={() => setSelected(null)}
+                onDone={() => setSelected(null)}
+              />
+            )}
+          </pageData.Gate>
+        </div>
+      ) : null}
     </main>
   );
 }
@@ -154,7 +180,7 @@ function PhoneReportHeader({
 
   return (
     <div className="flex flex-none flex-col gap-2 px-4 pt-3 pb-2">
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-none bg-muted p-1">
         {(["klasifikasi", "laporan"] as const).map((face) => (
           <button
             key={face}
@@ -179,7 +205,7 @@ function PhoneReportHeader({
           size="icon"
           variant="outline"
           aria-label={`${period === "day" ? "Hari" : PERIOD_TAB[period]} sebelumnya`}
-          className="size-11 shrink-0 rounded-xl"
+          className="size-11 shrink-0 rounded-none"
           onClick={() => setTime(previous)}
         >
           <ChevronLeft className="size-5" />
@@ -188,7 +214,7 @@ function PhoneReportHeader({
           time={time}
           setTime={(picked) => setTime(picked)}
           mode={period === "year" ? "year" : period === "day" ? "day" : "month"}
-          className="min-h-11 flex-1 justify-center rounded-xl border bg-card px-3 text-sm"
+          className="min-h-11 flex-1 justify-center rounded-none border bg-card px-3 text-sm"
         >
           <span className="flex min-w-0 flex-1 items-center justify-center gap-2 text-sm font-medium">
             <span className="min-w-0 truncate">{label}</span>
@@ -199,7 +225,7 @@ function PhoneReportHeader({
           size="icon"
           variant="outline"
           aria-label={`${period === "day" ? "Hari" : PERIOD_TAB[period]} berikutnya`}
-          className="size-11 shrink-0 rounded-xl"
+          className="size-11 shrink-0 rounded-none"
           onClick={() => setTime(next)}
         >
           <ChevronRight className="size-5" />
@@ -225,7 +251,7 @@ function Counter() {
   return (
     <pageData.Gate keys={["progress"]} pulse={null} delay={0} error={() => null}>
       {({ progress }) => (
-        <div className="rounded-xl bg-muted/40 px-3 py-2 text-xs">
+        <div className="rounded-none bg-muted/40 px-3 py-2 text-xs">
           {progress.unclassified > 0 ? (
             <p className="tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{progress.unclassified}</span> dari{" "}
@@ -269,11 +295,13 @@ function DayList({
 }) {
   const { start, end } = rangeOf("day", time);
   const { pending, error, mutate } = useMutation(() => startDay(start, end));
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "report:klasifikasi"));
 
   if (day.records.length === 0) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <div className="rounded-2xl border bg-card">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <div className="rounded-none border border-border bg-card">
           <PhoneEmptyState
             icon={<FileText aria-hidden="true" className="size-6" />}
             title="Tidak ada transaksi"
@@ -289,10 +317,10 @@ function DayList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
         {!day.started ? (
-          <div className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
+          <div className="flex items-start gap-2 rounded-none border border-amber-500/40 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-none bg-amber-500/20 text-amber-700 dark:text-amber-300">
               <AlertCircle aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0">
@@ -318,7 +346,7 @@ function DayList({
               key={record.id}
               type="button"
               onClick={() => onPick(record.id)}
-              className="flex min-h-11 w-full items-start justify-between gap-2 rounded-2xl border bg-card p-3 text-left transition-colors hover:bg-muted/40"
+              className="flex min-h-11 w-full items-start justify-between gap-2 rounded-none border bg-card p-3 text-left transition-colors hover:bg-muted/40"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -335,7 +363,7 @@ function DayList({
                 <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-none px-2 py-0.5 text-[11px] font-medium",
                       record.unclassified > 0 || record.stale > 0
                         ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
                         : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
@@ -349,7 +377,7 @@ function DayList({
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-none px-2 py-0.5 text-[11px] font-medium",
                       record.mode === "incoming"
                         ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300"
                         : "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
@@ -358,7 +386,7 @@ function DayList({
                     {record.mode === "incoming" ? "Masuk" : "Keluar"}
                   </span>
                   {record.isCredit ? (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
+                    <span className="rounded-none bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
                       Kredit
                     </span>
                   ) : null}
@@ -437,8 +465,12 @@ function ViewerBody({
   info: ShopInfo;
 }) {
   const [, setPeriod] = usePeriod();
-  const [, setTime] = useTime();
   const [, setView] = useView();
+  const openKlasifikasiDay = useOpenKlasifikasiDay();
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(
+    phoneSlot(pathname, search, `report:laporan:${activePeriod}`),
+  );
   const rangeLabel = labelOf(activePeriod, range);
   const data = useMemo(
     () => toReportData({ kind: activePeriod, rangeLabel, totals, days, info }),
@@ -458,7 +490,7 @@ function ViewerBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
         <div className="phone-scroll-x phone-fade-x -mx-4 flex items-center gap-2 px-4">
           {PERIOD_KINDS.map((kind) => (
             <button
@@ -467,7 +499,7 @@ function ViewerBody({
               aria-pressed={activePeriod === kind}
               onClick={() => setPeriod(kind)}
               className={cn(
-                "min-h-11 shrink-0 rounded-full border px-4 text-sm transition-colors",
+                "min-h-11 shrink-0 rounded-none border px-4 text-sm transition-colors",
                 activePeriod === kind
                   ? "border-foreground bg-foreground font-medium text-background"
                   : "border-border bg-card text-muted-foreground",
@@ -479,7 +511,7 @@ function ViewerBody({
         </div>
 
         {activePeriod !== "day" ? (
-          <details className="rounded-2xl border bg-card p-3">
+          <details className="rounded-none border bg-card p-3">
             <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium">
               <span className="flex items-center gap-2">
                 <ListChecks aria-hidden="true" className="size-4 text-primary" />
@@ -497,11 +529,8 @@ function ViewerBody({
                     <button
                       key={row.day}
                       type="button"
-                      onClick={() => {
-                        setTime(row.day);
-                        setView("klasifikasi");
-                      }}
-                      className="flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm"
+                      onClick={() => openKlasifikasiDay(row.day)}
+                      className="flex min-h-11 items-center justify-between gap-2 rounded-none border px-3 py-2 text-left text-sm"
                     >
                       <span className="min-w-0 truncate">{formatDate(row.day, "long")}</span>
                       <span className="shrink-0 text-right text-xs">
@@ -525,7 +554,7 @@ function ViewerBody({
           </details>
         ) : null}
 
-        <section className="flex flex-col gap-1 rounded-2xl border bg-card p-3">
+        <section className="flex flex-col gap-1 rounded-none border bg-card p-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Total laporan</p>
@@ -535,7 +564,7 @@ function ViewerBody({
             </div>
             <span
               className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                "shrink-0 rounded-none px-2 py-0.5 text-[11px] font-semibold",
                 incomplete > 0
                   ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
                   : started
@@ -552,7 +581,7 @@ function ViewerBody({
         </section>
 
         {incomplete > 0 ? (
-          <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="flex flex-col gap-2 rounded-none border border-amber-500/40 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <div className="flex items-start gap-2">
               <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
               <div className="min-w-0 text-sm">
@@ -574,10 +603,7 @@ function ViewerBody({
             {firstIncomplete === undefined ? null : (
               <button
                 type="button"
-                onClick={() => {
-                  setTime(firstIncomplete.day);
-                  setView("klasifikasi");
-                }}
+                onClick={() => openKlasifikasiDay(firstIncomplete.day)}
                 className="flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-amber-800 underline-offset-4 hover:underline dark:text-amber-200"
               >
                 Lihat yang belum
@@ -588,8 +614,8 @@ function ViewerBody({
         ) : null}
 
         {!started ? (
-          <section className="flex flex-col items-center gap-3 rounded-2xl border bg-card px-5 py-8 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <section className="flex flex-col items-center gap-3 rounded-none border bg-card px-5 py-8 text-center">
+            <span className="flex size-14 items-center justify-center rounded-none bg-primary/10 text-primary">
               <FileText aria-hidden="true" className="size-7" />
             </span>
             <div className="flex flex-col gap-1">
@@ -599,7 +625,7 @@ function ViewerBody({
                 {recordCount} rekaman hari ini.
               </p>
             </div>
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+            <span className="rounded-none bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
               {recordCount} rekaman · {formatDate(range.start, "long")}
             </span>
             <Button
@@ -616,7 +642,7 @@ function ViewerBody({
           </section>
         ) : (
           <>
-            <section className="flex flex-col gap-2 rounded-2xl border bg-card p-3">
+            <section className="flex flex-col gap-2 rounded-none border bg-card p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold">Ringkasan kategori</h2>
                 <span className="text-xs text-muted-foreground">{rangeLabel}</span>
@@ -665,21 +691,21 @@ function ViewerBody({
                 className="mx-0 my-0"
               />
             ) : url === null ? (
-              <div className="flex flex-col gap-2 rounded-2xl border bg-card p-3" aria-busy="true">
+              <div className="flex flex-col gap-2 rounded-none border bg-card p-3" aria-busy="true">
                 <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-64 w-full rounded-xl" />
+                <Skeleton className="h-64 w-full rounded-none" />
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border bg-card">
+              <div className="overflow-hidden rounded-none border bg-card">
                 <iframe
                   src={url}
                   title={`Laporan ${rangeLabel}`}
-                  className="h-[420px] w-full rounded-2xl"
+                  className="h-[420px] w-full rounded-none"
                 />
               </div>
             )}
 
-            <div className="flex items-start gap-2 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
+            <div className="flex items-start gap-2 rounded-none bg-muted/40 p-3 text-xs text-muted-foreground">
               <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               <p>
                 Laporan dihitung ulang dari klasifikasi terbaru. Unduh PDF untuk dokumen cetak atau
@@ -800,16 +826,6 @@ function PhoneError({ error }: { error: { message: string } }) {
   );
 }
 
-function PhoneDetailLoading() {
-  return (
-    <div className="flex flex-col gap-3 px-4 py-3" aria-busy="true">
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-24 w-full rounded-2xl" />
-      <Skeleton className="h-24 w-full rounded-2xl" />
-    </div>
-  );
-}
-
 function PhoneListSkeleton() {
   return (
     <div
@@ -818,7 +834,7 @@ function PhoneListSkeleton() {
       aria-label="Memuat laporan"
     >
       {Array.from({ length: 4 }).map((_, index) => (
-        <Skeleton key={index} className="h-24 w-full rounded-2xl" />
+        <Skeleton key={index} className="h-24 w-full rounded-none" />
       ))}
     </div>
   );
@@ -827,9 +843,9 @@ function PhoneListSkeleton() {
 function PhoneViewerSkeleton() {
   return (
     <div className="flex flex-col gap-3 px-4 py-2" aria-busy="true" aria-label="Memuat laporan">
-      <Skeleton className="h-11 w-full rounded-xl" />
-      <Skeleton className="h-20 w-full rounded-2xl" />
-      <Skeleton className="h-32 w-full rounded-2xl" />
+      <Skeleton className="h-11 w-full rounded-none" />
+      <Skeleton className="h-20 w-full rounded-none" />
+      <Skeleton className="h-32 w-full rounded-none" />
     </div>
   );
 }

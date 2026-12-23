@@ -135,8 +135,6 @@ export function PhoneLineCard({
   const canPeekImage =
     onPeek !== undefined &&
     (line.productId != null || line.listingId != null || line.cover != null);
-  const canPeekDetail =
-    onPeek !== undefined && (line.productId != null || line.listingId != null);
   const preview =
     coverUrl !== null ? (
       <img src={coverUrl} alt="" className="size-full object-cover" />
@@ -252,33 +250,12 @@ export function PhoneLineCard({
         <div className="flex min-h-[72px] min-w-0 flex-1 flex-col justify-between gap-1">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              {canPeekDetail ? (
-                <button
-                  type="button"
-                  aria-label={`Lihat detail ${displayName}`}
-                  onClick={() => onPeek?.({ ...peekBase, tab: "detail" })}
-                  className="flex min-w-0 flex-col items-start gap-0.5 text-left transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <span className="flex min-w-0 max-w-full items-center gap-0.5">
-                    <span className="truncate text-[13px] leading-tight font-medium">
-                      {displayName}
-                    </span>
-                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-                  </span>
-                  <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">
-                    {meta}
-                  </span>
-                </button>
-              ) : (
-                <>
-                  <h3 className="truncate text-[13px] leading-tight font-medium">
-                    {displayName}
-                  </h3>
-                  <p className="truncate text-[10px] leading-tight text-muted-foreground">
-                    {meta}
-                  </p>
-                </>
-              )}
+              <h3 className="truncate text-[13px] leading-tight font-medium">
+                {displayName}
+              </h3>
+              <p className="truncate text-[10px] leading-tight text-muted-foreground">
+                {meta}
+              </p>
               <LineIssues issue={issue} />
             </div>
             <div className="flex shrink-0 items-center gap-1">

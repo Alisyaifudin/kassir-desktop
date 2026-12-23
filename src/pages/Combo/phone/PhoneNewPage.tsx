@@ -42,24 +42,24 @@ function CreateForm({ onCreated }: { onCreated: (id: string) => void }) {
 
 export function PhoneComboLoading() {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4" aria-busy="true" aria-label="Memuat combo">
+    <div className="flex h-full min-h-0 flex-col gap-3 px-3 py-3" aria-busy="true" aria-label="Memuat combo">
       <div className="flex flex-col gap-1.5">
         <Skeleton className="h-4 w-24 rounded" />
-        <Skeleton className="h-11 w-full rounded-md" />
+        <Skeleton className="h-11 w-full rounded-none" />
       </div>
       <div className="flex gap-2">
-        <Skeleton className="h-11 w-28 rounded-md" />
-        <Skeleton className="h-11 flex-1 rounded-xl" />
+        <Skeleton className="h-11 w-28 rounded-none" />
+        <Skeleton className="h-11 flex-1 rounded-none" />
       </div>
-      <Skeleton className="h-11 w-full rounded-md" />
+      <Skeleton className="h-11 w-full rounded-none" />
       <div className="flex flex-1 flex-col gap-2.5">
         {Array.from({ length: 3 }).map((_, index) => (
-          <Skeleton key={index} className="h-28 w-full rounded-2xl" />
+          <Skeleton key={index} className="h-28 w-full rounded-none border border-border" />
         ))}
       </div>
-      <div className="flex items-center justify-between gap-3 border-t pt-3">
+      <div className="flex items-center justify-between gap-3 border-t-2 border-foreground pt-3">
         <Skeleton className="h-10 w-28 rounded" />
-        <Skeleton className="h-11 w-36 rounded-md" />
+        <Skeleton className="h-11 w-36 rounded-none" />
       </div>
     </div>
   );

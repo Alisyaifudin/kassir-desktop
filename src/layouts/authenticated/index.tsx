@@ -11,6 +11,7 @@ import { useSyncFailureToast } from "./use-sync-failure-toast";
 import { useIsPhone } from "~/hooks/use-media-query";
 import { PhoneTopbar } from "~/phone/ui/PhoneTopbar";
 import { PhoneDock } from "~/phone/ui/PhoneDock";
+import { PhoneMainBody } from "~/phone/ui/PhoneMainBody";
 
 export default function Layout() {
   const isPhone = useIsPhone();
@@ -34,9 +35,15 @@ export default function Layout() {
           // and `#root` already use.
           <div className="flex h-dvh flex-col overflow-hidden bg-background">
             {isPhone ? <PhoneTopbar /> : <Topbar />}
-            <div id="main-body" className="flex-1 min-h-0 overflow-y-auto">
-              <Outlet />
-            </div>
+            {isPhone ? (
+              <PhoneMainBody>
+                <Outlet />
+              </PhoneMainBody>
+            ) : (
+              <div id="main-body" className="flex-1 min-h-0 overflow-y-auto">
+                <Outlet />
+              </div>
+            )}
             <BottomRail />
             {isPhone ? <PhoneDock /> : null}
             <Toaster className="toast" />

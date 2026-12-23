@@ -53,6 +53,11 @@ export type ScrollAnchor = {
     /** Slot → the box's scroll offset: `box` for the ledger, `receipt` for the Resi tab. */
     positions: Record<string, number>;
   };
+  /** Phone-only scroll memory: one offset per phone screen/stage/tab slot. */
+  phone: {
+    /** Slot → the box's scroll offset. */
+    positions: Record<string, number>;
+  };
 };
 
 export type ScrollContainer = keyof ScrollAnchor;

@@ -23,6 +23,8 @@ import { rupiah } from "~/components/cart/util-rupiah";
 import { useExtraPresets } from "~/components/cart/use-extra-presets";
 import type { Extra, ExtraPreset } from "~/components/cart/types";
 import { PhoneCurrencyField, PhoneTextField } from "./PhoneFields";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 
 const KIND_LABELS: Record<ValueKind, string> = { number: "Angka", percent: "Persen" };
 
@@ -66,6 +68,8 @@ export function PhoneExtrasStage({
   const [input, setInput] = useState("");
   const [query] = useDebounce(input, SEARCH_DELAY);
   const searchRef = useRef<HTMLInputElement>(null);
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "extras"));
   const livePresets = useExtraPresets();
   const presets = presetOverride ?? livePresets;
   const results = useMemo(() => matchPresets(presets, query), [presets, query]);
@@ -147,7 +151,7 @@ export function PhoneExtrasStage({
             <ChevronRight className="size-3.5 shrink-0" />
           </span>
         </button>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
               <div className="flex flex-col">
                 <div className="flex h-8 items-center justify-between gap-2 border-b border-border bg-card px-2 text-[11px]">
                   <span className="text-muted-foreground select-none">Subtotal Barang</span>

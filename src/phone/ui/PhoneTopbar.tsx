@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { useBack, useLocation } from "~/services/route/react";
-import { usePhoneTitle } from "./PhoneTitle";
+import { usePhoneBackOverride, usePhoneTitle } from "./PhoneTitle";
 
 const EXACT_TITLES: Record<string, string> = {
   "/": "Beranda",
@@ -58,7 +58,9 @@ export function PhoneTopbar() {
   const isHome = clean === "/";
   const dynamicTitle = usePhoneTitle();
   const title = dynamicTitle ?? titleFor(pathname);
-  const back = useBack("/");
+  const routeBack = useBack("/");
+  const backOverride = usePhoneBackOverride();
+  const back = backOverride ?? routeBack;
 
   return (
     <header className="shrink-0 bg-[#38B6E8] pt-[env(safe-area-inset-top)] text-slate-950 dark:bg-[#0E2A44] dark:text-white">

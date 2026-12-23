@@ -7,7 +7,8 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 import { formatDate, formatTime } from "~/lib/date";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
-import { Link } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { Link, useLocation } from "~/services/route/react";
 import { pageData } from "../../data";
 import { useId } from "../../use-id";
 import { type HistoryMode, useHistory } from "../History/use-history";
@@ -59,11 +60,13 @@ function HistoryBody({
 }) {
   const [mode, setMode] = useState<HistoryMode>("all");
   const { events, loading, error, done, loadMore } = useHistory(productId, revision, mode);
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `product:${productId}:history`));
   const modeLabel = mode === "in" ? "masuk" : mode === "out" ? "keluar" : "dipilih";
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-3 py-3">
           <div
             role="group"

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Clock, Plus, Wallet } from "lucide-react";
+import { ChevronRight, Clock, Wallet } from "lucide-react";
 import Redirect from "~/components/Redirect";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
@@ -8,6 +8,8 @@ import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useUser } from "~/hooks/use-user";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { service } from "~/services";
 import type { PocketSummary } from "~/services/money";
@@ -47,8 +49,8 @@ function Screen() {
   const [addOpen, setAddOpen] = useState(false);
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <main className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      <PhoneScrollBox suffix="money-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
         <pageData.Gate
           keys={["pockets"]}
           pulse={<CardsLoading />}
@@ -62,34 +64,18 @@ function Screen() {
           )}
         >
           {({ pockets }) => (
-            <PocketList pockets={pockets} onAdd={() => setAddOpen(true)} />
+            <PocketList pockets={pockets} />
           )}
         </pageData.Gate>
-      </div>
+      </PhoneScrollBox>
 
-      <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <Button
-          type="button"
-          className="min-h-12 w-full rounded-xl"
-          onClick={() => setAddOpen(true)}
-        >
-          <Plus className="size-5" />
-          Tambah kantong
-        </Button>
-      </div>
-
+      <PhoneFabButton label="Tambah kantong" onClick={() => setAddOpen(true)} />
       {addOpen ? <AddPocketSheet onClose={() => setAddOpen(false)} /> : null}
     </main>
   );
 }
 
-function PocketList({
-  pockets,
-  onAdd,
-}: {
-  pockets: PocketSummary[];
-  onAdd: () => void;
-}) {
+function PocketList({ pockets }: { pockets: PocketSummary[] }) {
   const totals = useMemo(() => {
     let positive = 0;
     let negative = 0;
@@ -127,11 +113,7 @@ function PocketList({
           icon={<Wallet className="size-6" />}
           title="Belum ada kantong"
           description="Buat kantong untuk memisahkan uang tunai, bank, atau dompet digital."
-          action={
-            <Button type="button" variant="outline" className="min-h-11" onClick={onAdd}>
-              Tambah kantong
-            </Button>
-          }
+
         />
       ) : (
         <ul className="flex flex-col gap-2">

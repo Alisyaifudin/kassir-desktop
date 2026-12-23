@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Either } from "effect";
-import { Contact, Plus, Trash2 } from "lucide-react";
+import { Contact, Trash2 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { FieldError } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
@@ -10,6 +10,8 @@ import { TextError } from "~/components/TextError";
 import { useMutation } from "~/components/Loader";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { service } from "~/services";
 import type { Social } from "~/services/social";
 import { pageData } from "../data";
@@ -21,8 +23,8 @@ export function PhoneSocialPage() {
 
   return (
     <pageData.Provider sources={{ socials: service.social.get.changes }}>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <PhoneScrollBox suffix="socials-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
           <pageData.Gate
             keys={["socials"]}
             pulse={<Loading />}
@@ -34,41 +36,24 @@ export function PhoneSocialPage() {
               />
             )}
           >
-            {({ socials }) => (
-              <SocialsList socials={socials} onAdd={() => setAddOpen(true)} />
-            )}
+            {({ socials }) => <SocialsList socials={socials} />}
           </pageData.Gate>
-        </div>
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button className="h-11 w-full" onClick={() => setAddOpen(true)}>
-            <Plus className="size-5" />
-            Tambah Kontak
-          </Button>
-        </div>
+        </PhoneScrollBox>
+        <PhoneFabButton label="Tambah Kontak" onClick={() => setAddOpen(true)} />
         <AddSocialSheet open={addOpen} onOpenChange={setAddOpen} />
       </main>
     </pageData.Provider>
   );
 }
 
-function SocialsList({
-  socials,
-  onAdd,
-}: {
-  socials: Social[];
-  onAdd: () => void;
-}) {
+function SocialsList({ socials }: { socials: Social[] }) {
   if (socials.length === 0) {
     return (
       <PhoneEmptyState
         icon={<Contact className="size-6" />}
         title="Belum ada kontak media sosial"
         description="Tambahkan kontak yang akan muncul di struk transaksi."
-        action={
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onAdd}>
-            Tambah Kontak
-          </Button>
-        }
+
       />
     );
   }

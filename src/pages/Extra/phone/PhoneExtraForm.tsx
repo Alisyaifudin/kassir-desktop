@@ -37,11 +37,11 @@ export function PhoneExtraFields({
   disabled: boolean;
 }) {
   return (
-    <section className="flex flex-col overflow-hidden rounded-2xl border bg-card">
-      <div className="border-b px-4 py-3">
+    <section className="flex flex-col border-y border-border bg-card">
+      <div className="border-b border-border px-3 py-2">
         <h2 className="text-base font-semibold">Detail biaya</h2>
       </div>
-      <div className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-3 p-3">
         <form.Field name="name">
           {(field) => (
             <PhoneField label="Nama" htmlFor="phone-extra-name">
@@ -54,7 +54,7 @@ export function PhoneExtraFields({
                 onBlur={field.handleBlur}
                 disabled={disabled}
                 onChange={(event) => field.handleChange(event.currentTarget.value)}
-                className="h-11 w-full min-w-0"
+                className="h-11 w-full min-w-0 rounded-none border-border"
                 required
               />
               <FieldError errors={field.state.meta.errors} className="text-xs" />
@@ -93,7 +93,7 @@ export function PhoneExtraFields({
                       : "Persen dari total berjalan, antara -100 dan 100."
                   }
                 >
-                  <div className="flex min-h-11 min-w-0 items-center gap-1 rounded-md border border-border bg-transparent px-3 shadow-sm focus-within:ring-1 focus-within:ring-ring">
+                  <div className="flex min-h-11 min-w-0 items-center gap-1 rounded-none border border-border bg-background px-3 focus-within:ring-1 focus-within:ring-ring">
                     {kind === "number" ? (
                       <>
                         <span className="shrink-0 text-sm text-muted-foreground">Rp</span>
@@ -127,7 +127,7 @@ export function PhoneExtraFields({
 
         <form.Field name="dual">
           {(field) => (
-            <div className="flex min-h-14 items-center justify-between gap-3 rounded-xl border bg-background/50 p-3">
+            <div className="flex min-h-14 items-center justify-between gap-3 rounded-none border border-border bg-background p-3">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-sm font-medium">Dual</span>
                 <span className="text-xs text-muted-foreground">

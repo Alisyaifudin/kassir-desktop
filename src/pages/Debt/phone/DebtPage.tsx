@@ -10,6 +10,8 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { formatDate } from "~/lib/date";
 import { cn } from "~/lib/utils";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import type { DebtRecord } from "~/services/record";
 import { Link } from "~/services/route/react";
 import { debtSource, pageData } from "../data";
@@ -26,9 +28,11 @@ export function PhoneDebtPage() {
 
 function Screen() {
   const refresh = pageData.useRefresh();
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "debt-list"));
   return (
     <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="mb-3">
           <p className="text-sm text-muted-foreground">
             Pantau dan kelola catatan utang pelanggan

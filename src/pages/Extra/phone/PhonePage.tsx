@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Package, Pencil, Plus, Search as SearchIcon, X } from "lucide-react";
+import { Package, Pencil, Search as SearchIcon, X } from "lucide-react";
 import { useDebouncedCallback } from "use-debounce";
-import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useUser } from "~/hooks/use-user";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
-import { Link } from "~/services/route/react";
+import { PhoneFabLink } from "~/phone/ui/PhoneFab";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { Link, useLocation } from "~/services/route/react";
 import { service } from "~/services";
 import type { Extra } from "~/services/extra";
 import { pageData } from "../data";
@@ -27,13 +28,15 @@ export function PhoneExtrasPage() {
 function Body() {
   const [query, setQuery] = useQuery();
   const role = useUser().role;
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "extras-list"));
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="shrink-0 border-b bg-background px-4 pb-3 pt-3">
+    <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="shrink-0 border-b border-border bg-background px-4 pb-3 pt-3">
         <PhoneSearch query={query} setQuery={setQuery} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
         <pageData.Gate
           keys={["extras"]}
           pulse={<Loading />}
@@ -46,19 +49,12 @@ function Body() {
           )}
         >
           {({ extras }) => (
-            <Rows all={extras} query={query} setQuery={setQuery} />
+            <Rows all={extras} query={query} />
           )}
         </pageData.Gate>
       </div>
       {role === "admin" ? (
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button asChild className="h-11 w-full">
-            <Link to="/extras/new" behavior="push">
-              <Plus className="size-5" />
-              Tambah Biaya Lainnya
-            </Link>
-          </Button>
-        </div>
+        <PhoneFabLink to="/extras/new" label="Tambah biaya lainnya" />
       ) : null}
     </main>
   );
@@ -124,15 +120,7 @@ function PhoneSearch({
   );
 }
 
-function Rows({
-  all,
-  query,
-  setQuery,
-}: {
-  all: Extra[];
-  query: string;
-  setQuery: (value: string) => void;
-}) {
+function Rows({ all, query }: { all: Extra[]; query: string }) {
   const extras = useFilterExtras(all);
   const filtered = query.trim() !== "";
 
@@ -146,24 +134,7 @@ function Rows({
             ? `Tidak ada preset untuk “${query.trim()}”.`
             : "Tambahkan biaya di luar harga barang seperti ongkir atau kemasan."
         }
-        action={
-          filtered ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-2 min-h-11"
-              onClick={() => setQuery("")}
-            >
-              Reset pencarian
-            </Button>
-          ) : (
-            <Button asChild variant="outline" className="mt-2 min-h-11">
-              <Link to="/extras/new" behavior="push">
-                Tambah biaya lainnya
-              </Link>
-            </Button>
-          )
-        }
+
       />
     );
   }
@@ -175,14 +146,7 @@ function Rows({
           <span className="min-w-0 truncate">
             {extras.length} hasil untuk “{query.trim()}”
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 shrink-0 px-3 text-sm"
-            onClick={() => setQuery("")}
-          >
-            Reset
-          </Button>
+          <span className="shrink-0">{all.length} preset</span>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -195,38 +159,32 @@ function Rows({
         {extras.map((extra) => (
           <li
             key={extra.id}
-            className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3"
+            className="relative flex min-w-0 items-start gap-3 rounded-2xl border border-border bg-card p-3"
           >
-            <Link
-              to={`/extras/${extra.id}`}
-              behavior="push"
-              aria-label={`Ubah ${extra.name}`}
-              className="flex min-w-0 flex-1 items-center gap-2"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="line-clamp-2 break-words text-sm font-medium">
-                  {extra.name}
+            <div className="flex min-w-0 flex-1 flex-col gap-1 pr-10">
+              <span className="line-clamp-2 break-words text-sm font-medium">
+                {extra.name}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-none bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                  {KIND_LABEL[extra.kind]}
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                    {KIND_LABEL[extra.kind]}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {extraImpactLabel(extra)}
-                  </span>
-                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  {extraImpactLabel(extra)}
+                </span>
               </div>
-              <span className="shrink-0 text-sm font-semibold tabular-nums">
+              <span className="text-sm font-semibold tabular-nums">
                 {extraValueText(extra)}
               </span>
-            </Link>
+            </div>
             <Link
               to={`/extras/${extra.id}`}
               behavior="push"
               aria-label={`Ubah ${extra.name}`}
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title="Ubah"
+              className="absolute top-2 right-2 flex size-11 items-center justify-center rounded-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <Pencil className="size-4" />
+              <Pencil className="size-5" />
             </Link>
           </li>
         ))}
@@ -238,16 +196,19 @@ function Rows({
 function Loading() {
   return (
     <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat biaya lainnya">
-      <Skeleton className="h-4 w-40 rounded" />
-      <div className="flex flex-col gap-2.5">
+      <Skeleton className="h-4 w-40 rounded-none" />
+      <div className="flex flex-col gap-2">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
+          <div
+            key={index}
+            className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3"
+          >
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-2/3 rounded" />
-              <Skeleton className="h-4 w-28 rounded-full" />
+              <Skeleton className="h-4 w-2/3 rounded-none" />
+              <Skeleton className="h-4 w-28 rounded-none" />
             </div>
-            <Skeleton className="h-4 w-16 rounded" />
-            <Skeleton className="size-11 rounded-xl" />
+            <Skeleton className="h-4 w-16 rounded-none" />
+            <Skeleton className="size-11 rounded-none" />
           </div>
         ))}
       </div>

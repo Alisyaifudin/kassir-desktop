@@ -1,4 +1,4 @@
-import { Layers, Plus, X } from "lucide-react";
+import { ChevronDown, Layers, Plus, X } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { cn } from "~/lib/utils";
@@ -11,36 +11,22 @@ export type PhoneTabItem = {
   subtitle: string;
 };
 
-/** The phone tab bar: a 48px `+` and the active tab card that opens the sheet. */
+/** The phone tab bar: the active tab selector that opens the tab sheet. */
 export function PhoneCartTabsBar({
   count,
   title,
   loading = false,
   onOpenSheet,
-  onCreate,
   compact = false,
 }: {
   count: number;
   title: string;
   loading?: boolean;
   onOpenSheet: () => void;
-  onCreate: () => void;
   compact?: boolean;
 }) {
   return (
     <div className="flex shrink-0 items-center">
-      <Button
-        type="button"
-        aria-label="Draft baru"
-        title="Draft baru"
-        onClick={onCreate}
-        className={cn(
-          "shrink-0 rounded-none border border-foreground bg-foreground p-0 text-background hover:bg-foreground/90",
-          compact ? "size-11" : "size-12",
-        )}
-      >
-        <Plus className={compact ? "size-5" : "size-6"} />
-      </Button>
       <button
         type="button"
         aria-label={`Tab transaksi (${count} tab)`}
@@ -72,9 +58,9 @@ export function PhoneCartTabsBar({
         >
           {loading ? "…" : `${count} tab`}
         </span>
-        <X
+        <ChevronDown
           aria-hidden="true"
-          className={cn("shrink-0 text-muted-foreground", compact ? "size-4" : "size-5")}
+          className="size-4 shrink-0 text-muted-foreground"
         />
       </button>
     </div>

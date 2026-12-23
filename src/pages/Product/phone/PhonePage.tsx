@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "~/services/route/react";
+import { Link, useLocation } from "~/services/route/react";
 import {
   ArrowDown,
   ArrowUp,
@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ExternalLink,
   Package,
-  Plus,
   Search as SearchIcon,
   SlidersHorizontal,
   X,
@@ -28,6 +27,8 @@ import { SEARCH_DELAY } from "~/lib/constants";
 import { cn } from "~/lib/utils";
 import { rupiah } from "~/components/cart/util-rupiah";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabLink } from "~/phone/ui/PhoneFab";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { service } from "~/services";
 import type { Category } from "~/services/category";
 import type { Product } from "~/services/product";
@@ -62,11 +63,13 @@ export function PhoneProductsPage() {
 function List() {
   const { state, set } = useListState();
   const role = useUser().role;
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "products-list"));
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden">
+    <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
       <Toolbar state={state} set={set} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
         <pageData.Gate
           keys={["products", "categories"]}
           pulse={<Loading />}
@@ -83,16 +86,7 @@ function List() {
           )}
         </pageData.Gate>
       </div>
-      {role === "admin" ? (
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button asChild className="h-11 w-full">
-            <Link to="/products/new" behavior="push">
-              <Plus className="size-5" />
-              Tambah produk
-            </Link>
-          </Button>
-        </div>
-      ) : null}
+      {role === "admin" ? <PhoneFabLink to="/products/new" label="Tambah produk" /> : null}
     </main>
   );
 }

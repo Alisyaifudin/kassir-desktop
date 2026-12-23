@@ -8,6 +8,7 @@ import { useMutation, useStream } from "~/components/Loader";
 import { useUser } from "~/hooks/use-user";
 import { generateId } from "~/lib/random";
 import { capitalize } from "~/lib/utils";
+import { MODE_NAMES } from "~/lib/constants";
 import { useDraftId } from "~/pages/cart/use-cart-query";
 import { service } from "~/services";
 import type { RecordAdjustmentInput } from "~/services/record";
@@ -17,6 +18,7 @@ import { rupiah } from "~/components/cart/util-rupiah";
 import {
   PhoneCheckoutFooter,
   PhoneConfirmSheet,
+  PhoneStageNav,
 } from "~/components/cart/phone/PhoneCheckout";
 import {
   PhoneCartTabsBar,
@@ -26,12 +28,22 @@ import {
 import { PhoneNoteRow } from "~/components/cart/phone/PhoneCartInfo";
 import { PhoneCurrencyField, PhoneTextField } from "~/components/cart/phone/PhoneFields";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import {
   PhoneModeSwitch,
   PhoneTransactionComplete,
   PhoneTransactionLoading,
   PhoneTransactionMethodFields,
 } from "./phone-parts";
+
+const STAGES = ["entry", "payment"] as const;
+type Stage = (typeof STAGES)[number];
+
+const STAGE_LABELS: Record<Stage, string> = {
+  entry: "Entri",
+  payment: "Pembayaran",
+};
 
 /** A tab belongs to this screen when its flag carries the adjustment bit. */
 function isAdjustmentTab(draft: Draft): boolean {
@@ -66,7 +78,7 @@ function PhoneTransactionStream({ onRetry }: { onRetry: () => void }) {
   if (res.type === "error") {
     return (
       <main className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">
           <PhoneErrorState
             title="Gagal memuat transaksi"
             description="Daftar transaksi manual gagal dimuat."
@@ -88,7 +100,7 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
   const [complete, setComplete] = useState<{ recordId: string; total: Decimal } | null>(null);
   const [tabsOpen, setTabsOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Draft | null>(null);
-  const [forceShowLines, setForceShowLines] = useState(false);
+  const [stage, setStage] = useState<Stage>("entry");
   const creating = useRef(false);
 
   const active = drafts.find((draft) => draft.id === draftId) ?? drafts[0] ?? null;
@@ -97,12 +109,20 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
   const totalNumber = total.toNumber();
   const methodId = active?.methods[0]?.methodId ?? null;
   const meaningfulCount = extras.filter((line) => !isBlankLine(line)).length;
-  const showLines = meaningfulCount > 0 || forceShowLines;
   const tabTitle = active?.title.trim() === "" || active === null ? "Transaksi Baru" : active.title;
+  const modeLabel = active === null ? "" : MODE_NAMES[active.mode];
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(
+    phoneSlot(pathname, search, `transaction:${active?.id ?? "new"}:${stage}`),
+  );
 
   const { pending, mutate } = useMutation((input: RecordAdjustmentInput) =>
     service.record.add.adjustment(input),
   );
+
+  useEffect(() => {
+    setStage("entry");
+  }, [active?.id]);
 
   // This screen always has a tab to type into. It is created once the stream
   // reports none — after a commit deleted the last one, too.
@@ -126,8 +146,6 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
   useEffect(() => {
     if (active === null || extras.length > 0) return;
     run(service.transaction.extras.set(active.id, [blankLine()]));
-    // `active` is a new object on every stream emission; the id and the row count
-    // are what decide whether there is anything to seed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.id, extras.length]);
 
@@ -167,15 +185,9 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
     if (active === null) return;
     if (extras.length === 0) {
       setExtras([blankLine()]);
-      setForceShowLines(true);
-      return;
-    }
-    if (extras.every(isBlankLine) && !forceShowLines) {
-      setForceShowLines(true);
       return;
     }
     setExtras([...extras, blankLine()]);
-    setForceShowLines(true);
   }
 
   function patchLine(id: string, next: Partial<DraftExtra>) {
@@ -188,24 +200,9 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
     if (extras.length === 1) {
       const only = extras[0];
       if (only !== undefined) setExtras([{ ...only, name: "", value: 0 }]);
-      setForceShowLines(false);
       return;
     }
-    const next = extras.filter((extra) => extra.id !== id);
-    setExtras(next);
-    if (next.every(isBlankLine)) setForceShowLines(false);
-  }
-
-  function setTransactionName(name: string) {
-    if (active === null) return;
-    const first = extras[0];
-    if (first === undefined) {
-      setExtras([{ ...blankLine(), name }]);
-      setForceShowLines(true);
-      return;
-    }
-    patchLine(first.id, { name });
-    if (name.trim() !== "") setForceShowLines(true);
+    setExtras(extras.filter((extra) => extra.id !== id));
   }
 
   function setMethod(nextMethodId: string) {
@@ -254,6 +251,7 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
       return;
     }
     setComplete({ recordId: result.right, total });
+    setStage("entry");
     // The tab has become a record; its working state is spent.
     run(service.transaction.delete.byId(active.id));
   }
@@ -272,6 +270,13 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
     };
   });
 
+  const entryReason = extras.every(isBlankLine)
+    ? "Tambah minimal satu baris untuk transaksi."
+    : !total.gt(0)
+      ? "Total masih Rp0."
+      : null;
+  const entryDisabled = entryReason !== null;
+
   const disabledReason = pending
     ? "Menyimpan transaksi…"
     : methodId === null
@@ -281,140 +286,170 @@ function PhoneScreen({ drafts }: { drafts: Draft[] }) {
           ? "Tambah minimal satu baris untuk transaksi."
           : "Total masih Rp0."
         : null;
-  const primaryDisabled = !total.gt(0) || methodId === null || pending;
+  const primaryDisabled = pending || methodId === null || !total.gt(0);
 
   return (
     <main className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="shrink-0 px-4 pt-3">
+      <div className="flex shrink-0 flex-col">
         <PhoneCartTabsBar
           count={drafts.length}
           title={tabTitle}
           loading={active === null}
           onOpenSheet={() => setTabsOpen(true)}
-          onCreate={addTab}
+        />
+        <PhoneStageNav
+          stages={STAGES}
+          value={stage}
+          labels={STAGE_LABELS}
+          onChange={setStage}
+          className="grid-cols-2 border-b border-border"
         />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-3 pb-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {active === null ? (
           <PhoneTransactionLoading />
-        ) : (
-          <>
+        ) : stage === "entry" ? (
+          <div className="flex flex-col pb-3">
             <PhoneModeSwitch
               value={active.mode}
               onChange={(mode) => run(service.transaction.set.mode(active.id, mode))}
             />
-
-            <section aria-label="Detail transaksi" className="flex flex-col gap-3">
+            <section aria-label="Baris transaksi" className="flex flex-col gap-2 px-3 py-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Detail transaksi</h2>
-                <span className="truncate text-xs text-muted-foreground">
-                  Kasir · {cashier}
-                </span>
-              </div>
-
-              <PhoneTextField
-                label="Nama transaksi"
-                value={extras[0]?.name ?? ""}
-                placeholder="Nama transaksi"
-                onCommit={setTransactionName}
-              />
-
-              <PhoneTransactionMethodFields value={methodId} onChange={setMethod} />
-
-              <PhoneNoteRow
-                value={active.note}
-                description="Untuk transaksi ini; ikut tersimpan di transaksi."
-                onSave={(note) => run(service.transaction.set.note(active.id, note))}
-              />
-            </section>
-
-            <section aria-label="Baris transaksi" className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 px-0.5">
                 <h2 className="text-sm font-semibold">Baris transaksi</h2>
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {meaningfulCount} baris
                 </span>
               </div>
 
-              {meaningfulCount === 0 && !forceShowLines ? (
-                <div className="flex flex-col items-center gap-1 rounded-2xl border border-dashed bg-card px-4 py-6 text-center">
-                  <p className="text-sm font-medium">Belum ada baris</p>
-                  <p className="text-xs text-muted-foreground">
-                    Tambahkan minimal satu baris agar transaksi bisa disimpan.
-                  </p>
-                </div>
-              ) : null}
+              <div className="flex flex-col gap-1">
+                {extras.map((line, index) => (
+                  <article
+                    key={line.id}
+                    role="group"
+                    aria-label={`Baris transaksi ${index + 1}`}
+                    className="flex flex-col gap-2 rounded-none border border-border bg-card p-2 text-card-foreground"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold select-none">
+                        Baris {index + 1}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-9 min-h-9 min-w-9 shrink-0 rounded-none border border-destructive p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Hapus baris ${index + 1}`}
+                        title="Hapus baris"
+                        onClick={() => removeLine(line.id)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
 
-              {showLines ? (
-                <div className="flex flex-col gap-2">
-                  {extras.map((line, index) => (
-                    <article
-                      key={line.id}
-                      role="group"
-                      aria-label={`Baris transaksi ${index + 1}`}
-                      className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-card-foreground"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold select-none">
-                          Baris {index + 1}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-11 shrink-0 rounded-xl border-destructive/40 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={`Hapus baris ${index + 1}`}
-                          title="Hapus baris"
-                          onClick={() => removeLine(line.id)}
-                        >
-                          <Trash2 className="size-5" />
-                          <span>Hapus</span>
-                        </Button>
+                    <div className="flex items-end gap-2">
+                      <div className="min-w-0 flex-1">
+                        <PhoneTextField
+                          label="Nama"
+                          value={line.name}
+                          placeholder="Nama transaksi"
+                          compact
+                          onCommit={(raw) => patchLine(line.id, { name: raw })}
+                        />
                       </div>
-
-                      <PhoneTextField
-                        label="Nama"
-                        value={line.name}
-                        placeholder="Nama transaksi"
-                        onCommit={(raw) => patchLine(line.id, { name: raw })}
-                      />
-
-                      <PhoneCurrencyField
-                        label="Nilai"
-                        value={line.value}
-                        allowNegative
-                        placeholder="Rp0"
-                        onValueChange={(value) => patchLine(line.id, { value })}
-                      />
-                    </article>
-                  ))}
-                </div>
-              ) : null}
+                      <div className="w-[120px] shrink-0">
+                        <PhoneCurrencyField
+                          label="Nilai"
+                          value={line.value}
+                          allowNegative
+                          compact
+                          placeholder="Rp0"
+                          onValueChange={(value) => patchLine(line.id, { value })}
+                        />
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
 
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 w-full rounded-xl border-primary text-primary"
+                className="h-10 min-h-10 w-full rounded-none border border-border text-xs"
                 onClick={addLine}
               >
-                <Plus className="size-5" />
+                <Plus className="size-4" />
                 Tambah baris
               </Button>
             </section>
-          </>
+          </div>
+        ) : (
+          <div className="flex flex-col pb-3">
+            <section
+              aria-label="Ringkasan transaksi"
+              className="flex items-center justify-between gap-2 border-y border-border bg-card px-3 py-2"
+            >
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[10px] leading-none text-muted-foreground">Ringkasan</span>
+                <span className="truncate text-[10px] leading-tight text-muted-foreground">
+                  Kasir {cashier} · {modeLabel} · {meaningfulCount} baris
+                </span>
+              </div>
+              <span className="shrink-0 text-base font-semibold tabular-nums">
+                {rupiah(total, 0)}
+              </span>
+            </section>
+
+            <section
+              aria-label="Pembayaran"
+              className="mt-1 flex flex-col border-x border-b border-border border-t-2 border-foreground bg-card text-card-foreground"
+            >
+              <div className="flex h-8 items-center justify-between gap-2 border-b-2 border-foreground px-2">
+                <h2 className="text-[13px] font-semibold">Pembayaran</h2>
+                <span className="text-[10px] text-muted-foreground tabular-nums">
+                  {active.methods.length} metode
+                </span>
+              </div>
+              <div className="flex flex-col gap-2 p-2">
+                <PhoneTransactionMethodFields value={methodId} onChange={setMethod} />
+                <PhoneNoteRow
+                  compact
+                  value={active.note}
+                  description="Untuk transaksi ini; ikut tersimpan di transaksi."
+                  onSave={(note) => run(service.transaction.set.note(active.id, note))}
+                />
+              </div>
+            </section>
+          </div>
         )}
       </div>
 
-      <PhoneCheckoutFooter
-        stacked
-        ariaLabel="Simpan transaksi"
-        total={total}
-        label="Total"
-        primaryLabel={pending ? "Menyimpan..." : "Simpan"}
-        primaryDisabled={primaryDisabled}
-        disabledReason={disabledReason}
-        onPrimary={() => void submit()}
-      />
+      {stage === "entry" ? (
+        <PhoneCheckoutFooter
+          compact
+          ariaLabel="Langkah transaksi"
+          total={total}
+          label="Total"
+          primaryLabel="Lanjut"
+          primaryDisabled={entryDisabled}
+          disabledReason={entryReason}
+          onPrimary={() => setStage("payment")}
+        />
+      ) : (
+        <PhoneCheckoutFooter
+          compact
+          ariaLabel="Simpan transaksi"
+          total={total}
+          label="Total"
+          primaryLabel={pending ? "Menyimpan..." : "Simpan"}
+          primaryDisabled={primaryDisabled}
+          disabledReason={disabledReason}
+          onBack={() => setStage("entry")}
+          backLabel="Sebelumnya"
+          onPrimary={() => void submit()}
+        />
+      )}
 
       <PhoneTabsSheet
         open={tabsOpen}

@@ -104,7 +104,10 @@ export function PhoneSegmented<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={cn("flex w-full min-w-0 gap-1 rounded-xl bg-muted p-1", className)}
+      className={cn(
+        "flex w-full min-w-0 divide-x divide-border border border-border bg-background",
+        className,
+      )}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -115,10 +118,10 @@ export function PhoneSegmented<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "min-h-11 min-w-0 flex-1 rounded-lg px-2 text-sm font-medium transition-colors",
+              "h-10 min-h-10 min-w-0 flex-1 px-2 text-xs font-medium transition-colors",
               active
-                ? "bg-foreground text-background shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
+                ? "bg-foreground text-background"
+                : "bg-background text-muted-foreground hover:text-foreground",
             )}
           >
             {option.label}

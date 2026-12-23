@@ -15,10 +15,12 @@ const seed = {
 };
 
 let testDb: Awaited<ReturnType<typeof freshTill>>["db"];
+let testStorage: Awaited<ReturnType<typeof freshTill>>["storage"];
 
 beforeEach(async () => {
   const fresh = await freshTill(seed);
   testDb = fresh.db;
+  testStorage = fresh.storage;
 });
 
 function LocationProbe() {
@@ -35,6 +37,15 @@ function renderList(entry: string) {
           element={
             <>
               <PhoneProductsPage />
+              <LocationProbe />
+            </>
+          }
+        />
+        <Route
+          path="/products/new"
+          element={
+            <>
+              <div>Produk baru</div>
               <LocationProbe />
             </>
           }
@@ -116,6 +127,43 @@ describe("phone product list", () => {
     expect(screen.getByText("1 produk")).toBeTruthy();
     const list = screen.getByRole("list", { name: "Daftar produk" });
     expect(within(list).getByRole("link", { name: "Buka Kopi Susu" })).toBeTruthy();
+  });
+
+  test("admin gets a 56px bottom-right FAB with list clearance and no bottom bar", async () => {
+    renderList("/products");
+    await waitFor(() => expect(screen.getByText("Kopi Susu")).toBeTruthy());
+    const fab = screen.getByRole("link", { name: "Tambah produk" });
+    expect(fab.getAttribute("href")).toBe("/products/new");
+    expect(fab.getAttribute("title")).toBe("Tambah produk");
+    expect(fab.className).toContain("absolute");
+    expect(fab.className).toContain("right-3");
+    expect(fab.className).toContain("bottom-3");
+    expect(fab.className).toContain("z-20");
+    expect(fab.className).toContain("size-14");
+    expect(fab.className).toContain("rounded-full");
+    expect(fab.className).not.toContain("rounded-none");
+    expect(fab.className).toContain("bg-foreground");
+    expect(fab.className).toContain("border-foreground");
+    expect(fab.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByText("Tambah produk")).toBeNull();
+
+    const main = fab.closest("main")!;
+    expect(main.className).toContain("relative");
+    const scroll = main.querySelector(".overflow-y-auto");
+    expect(scroll?.className).toContain("pb-20");
+    expect(main.querySelector(".shrink-0.border-t")).toBeNull();
+
+    fireEvent.click(fab);
+    await waitFor(() => expect(screen.getByText("Produk baru")).toBeTruthy());
+    expect(screen.getByTestId("pathname").textContent).toBe("/products/new");
+  });
+
+  test("non-admin does not get the FAB", async () => {
+    testStorage.entries.set("user", { id: "c1", name: "Raisya", role: "user" });
+    renderList("/products");
+    await waitFor(() => expect(screen.getByText("Kopi Susu")).toBeTruthy());
+    expect(screen.queryByRole("link", { name: "Tambah produk" })).toBeNull();
+    expect(screen.queryByText("Tambah produk")).toBeNull();
   });
 
   test("card text is selectable and only the ExternalLink button opens detail", async () => {

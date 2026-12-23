@@ -28,7 +28,8 @@ import { capitalize, cn } from "~/lib/utils";
 import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
-import { useNavigate, useSearchParams } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
+import { useLocation, useNavigate, useSearchParams } from "~/services/route/react";
 import type { Method } from "~/services/method";
 import type { Record as RecordModel } from "~/services/record";
 import { pageData, recordsSource } from "../data";
@@ -121,9 +122,9 @@ function Screen() {
       >
         <fieldset
           disabled={busy}
-          className="m-0 min-w-0 shrink-0 space-y-2 border-0 border-b bg-background px-4 pt-3 pb-2"
+          className="m-0 min-w-0 shrink-0 border-0 bg-background"
         >
-          <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/40 p-1">
+          <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
             {(["incoming", "outcoming"] as const).map((next) => (
               <Button
                 key={next}
@@ -132,10 +133,10 @@ function Screen() {
                 aria-pressed={mode === next}
                 onClick={() => setMode(next)}
                 className={cn(
-                  "min-h-11 rounded-lg font-semibold shadow-none hover:bg-transparent",
+                  "h-11 min-h-11 rounded-none px-2 text-xs font-semibold shadow-none hover:bg-transparent",
                   mode === next
-                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                    : "text-muted-foreground",
+                    ? "bg-foreground text-background hover:bg-foreground/90"
+                    : "bg-background text-muted-foreground hover:text-foreground",
                 )}
               >
                 {MODE_NAMES[next]}
@@ -143,7 +144,7 @@ function Screen() {
             ))}
           </div>
 
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-stretch border-b border-border bg-background">
             <div className="relative flex min-w-0 flex-1 items-center">
               <SearchIcon
                 aria-hidden="true"
@@ -159,14 +160,14 @@ function Screen() {
                 }}
                 placeholder="Cari kasir, barang, catatan..."
                 aria-label="Cari transaksi"
-                className="min-h-11 w-full min-w-0 rounded-xl pl-10 pr-11"
+                className="h-11 min-h-11 w-full min-w-0 rounded-none border-0 border-border bg-transparent pl-10 pr-11 shadow-none focus-visible:ring-0"
               />
               {queryInput !== "" ? (
                 <button
                   type="button"
                   aria-label="Hapus pencarian"
                   onClick={clearSearch}
-                  className="absolute right-1 flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                  className="absolute right-0 flex size-11 items-center justify-center text-muted-foreground"
                 >
                   <X className="size-5" />
                 </button>
@@ -174,29 +175,32 @@ function Screen() {
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
               aria-label="Pencarian komprehensif"
               title="Pencarian komprehensif"
-              className="size-11 shrink-0 rounded-xl"
+              className="size-11 shrink-0 rounded-none border-l border-border bg-background p-0 hover:bg-accent"
               onClick={() => navigate("/records/search", { behavior: "push" })}
             >
               <FolderSearch className="size-5" />
             </Button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border px-2 py-1.5">
+            <div className="flex min-w-0 items-center gap-1">
               <Button
                 type="button"
                 variant={filter.activeCount > 0 ? "default" : "outline"}
-                className="min-h-11 rounded-xl px-3"
+                className={cn(
+                  "h-10 min-h-10 shrink-0 gap-1 rounded-none border border-border px-2 text-xs",
+                  filter.activeCount > 0 && "bg-foreground text-background hover:bg-foreground/90",
+                )}
                 onClick={() => setFilterOpen(true)}
               >
                 <SlidersHorizontal className="size-4" />
                 Filter
                 {filter.activeCount > 0 ? (
-                  <span className="rounded-full bg-background/25 px-1.5 text-xs tabular-nums">
+                  <span className="rounded-none bg-background/25 px-1 text-[10px] tabular-nums">
                     {filter.activeCount}
                   </span>
                 ) : null}
@@ -207,14 +211,14 @@ function Screen() {
                   variant="ghost"
                   size="icon"
                   aria-label="Hapus filter"
-                  className="size-11"
+                  className="size-10 shrink-0 rounded-none p-0"
                   onClick={filter.clear}
                 >
                   <X className="size-5" />
                 </Button>
               ) : null}
             </div>
-            <div role="row" className="flex items-center gap-1" aria-label="Urutkan transaksi">
+            <div role="row" className="flex shrink-0 items-center gap-1" aria-label="Urutkan transaksi">
               {(["time", "total"] as const).map((next) => {
                 const active = order === next;
                 const label = next === "time" ? "Waktu" : "Total";
@@ -233,7 +237,10 @@ function Screen() {
                       variant={active ? "default" : "outline"}
                       aria-pressed={active}
                       aria-label={`Urutkan menurut ${label}${direction}`}
-                      className="min-h-11 gap-1 rounded-xl"
+                      className={cn(
+                        "h-10 min-h-10 gap-1 rounded-none border border-border px-2 text-xs",
+                        active && "bg-foreground text-background hover:bg-foreground/90",
+                      )}
                       onClick={() => sortBy(next)}
                     >
                       {label}
@@ -251,7 +258,7 @@ function Screen() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl border bg-background p-1">
+          <div className="flex min-w-0 items-stretch border-b border-border bg-background">
             <DayStep />
           </div>
         </fieldset>
@@ -289,7 +296,6 @@ function Screen() {
                   clearSearch();
                   filter.clear();
                 }}
-                onSearch={() => navigate("/records/search", { behavior: "push" })}
               />
             )}
           </pageData.Gate>
@@ -320,7 +326,7 @@ function DayStep() {
         variant="ghost"
         size="icon"
         aria-label="Hari sebelumnya"
-        className="size-11 shrink-0 rounded-lg"
+        className="size-11 shrink-0 rounded-none p-0"
         onClick={() => setTime(yesterday)}
       >
         <ChevronLeft className="size-5" />
@@ -328,7 +334,7 @@ function DayStep() {
       <PhoneCalendar
         time={time}
         setTime={(next) => setTime(next)}
-        className="min-h-11 min-w-0 flex-1 justify-between rounded-lg border-0 bg-transparent px-2 shadow-none hover:bg-muted/50"
+        className="min-h-11 min-w-0 flex-1 justify-between rounded-none border-0 bg-transparent px-2 text-xs shadow-none hover:bg-muted/50"
       >
         <span className="min-w-0 truncate text-center font-medium">
           {formatDate(time, "long")}
@@ -339,7 +345,7 @@ function DayStep() {
         variant="ghost"
         size="icon"
         aria-label="Hari berikutnya"
-        className="size-11 shrink-0 rounded-lg"
+        className="size-11 shrink-0 rounded-none p-0"
         onClick={() => setTime(tomorrow)}
       >
         <RowChevron className="size-5" />
@@ -358,7 +364,6 @@ function PhoneRecordsBody({
   onSelect,
   query,
   onReset,
-  onSearch,
 }: {
   records: RecordModel[];
   mode: "incoming" | "outcoming";
@@ -369,9 +374,9 @@ function PhoneRecordsBody({
   onSelect: (id: string) => void;
   query: string;
   onReset: () => void;
-  onSearch: () => void;
 }) {
-  const [day] = useTime();
+  const { pathname: recPathname, search: recSearch } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(recPathname, recSearch, "records-list"));
   const filtered = useMemo(
     () => records.filter((record) => record.mode === mode && matchesMethod(record, selection)),
     [records, mode, selection],
@@ -407,14 +412,16 @@ function PhoneRecordsBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div className="mb-2 flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          <span>
-            {formatDate(day.time, "long")}
-          </span>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
           <span role="status" className="tabular-nums">
             {sorted.length} transaksi
           </span>
+          {sorted.length > 0 ? (
+            <span className="tabular-nums">
+              1–{sorted.length}
+            </span>
+          ) : null}
         </div>
 
         {sorted.length === 0 ? (
@@ -435,7 +442,7 @@ function PhoneRecordsBody({
             }
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1">
             {sorted.map((record) => {
               const lines = linesById.get(record.id) ?? [];
               const isSelected = selected === record.id;
@@ -449,7 +456,7 @@ function PhoneRecordsBody({
                     aria-pressed={isSelected}
                     onClick={() => onSelect(record.id)}
                     className={cn(
-                      "flex min-h-16 w-full min-w-0 flex-col gap-2 rounded-2xl border bg-card p-3 text-left shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      "flex min-h-16 w-full min-w-0 flex-col gap-1.5 rounded-none border border-border bg-card p-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                       isSelected && "border-primary bg-primary/5",
                       record.isCredit && "border-destructive/50",
                     )}
@@ -464,12 +471,12 @@ function PhoneRecordsBody({
                             {formatTime(record.date)}
                           </span>
                           {record.isCredit ? (
-                            <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+                            <span className="shrink-0 rounded-none bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">
                               Kredit
                             </span>
                           ) : null}
                         </span>
-                        <span className="min-w-0 truncate text-sm text-muted-foreground">
+                        <span className="min-w-0 truncate text-xs text-muted-foreground">
                           {subtitle}
                         </span>
                       </span>
@@ -481,11 +488,11 @@ function PhoneRecordsBody({
                       </span>
                     </span>
                     {lines.length > 0 ? (
-                      <span className="flex flex-wrap gap-1.5">
+                      <span className="flex flex-wrap gap-1">
                         {lines.map((line) => (
                           <span
                             key={line.key}
-                            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground"
+                            className="inline-flex items-center gap-1 rounded-none bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground"
                           >
                             <span
                               aria-hidden="true"
@@ -502,7 +509,7 @@ function PhoneRecordsBody({
                         ))}
                       </span>
                     ) : record.isCredit ? (
-                      <span className="w-fit rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+                      <span className="w-fit rounded-none bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
                         Belum dibayar
                       </span>
                     ) : null}
@@ -514,18 +521,18 @@ function PhoneRecordsBody({
         )}
 
         {methodTotals.length > 0 ? (
-          <section className="mt-3 rounded-2xl border bg-card p-3 shadow-sm">
+          <section className="mt-1 rounded-none border border-border bg-card p-2">
             <div className="mb-1 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Total per metode</h3>
-              <span className="text-xs text-muted-foreground">
+              <h3 className="text-xs font-semibold">Total per metode</h3>
+              <span className="text-[10px] text-muted-foreground">
                 {methodTotals.length} metode
               </span>
             </div>
-            <dl className="flex flex-col divide-y">
+            <dl className="flex flex-col divide-y divide-border">
               {methodTotals.map((method) => (
                 <div
                   key={method.label}
-                  className="flex items-center justify-between gap-3 py-1.5 text-sm"
+                  className="flex items-center justify-between gap-3 py-1.5 text-xs"
                 >
                   <dt className="min-w-0 truncate">{method.label}</dt>
                   <dd className="shrink-0 tabular-nums">
@@ -538,23 +545,15 @@ function PhoneRecordsBody({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-foreground bg-background px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
         <div className="flex min-w-0 flex-col">
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[10px] leading-tight text-muted-foreground">
             Total {MODE_NAMES[mode]} · {sorted.length} transaksi
           </span>
-          <span className="text-lg font-bold tabular-nums">
+          <span className="text-base leading-tight font-bold tabular-nums">
             Rp{total.toLocaleString("id-ID")}
           </span>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 shrink-0"
-          onClick={onSearch}
-        >
-          Cari lanjutan
-        </Button>
       </div>
     </div>
   );
@@ -567,24 +566,23 @@ function PhoneRecordsLoading() {
       aria-label="Memuat riwayat"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="min-h-0 flex-1 space-y-2 px-4 py-3">
+      <div className="min-h-0 flex-1 space-y-1 px-3 py-2">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-2xl border bg-card p-3 shadow-sm">
+          <div key={index} className="rounded-none border border-border bg-card p-2.5">
             <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-28 rounded-none" />
+              <Skeleton className="h-4 w-20 rounded-none" />
             </div>
-            <Skeleton className="mt-2 h-3 w-40" />
-            <Skeleton className="mt-3 h-5 w-24 rounded-full" />
+            <Skeleton className="mt-2 h-3 w-40 rounded-none" />
+            <Skeleton className="mt-2 h-4 w-24 rounded-none" />
           </div>
         ))}
       </div>
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-foreground px-3 py-2">
         <div className="flex flex-col gap-1">
-          <Skeleton className="h-3 w-24" />
-          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-3 w-24 rounded-none" />
+          <Skeleton className="h-5 w-28 rounded-none" />
         </div>
-        <Skeleton className="h-11 w-28" />
       </div>
     </div>
   );
@@ -673,8 +671,8 @@ function PhoneFilterGroup({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-2xl border p-3",
-        active ? "border-primary/40 bg-primary/5" : "border-border bg-card",
+        "flex flex-col gap-2 rounded-none border p-2",
+        active ? "border-primary bg-primary/5" : "border-border bg-card",
       )}
     >
       <button
@@ -683,9 +681,9 @@ function PhoneFilterGroup({
         aria-checked={state === "indeterminate" ? "mixed" : state}
         onClick={onToggleKind}
         className={cn(
-          "flex min-h-11 items-center gap-2 rounded-full border px-3 text-left text-sm font-medium",
+          "flex min-h-11 items-center gap-2 rounded-none border px-2 text-left text-xs font-medium",
           state === true
-            ? "border-transparent bg-primary text-primary-foreground"
+            ? "border-primary bg-primary text-primary-foreground"
             : state === "indeterminate"
               ? "border-primary/40 bg-primary/10 text-primary"
               : "border-border bg-card text-muted-foreground",
@@ -704,9 +702,9 @@ function PhoneFilterGroup({
               aria-checked={subChecked(sub)}
               onClick={() => onToggleSub(sub)}
               className={cn(
-                "min-h-11 rounded-full border px-3 text-sm",
+                "min-h-11 rounded-none border px-2 text-xs",
                 subChecked(sub)
-                  ? "border-transparent bg-primary text-primary-foreground"
+                  ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground",
               )}
             >

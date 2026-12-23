@@ -6,6 +6,8 @@ import { rupiah } from "~/components/cart/util-rupiah";
 import { cn } from "~/lib/utils";
 import { PhoneSegmented } from "../../../phone/ui";
 import { useId } from "../../use-id";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { ListingChart, ProfitChart, QtyChart, RevenueChart, StockChart } from "../z-Charts";
 import {
   aggregate,
@@ -40,10 +42,12 @@ export function PhonePerformancePage() {
   const { from, to, interval, setRange, setInterval } = usePerformanceRange();
   const res = usePerformance(id, from, to);
   const [metric, setMetric] = useState<Metric>("qty");
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `product:${id}:performance`));
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="flex flex-col gap-3 pb-2">
           <PhoneDateRange
             range={[from, to]}

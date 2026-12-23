@@ -53,7 +53,7 @@ export function PhoneEditSheet({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none border border-border"
               disabled={edit.loading}
               onClick={close}
             >
@@ -61,7 +61,7 @@ export function PhoneEditSheet({
             </Button>
             <Button
               type="button"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none"
               disabled={edit.loading}
               onClick={() => void edit.save()}
             >
@@ -71,7 +71,7 @@ export function PhoneEditSheet({
         }
       >
         <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm">
+          <div className="flex items-start gap-2 rounded-none border border-primary/20 bg-primary/5 p-3 text-sm">
             <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
             <p className="min-w-0 text-muted-foreground">
               Perubahan hanya berlaku untuk catatan riwayat ini.
@@ -85,13 +85,13 @@ export function PhoneEditSheet({
               onChange={(event) => edit.setNote(event.currentTarget.value)}
               rows={4}
               disabled={edit.loading}
-              className="min-h-24 rounded-xl"
+              className="min-h-24 rounded-none border border-border"
             />
           </label>
           <TextError>{edit.error}</TextError>
 
           {record.creditAt === null && record.mode === "outcoming" ? (
-            <div className="flex flex-col gap-1 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+            <div className="flex flex-col gap-1 rounded-none border border-destructive/30 bg-destructive/5 p-3">
               <p className="text-sm font-medium text-destructive">Ubah jadi kredit</p>
               <p className="text-xs text-muted-foreground">
                 Tandai catatan ini sebagai utang pelanggan yang belum dibayar.
@@ -99,7 +99,7 @@ export function PhoneEditSheet({
               <Button
                 type="button"
                 variant="outline"
-                className="mt-1 min-h-11 border-destructive/50 text-destructive"
+                className="mt-1 min-h-11 rounded-none border border-destructive/50 text-destructive"
                 disabled={crediting}
                 onClick={() => void makeCredit()}
               >
@@ -110,7 +110,7 @@ export function PhoneEditSheet({
           ) : null}
 
           {isAdmin ? (
-            <div className="flex flex-col gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+            <div className="flex flex-col gap-2 rounded-none border border-destructive/30 bg-destructive/5 p-3">
               <p className="text-sm font-medium text-destructive">Mode transaksi</p>
               <p className="text-sm text-muted-foreground">
                 Mode saat ini: {MODE_NAMES[record.mode]}. Mengubah mode membuat catatan baru dengan
@@ -119,7 +119,7 @@ export function PhoneEditSheet({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 border-destructive/50 text-destructive"
+                className="min-h-11 rounded-none border border-destructive/50 text-destructive"
                 disabled={changing}
                 onClick={() => setConfirmMode(true)}
               >
@@ -141,7 +141,7 @@ export function PhoneEditSheet({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none border border-border"
               disabled={changing}
               onClick={() => setConfirmMode(false)}
             >
@@ -150,7 +150,7 @@ export function PhoneEditSheet({
             <Button
               type="button"
               variant="destructive"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none border border-destructive"
               disabled={changing}
               onClick={() => void change(next)}
             >
@@ -209,7 +209,7 @@ export function PhoneDeleteRecordSheet({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border"
             disabled={loading}
             onClick={() => onOpenChange(false)}
           >
@@ -218,7 +218,7 @@ export function PhoneDeleteRecordSheet({
           <Button
             type="button"
             variant="destructive"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-destructive"
             disabled={loading}
             onClick={() => void handleDelete()}
           >
@@ -276,7 +276,7 @@ export function PhonePaymentSheet({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border"
             disabled={pay.pending}
             onClick={close}
           >
@@ -284,7 +284,7 @@ export function PhonePaymentSheet({
           </Button>
           <Button
             type="button"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-foreground bg-foreground text-background hover:bg-foreground/90"
             disabled={pay.pending}
             onClick={() => {
               setAttempted(true);
@@ -298,7 +298,7 @@ export function PhonePaymentSheet({
     >
       <div className="flex flex-col gap-3">
         {pay.draft.map((payment, index) => (
-          <div key={payment.id} className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+          <div key={payment.id} className="flex flex-col gap-2 rounded-none border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">Pembayaran {index + 1}</span>
               <Button
@@ -306,7 +306,7 @@ export function PhonePaymentSheet({
                 variant="outline"
                 size="icon"
                 aria-label={`Hapus pembayaran ${index + 1}`}
-                className="size-11 text-destructive"
+                className="size-10 rounded-none border border-destructive text-destructive"
                 disabled={pay.pending || pay.draft.length <= 1}
                 onClick={() => pay.remove(payment.id)}
               >
@@ -334,7 +334,7 @@ export function PhonePaymentSheet({
                 placeholder="0"
                 aria-label={`Jumlah pembayaran ${index + 1}`}
                 disabled={pay.pending}
-                className="min-h-11 w-full rounded-xl border border-border bg-transparent px-3 py-2 text-right"
+                className="min-h-11 w-full rounded-none border border-border bg-transparent px-3 py-2 text-right"
               />
             </div>
           </div>
@@ -343,14 +343,14 @@ export function PhonePaymentSheet({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 w-full"
+          className="min-h-11 w-full rounded-none border border-border"
           disabled={pay.pending}
           onClick={() => pay.add()}
         >
           + Tambah metode
         </Button>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/30 p-3 text-sm">
+        <div className="flex items-center justify-between gap-2 rounded-none border border-border bg-muted/30 p-3 text-sm">
           <span>Total pembayaran</span>
           <span className="font-semibold tabular-nums">
             Rp{pay.paid.toLocaleString("id-ID")}
@@ -404,7 +404,7 @@ export function PhoneDebtSheet({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border"
             disabled={loading}
             onClick={() => onOpenChange(false)}
           >
@@ -415,7 +415,7 @@ export function PhoneDebtSheet({
               <Button
                 type="submit"
                 form="phone-pay-credit-form"
-                className="min-h-11 flex-1"
+                className="min-h-11 flex-1 rounded-none border border-foreground bg-foreground text-background hover:bg-foreground/90"
                 disabled={isSubmitting || loading || change < 0}
               >
                 Bayar <Spinner when={isSubmitting || loading} />
@@ -447,7 +447,7 @@ export function PhoneDebtSheet({
                 inputMode="decimal"
                 name={field.name}
                 id={field.name}
-                className="min-h-11 w-full rounded-xl"
+                className="min-h-11 w-full rounded-none border border-border"
               />
               {field.state.meta.errors.length > 0 ? (
                 <span className="text-xs text-destructive">
@@ -470,7 +470,7 @@ export function PhoneDebtSheet({
                 inputMode="decimal"
                 name={field.name}
                 id={field.name}
-                className="min-h-11 w-full rounded-xl"
+                className="min-h-11 w-full rounded-none border border-border"
               />
               {field.state.meta.errors.length > 0 ? (
                 <span className="text-xs text-destructive">
@@ -480,7 +480,7 @@ export function PhoneDebtSheet({
             </label>
           )}
         </form.Field>
-        <dl className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3 text-sm">
+        <dl className="flex flex-col gap-2 rounded-none border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted-foreground">Total</dt>
             <dd className="font-semibold tabular-nums">Rp{total.toLocaleString("id-ID")}</dd>
@@ -536,7 +536,7 @@ export function PhoneLineCapitalSheet({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border"
             disabled={loading}
             onClick={() => onOpenChange(false)}
           >
@@ -545,7 +545,7 @@ export function PhoneLineCapitalSheet({
           <Button
             type="button"
             variant="destructive"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-destructive"
             disabled={loading || reason.trim() === ""}
             onClick={() => void save()}
           >
@@ -557,7 +557,7 @@ export function PhoneLineCapitalSheet({
       <div className="flex flex-col gap-3">
         <div
           role="alert"
-          className="flex flex-col gap-1 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          className="flex flex-col gap-1 rounded-none border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
         >
           <p className="text-sm font-semibold">Hati-hati: ini menulis ulang angka uang.</p>
           <p>
@@ -576,7 +576,7 @@ export function PhoneLineCapitalSheet({
             value={capital}
             onValueChange={setCapital}
             disabled={loading}
-            className="min-h-11 w-full rounded-xl border border-border bg-transparent px-3 py-2"
+            className="min-h-11 w-full rounded-none border border-border bg-transparent px-3 py-2"
           />
         </label>
         <p className={believable ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
@@ -592,7 +592,7 @@ export function PhoneLineCapitalSheet({
             rows={2}
             disabled={loading}
             placeholder="mis. salah input waktu beli"
-            className="rounded-xl"
+            className="rounded-none border border-border"
           />
         </label>
         <TextError>{error}</TextError>
@@ -609,7 +609,7 @@ export function CopyRecordIdButton({ id }: { id: string }) {
       type="button"
       variant="ghost"
       size="sm"
-      className="min-h-9 rounded-full"
+      className="min-h-9 h-9 rounded-none px-2 text-xs text-muted-foreground"
       onClick={() => {
         void Promise.resolve(navigator.clipboard?.writeText(id)).then(() => {
           setCopied(true);

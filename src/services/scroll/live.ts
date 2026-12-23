@@ -11,6 +11,7 @@ const EMPTY: ScrollAnchor = {
   cart: { positions: {} },
   analytics: { positions: {} },
   ledger: { positions: {} },
+  phone: { positions: {} },
 };
 
 /**
@@ -89,6 +90,8 @@ function parsePositions(raw: unknown, keep: number | null): Record<string, numbe
 
 /** How many carts keep a position. */
 const KEEP_CARTS = 50;
+/** How many phone slots keep a position; newest last. */
+const KEEP_PHONE = 200;
 
 function positionsOf(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return undefined;
@@ -107,6 +110,10 @@ function parseAnalytics(value: unknown): ScrollAnchor["analytics"] {
   return { positions: parsePositions(positionsOf(value), null) };
 }
 
+function parsePhone(value: unknown): ScrollAnchor["phone"] {
+  return { positions: parsePositions(positionsOf(value), KEEP_PHONE) };
+}
+
 /**
  * Each container's parser, keyed by the container. The type makes the map
  * exhaustive, so a container cannot be added to the union and forgotten here.
@@ -117,6 +124,7 @@ const PARSERS: { [C in ScrollContainer]: (value: unknown) => ScrollAnchor[C] } =
   cart: parseCart,
   analytics: parseAnalytics,
   ledger: parseLedger,
+  phone: parsePhone,
 };
 
 export const ScrollLive = Layer.effect(
@@ -149,6 +157,7 @@ export const ScrollLive = Layer.effect(
       cart: yield* readAnchor("cart"),
       analytics: yield* readAnchor("analytics"),
       ledger: yield* readAnchor("ledger"),
+      phone: yield* readAnchor("phone"),
     };
 
     const ref = yield* Ref.make(initial);

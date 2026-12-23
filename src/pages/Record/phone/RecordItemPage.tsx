@@ -1,11 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  ArrowLeft,
-  ExternalLink,
-  Pencil,
-  ReceiptText,
-  Trash2,
-} from "lucide-react";
+import { ExternalLink, Pencil, ReceiptText, Trash2 } from "lucide-react";
 import { useDelayedFlag } from "~/components/Loader";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
@@ -25,7 +19,9 @@ import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { service } from "~/services";
 import type { RecordFull, RecordListing } from "~/services/record";
 import { roundToFix } from "~/services/record/round";
-import { Link } from "~/services/route/react";
+import { Link, useBack, useLocation } from "~/services/route/react";
+import { useSetPhoneBack, useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { pageData, recordSource } from "../Item/data";
 import { usePrint } from "../Item/z-Receipt/use-print";
 import { usePrintReceipt } from "../Item/z-Receipt/use-print-receipt";
@@ -70,54 +66,49 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
   const [tab, setTab] = useTab();
   const busy = useDelayedFlag(pageData.useStatus("record") === "refreshing");
   const refresh = pageData.useRefresh();
+  const routeBack = useBack("/records");
+  const handleBack = onBack ?? routeBack;
+  useSetPhoneTitle("Detail Transaksi");
+  useSetPhoneBack(handleBack);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {onBack !== undefined ? (
-        <div className="flex shrink-0 items-center gap-2 border-b px-2 py-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Kembali ke daftar"
-            className="size-11 shrink-0"
-            onClick={onBack}
-          >
-            <ArrowLeft className="size-5" />
-          </Button>
-          <span className="min-w-0 truncate text-base font-semibold">Detail Transaksi</span>
-        </div>
-      ) : null}
-
-      <div className="shrink-0 px-4 pt-3">
-        <div
-          role="tablist"
-          aria-label="Tampilan catatan"
-          className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/40 p-1"
-        >
-          {(
-            [
-              { value: "detail", label: "Detail" },
-              { value: "receipt", label: "Resi" },
-            ] as const
-          ).map((item) => (
+      <div
+        role="tablist"
+        aria-label="Tampilan catatan"
+        className="grid w-full shrink-0 grid-cols-2 border-b border-border"
+      >
+        {(
+          [
+            { value: "detail", label: "Detail" },
+            { value: "receipt", label: "Resi" },
+          ] as const
+        ).map((item, index) => {
+          const active = tab === item.value;
+          return (
             <button
               key={item.value}
               type="button"
               role="tab"
-              aria-selected={tab === item.value}
+              aria-selected={active}
               onClick={() => setTab(item.value)}
               className={cn(
-                "min-h-11 rounded-lg text-sm font-semibold transition-colors",
-                tab === item.value
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-background",
+                "relative flex min-h-11 items-center justify-center border-b-[3px] px-1 text-xs leading-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                active
+                  ? "border-foreground font-semibold text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {item.label}
+              {index === 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 right-0 h-4 w-px -translate-y-1/2 bg-border"
+                />
+              ) : null}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       <div
@@ -144,26 +135,9 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
                 icon={<ReceiptText className="size-6" />}
                 title="Catatan tidak ditemukan"
                 description="Catatan ini mungkin sudah dihapus atau tautannya tidak lagi berlaku."
-                action={
-                  onBack !== undefined ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11"
-                      onClick={onBack}
-                    >
-                      Kembali
-                    </Button>
-                  ) : undefined
-                }
               />
             ) : tab === "detail" ? (
-              <PhoneDetailTab
-                key={record.id}
-                record={record}
-                onShowReceipt={() => setTab("receipt")}
-                onDeleted={onBack}
-              />
+              <PhoneDetailTab key={record.id} record={record} onDeleted={onBack} />
             ) : (
               <PhoneReceiptTab record={record} />
             )
@@ -176,15 +150,15 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
 
 function PhoneDetailTab({
   record,
-  onShowReceipt,
   onDeleted,
 }: {
   record: RecordFull;
-  onShowReceipt: () => void;
   onDeleted?: () => void;
 }) {
   const role = useUser().role;
   const isAdmin = role === "admin";
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `record:${record.id}:detail`));
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -202,8 +176,8 @@ function PhoneDetailTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
-        <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <section className="flex flex-col gap-2 px-3 py-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="break-all text-xs text-muted-foreground">No. {record.id}</p>
@@ -214,15 +188,15 @@ function PhoneDetailTab({
             <CopyRecordIdButton id={record.id} />
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+            <span className="rounded-none bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
               {MODE_NAMES[record.mode]}
             </span>
             {record.isCredit ? (
-              <span className="rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive">
+              <span className="rounded-none bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
                 Kredit
               </span>
             ) : (
-              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="rounded-none bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                 Lunas
               </span>
             )}
@@ -236,7 +210,7 @@ function PhoneDetailTab({
               {storedMethods.map((method) => (
                 <span
                   key={method.id}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground"
+                  className="inline-flex items-center gap-1 rounded-none bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
@@ -253,27 +227,27 @@ function PhoneDetailTab({
               ))}
             </div>
           ) : record.isCredit ? (
-            <span className="w-fit rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+            <span className="w-fit rounded-none bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
               Belum dibayar
             </span>
           ) : null}
         </section>
 
         {empty ? (
-          <p className="rounded-2xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <p className="border-t border-border px-3 py-3 text-sm text-muted-foreground">
             Catatan ini tidak punya barang maupun biaya.
           </p>
         ) : null}
 
         {record.listings.length > 0 ? (
-          <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+          <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Barang</h3>
               <span className="text-xs text-muted-foreground">
                 {record.listings.length} item
               </span>
             </div>
-            <ul className="flex flex-col divide-y">
+            <ul className="flex flex-col divide-y divide-border">
               {record.listings.map((listing) => (
                 <ListingCard
                   key={listing.id}
@@ -289,14 +263,14 @@ function PhoneDetailTab({
         ) : null}
 
         {record.extras.length > 0 ? (
-          <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+          <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Biaya &amp; potongan</h3>
               <span className="text-xs text-muted-foreground">
                 {record.extras.length} biaya
               </span>
             </div>
-            <dl className="flex flex-col divide-y text-sm">
+            <dl className="flex flex-col divide-y divide-border text-sm">
               <div className="flex items-center justify-between gap-3 py-2">
                 <dt className="text-muted-foreground">Subtotal</dt>
                 <dd className="shrink-0 tabular-nums">{rupiah(record.subTotal, record.fix)}</dd>
@@ -318,11 +292,11 @@ function PhoneDetailTab({
         ) : null}
 
         {customer !== "" || supplier !== "" || note !== "" ? (
-          <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+          <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
             <h3 className="text-sm font-semibold">Pihak &amp; catatan</h3>
-            <dl className="flex flex-col gap-2 text-sm">
+            <dl className="flex flex-col divide-y divide-border text-sm">
               {customer !== "" ? (
-                <div className="flex gap-2">
+                <div className="flex gap-2 py-2 first:pt-0 last:pb-0">
                   <dt className="w-24 shrink-0 text-muted-foreground">Pelanggan</dt>
                   <dd className="min-w-0 break-words">
                     {customer}
@@ -333,13 +307,13 @@ function PhoneDetailTab({
                 </div>
               ) : null}
               {supplier !== "" ? (
-                <div className="flex gap-2">
+                <div className="flex gap-2 py-2 first:pt-0 last:pb-0">
                   <dt className="w-24 shrink-0 text-muted-foreground">Pemasok</dt>
                   <dd className="min-w-0 break-words">{supplier}</dd>
                 </div>
               ) : null}
               {note !== "" ? (
-                <div className="flex gap-2">
+                <div className="flex gap-2 py-2 first:pt-0 last:pb-0">
                   <dt className="w-24 shrink-0 text-muted-foreground">Catatan</dt>
                   <dd className="min-w-0 whitespace-pre-line break-words">{note}</dd>
                 </div>
@@ -348,23 +322,23 @@ function PhoneDetailTab({
           </section>
         ) : null}
 
-        <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+        <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Pembayaran</h3>
             {!record.isCredit ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="icon"
                 aria-label="Sunting pembayaran"
-                className="size-11 shrink-0"
+                className="size-10 shrink-0 rounded-none p-0 text-muted-foreground"
                 onClick={() => setPaymentOpen(true)}
               >
                 <Pencil className="size-4" />
               </Button>
             ) : null}
           </div>
-          <dl className="flex flex-col divide-y text-sm">
+          <dl className="flex flex-col divide-y divide-border text-sm">
             {record.rounding !== 0 ? (
               <>
                 <MoneyLine label="Total" value={rupiah(record.total, record.fix)} />
@@ -418,43 +392,45 @@ function PhoneDetailTab({
           <PhoneDateCorrections record={record} />
         ) : null}
 
-        <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+        <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
           <h3 className="text-sm font-semibold">Aksi</h3>
           <div className="flex flex-col gap-2">
             {record.isCredit && isAdmin ? (
               <Button
                 type="button"
-                className="min-h-11 w-full"
+                className="min-h-11 w-full rounded-none border border-primary bg-primary text-primary-foreground hover:bg-primary/90"
                 onClick={() => setDebtOpen(true)}
               >
                 Bayar Kredit
               </Button>
             ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 w-full"
-              onClick={() => setEditOpen(true)}
-            >
-              <Pencil className="size-4" />
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-11 w-full"
-              disabled={draft.loading || !copyable}
-              title={copyable ? undefined : "Catatan tanpa barang tidak bisa dijadikan transaksi"}
-              onClick={() => void draft.copy()}
-            >
-              Jadikan Transaksi <Spinner when={draft.loading} />
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 h-11 rounded-none border border-border px-2 text-xs"
+                onClick={() => setEditOpen(true)}
+              >
+                <Pencil className="size-4" />
+                Edit
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 h-11 rounded-none border border-border px-2 text-xs"
+                disabled={draft.loading || !copyable}
+                title={copyable ? undefined : "Catatan tanpa barang tidak bisa dijadikan transaksi"}
+                onClick={() => void draft.copy()}
+              >
+                Jadikan Transaksi <Spinner when={draft.loading} />
+              </Button>
+            </div>
             <TextError>{draft.error}</TextError>
             {isAdmin ? (
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 w-full border-destructive/50 text-destructive"
+                className="min-h-11 h-11 w-full rounded-none border border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => setDeleteOpen(true)}
               >
                 <Trash2 className="size-4" />
@@ -463,22 +439,6 @@ function PhoneDetailTab({
             ) : null}
           </div>
         </section>
-      </div>
-
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <div className="flex min-w-0 flex-col">
-          <span className="text-xs text-muted-foreground">Total</span>
-          <span className="text-lg font-bold tabular-nums">
-            Rp{record.grandTotal.toLocaleString("id-ID")}
-          </span>
-        </div>
-        <Button
-          type="button"
-          className="min-h-11 shrink-0 px-5"
-          onClick={onShowReceipt}
-        >
-          Lihat resi
-        </Button>
       </div>
 
       {paymentOpen ? (
@@ -554,7 +514,7 @@ function ListingCard({
               to={`/products/${listing.productId}`}
               behavior="push"
               aria-label={`Buka produk ${listing.name}`}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+              className="flex size-10 shrink-0 items-center justify-center rounded-none text-muted-foreground hover:bg-accent"
             >
               <ExternalLink className="size-4" />
             </Link>
@@ -575,7 +535,7 @@ function ListingCard({
               <button
                 type="button"
                 aria-label={`Ubah modal tercatat ${listing.name}`}
-                className="flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                className="flex size-10 items-center justify-center rounded-none text-muted-foreground hover:bg-accent"
                 onClick={onEditCapital}
               >
                 <Pencil className="size-4" />
@@ -633,7 +593,7 @@ function PhoneDateCorrections({ record }: { record: RecordFull }) {
   const paid = useChangePaidAt(record.id);
   const credit = useChangeCreditAt(record.id);
   return (
-    <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+    <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
       <h3 className="text-sm font-semibold">Koreksi waktu</h3>
       {record.paidAt !== null ? (
         <div className="flex min-w-0 flex-col gap-1">
@@ -642,7 +602,7 @@ function PhoneDateCorrections({ record }: { record: RecordFull }) {
             time={record.paidAt}
             setTime={(next) => void paid.change(next)}
             granularity="instant"
-            className="min-h-11 w-full justify-between rounded-xl"
+            className="min-h-11 h-11 w-full justify-between rounded-none border border-border bg-background px-2"
           >
             <span className="min-w-0 truncate text-sm tabular-nums">
               {formatTime(record.paidAt, "short")} · {formatDate(record.paidAt, "long")}
@@ -658,7 +618,7 @@ function PhoneDateCorrections({ record }: { record: RecordFull }) {
             time={record.creditAt}
             setTime={(next) => void credit.change(next)}
             granularity="instant"
-            className="min-h-11 w-full justify-between rounded-xl"
+            className="min-h-11 h-11 w-full justify-between rounded-none border border-border bg-background px-2"
           >
             <span className="min-w-0 truncate text-sm tabular-nums">
               {formatTime(record.creditAt, "short")} · {formatDate(record.creditAt, "long")}
@@ -675,6 +635,8 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
   const [printRef] = usePrint();
   const { loading, error, print } = usePrintReceipt(record);
   const refresh = pageData.useRefresh();
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `record:${record.id}:receipt`));
 
   return (
     <pageData.Gate
@@ -711,8 +673,8 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
 
         return (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-              <div className="mx-auto flex w-full max-w-[358px] flex-col rounded-2xl border bg-card p-4 shadow-sm">
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+              <div className="mx-auto flex w-full max-w-[358px] flex-col rounded-none border border-border bg-card p-3">
                 <div id="print-container" className="flex min-w-0 flex-col gap-2 text-[13px]">
                   <div className="flex flex-col">
                     <h2 className="text-center text-base font-bold">{info.owner}</h2>
@@ -874,12 +836,12 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
               </div>
             </div>
 
-            <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <div className="shrink-0 border-t-2 border-foreground bg-background px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
               <TextError className="mb-2">{error}</TextError>
               <Button
                 ref={printRef}
                 type="button"
-                className="min-h-11 w-full"
+                className="min-h-11 h-11 w-full rounded-none border border-foreground bg-foreground text-background hover:bg-foreground/90"
                 disabled={loading}
                 onClick={() => void print()}
               >
@@ -900,28 +862,28 @@ function supplierTrim(record: RecordFull): string {
 function ItemLoading() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-busy="true" aria-label="Memuat catatan">
-      <div className="min-h-0 flex-1 space-y-3 overflow-hidden px-4 py-3">
-        <div className="rounded-2xl border bg-card p-4 shadow-sm">
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="mt-2 h-7 w-36" />
-          <Skeleton className="mt-3 h-4 w-48" />
-          <div className="mt-3 flex gap-2">
-            <Skeleton className="h-5 w-20 rounded-full" />
-            <Skeleton className="h-5 w-20 rounded-full" />
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="flex flex-col gap-2 px-3 py-3">
+          <Skeleton className="h-3 w-32 rounded-none" />
+          <Skeleton className="h-7 w-36 rounded-none" />
+          <Skeleton className="h-4 w-48 rounded-none" />
+          <div className="flex gap-2">
+            <Skeleton className="h-5 w-20 rounded-none" />
+            <Skeleton className="h-5 w-20 rounded-none" />
           </div>
         </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-sm">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="mt-3 h-12 w-full" />
-          <Skeleton className="mt-2 h-12 w-full" />
+        <div className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
+          <Skeleton className="h-4 w-20 rounded-none" />
+          <Skeleton className="h-10 w-full rounded-none border border-border" />
+          <Skeleton className="h-10 w-full rounded-none border border-border" />
         </div>
       </div>
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-foreground px-3 py-2">
         <div className="flex flex-col gap-1">
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-3 w-16 rounded-none" />
+          <Skeleton className="h-5 w-28 rounded-none" />
         </div>
-        <Skeleton className="h-11 w-28" />
+        <Skeleton className="h-10 w-24 rounded-none" />
       </div>
     </div>
   );
@@ -930,8 +892,8 @@ function ItemLoading() {
 function ReceiptLoading() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-busy="true" aria-label="Memuat resi">
-      <div className="min-h-0 flex-1 space-y-2 px-4 py-3">
-        <div className="mx-auto w-full max-w-[358px] rounded-2xl border bg-card p-4 shadow-sm">
+      <div className="min-h-0 flex-1 space-y-2 px-3 py-3">
+        <div className="mx-auto w-full max-w-[358px] rounded-none border border-border bg-card p-3">
           <Skeleton className="mx-auto h-4 w-40" />
           <Skeleton className="mx-auto mt-2 h-3 w-28" />
           <Skeleton className="mt-4 h-px w-full" />
@@ -944,8 +906,8 @@ function ReceiptLoading() {
           <Skeleton className="mt-4 h-10 w-full" />
         </div>
       </div>
-      <div className="shrink-0 border-t px-4 py-3">
-        <Skeleton className="h-11 w-full" />
+      <div className="shrink-0 border-t-2 border-foreground px-3 py-2">
+        <Skeleton className="h-11 w-full rounded-none" />
       </div>
     </div>
   );

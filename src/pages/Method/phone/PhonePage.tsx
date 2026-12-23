@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Either } from "effect";
-import { CreditCard, Plus, Trash2 } from "lucide-react";
+import { CreditCard, Trash2 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -9,6 +9,8 @@ import { TextError } from "~/components/TextError";
 import { useMutation } from "~/components/Loader";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { DEFAULTABLE_KINDS, METHOD_NAMES, type DefaultableKind } from "~/lib/constants";
 import { cn } from "~/lib/utils";
 import { service } from "~/services";
@@ -27,8 +29,8 @@ export function PhoneMethodPage() {
 
   return (
     <pageData.Provider sources={{ catalog: service.method.get.catalogChanges }}>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <PhoneScrollBox suffix="methods-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
           <pageData.Gate
             keys={["catalog"]}
             pulse={<Loading />}
@@ -44,13 +46,8 @@ export function PhoneMethodPage() {
               <MethodContent kind={kind} methods={catalog.methods} defVal={catalog.defaults[kind]} />
             )}
           </pageData.Gate>
-        </div>
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button className="h-11 w-full" onClick={() => setAddOpen(true)}>
-            <Plus className="size-5" />
-            Tambah Metode
-          </Button>
-        </div>
+        </PhoneScrollBox>
+        <PhoneFabButton label="Tambah Metode" onClick={() => setAddOpen(true)} />
         <AddMethodSheet open={addOpen} onOpenChange={setAddOpen} kind={kind} />
       </main>
     </pageData.Provider>

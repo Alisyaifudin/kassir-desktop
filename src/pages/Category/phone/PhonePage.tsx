@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Either } from "effect";
-import { Plus, Tags, Trash2 } from "lucide-react";
+import { Tags, Trash2 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -9,6 +9,8 @@ import { TextError } from "~/components/TextError";
 import { useMutation } from "~/components/Loader";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { service } from "~/services";
 import type { Category } from "~/services/category";
 import { pageData } from "../data";
@@ -22,8 +24,8 @@ export function PhoneCategoriesPage() {
 
   return (
     <pageData.Provider sources={{ categories: service.category.get.changes }}>
-      <main className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <main className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <PhoneScrollBox suffix="categories-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
           <pageData.Gate
             keys={["categories"]}
             pulse={<Loading />}
@@ -35,41 +37,24 @@ export function PhoneCategoriesPage() {
               />
             )}
           >
-            {({ categories }) => (
-              <CategoryList categories={categories} onAdd={() => setAddOpen(true)} />
-            )}
+            {({ categories }) => <CategoryList categories={categories} />}
           </pageData.Gate>
-        </div>
-        <div className="shrink-0 border-t bg-background px-4 py-3">
-          <Button className="h-11 w-full" onClick={() => setAddOpen(true)}>
-            <Plus className="size-5" />
-            Tambah Kategori
-          </Button>
-        </div>
+        </PhoneScrollBox>
+        <PhoneFabButton label="Tambah Kategori" onClick={() => setAddOpen(true)} />
         <AddCategorySheet open={addOpen} onOpenChange={setAddOpen} />
       </main>
     </pageData.Provider>
   );
 }
 
-function CategoryList({
-  categories,
-  onAdd,
-}: {
-  categories: Category[];
-  onAdd: () => void;
-}) {
+function CategoryList({ categories }: { categories: Category[] }) {
   if (categories.length === 0) {
     return (
       <PhoneEmptyState
         icon={<Tags className="size-6" />}
         title="Belum ada kategori"
         description="Tambahkan kategori untuk mulai mengelompokkan produk."
-        action={
-          <Button variant="outline" className="mt-2 min-h-11" onClick={onAdd}>
-            Tambah Kategori
-          </Button>
-        }
+
       />
     );
   }

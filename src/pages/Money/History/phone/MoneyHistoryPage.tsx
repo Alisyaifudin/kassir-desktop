@@ -3,7 +3,6 @@ import {
   ArrowDownWideNarrow,
   Check,
   ChevronDown,
-  Plus,
   SlidersHorizontal,
   Trash2,
   Upload as UploadIcon,
@@ -22,6 +21,8 @@ import { formatDate, formatTime, getDayName } from "~/lib/date";
 import { cn } from "~/lib/utils";
 import { PhoneDateRange } from "~/phone/ui/PhoneDateRange";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { PhoneFabButton } from "~/phone/ui/PhoneFab";
+import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
 import { service } from "~/services";
@@ -84,7 +85,7 @@ function Screen({
   const refresh = pageData.useRefresh();
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+    <main className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <pageData.Gate
         keys={["pockets"]}
         pulse={<HistoryHeaderLoading />}
@@ -135,7 +136,7 @@ function PocketHistory({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <PhoneScrollBox suffix="money-history" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-20">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">
             {pocket.type === "change" ? "Kantong berjalan" : "Kantong mutlak"}
@@ -190,18 +191,9 @@ function PocketHistory({
             />
           )}
         </pageData.Gate>
-      </div>
+      </PhoneScrollBox>
 
-      <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <Button
-          type="button"
-          className="min-h-12 w-full rounded-xl"
-          onClick={() => setAddOpen(true)}
-        >
-          <Plus className="size-5" />
-          Tambah catatan
-        </Button>
-      </div>
+      <PhoneFabButton label="Tambah catatan" onClick={() => setAddOpen(true)} />
 
       <PhoneSheet
         open={sortOpen}

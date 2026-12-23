@@ -13,6 +13,8 @@ import { useImageUrl } from "~/hooks/use-image";
 import { useUser } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { service } from "~/services";
+import { useLocation } from "~/services/route/react";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import type { ProductImage } from "~/services/product";
 import { pageData } from "../../data";
 import { useId } from "../../use-id";
@@ -104,10 +106,12 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
   }
 
   const hasItems = gallery.items.length > 0;
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `product:${productId}:image`));
 
   return (
     <main className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="flex flex-col gap-3 pb-2">
           {hasItems ? (
             <section className="relative flex min-h-[290px] items-center justify-center overflow-hidden rounded-2xl border bg-card">

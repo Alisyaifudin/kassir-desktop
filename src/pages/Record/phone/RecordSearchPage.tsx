@@ -9,8 +9,9 @@ import { formatDate, formatTime } from "~/lib/date";
 import { cn } from "~/lib/utils";
 import { PhoneDateRange } from "~/phone/ui/PhoneDateRange";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import type { ListingHistoryPage } from "~/services/record";
-import { useNavigate, useSearchParams } from "~/services/route/react";
+import { useLocation, useNavigate, useSearchParams } from "~/services/route/react";
 import { useMode } from "../use-mode";
 import { useQuery } from "../use-query";
 import { pageData } from "../Search/data";
@@ -50,14 +51,23 @@ export function PhoneRecordSearchPage() {
 
   return (
     <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="shrink-0 space-y-3 border-b bg-background px-4 pt-3 pb-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Rentang</span>
-          <PhoneDateRange range={range} setRange={setRange} />
+      <div className="shrink-0 border-b border-border bg-background">
+        <div className="flex flex-col gap-1 border-b border-border px-3 py-2">
+          <span className="text-[10px] leading-none font-medium text-muted-foreground">
+            Rentang
+          </span>
+          <PhoneDateRange
+            range={range}
+            setRange={setRange}
+            className="min-h-11 rounded-none border border-border bg-background px-3 py-2 text-sm font-normal"
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
-          <label htmlFor="phone-search-query" className="text-sm font-medium">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-1 border-b border-border px-3 py-2">
+          <label
+            htmlFor="phone-search-query"
+            className="text-[10px] leading-none font-medium text-muted-foreground"
+          >
             Cari
           </label>
           <div className="relative flex min-w-0 items-center">
@@ -76,14 +86,14 @@ export function PhoneRecordSearchPage() {
                 debounced(value);
               }}
               placeholder="Cari nama barang..."
-              className="min-h-11 w-full min-w-0 rounded-xl pl-10 pr-11"
+              className="h-11 min-h-11 w-full min-w-0 rounded-none border border-border pl-10 pr-11 text-sm"
             />
             {text !== "" ? (
               <button
                 type="button"
                 aria-label="Hapus pencarian"
                 onClick={clear}
-                className="absolute right-1 flex size-11 items-center justify-center rounded-full text-muted-foreground"
+                className="absolute right-0 flex size-11 items-center justify-center text-muted-foreground"
               >
                 <X className="size-5" />
               </button>
@@ -91,7 +101,7 @@ export function PhoneRecordSearchPage() {
           </div>
         </form>
 
-        <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/40 p-1">
+        <div className="grid grid-cols-2 divide-x divide-border">
           {(["incoming", "outcoming"] as const).map((next) => (
             <Button
               key={next}
@@ -100,10 +110,10 @@ export function PhoneRecordSearchPage() {
               aria-pressed={mode === next}
               onClick={() => setMode(next)}
               className={cn(
-                "min-h-11 rounded-lg font-semibold shadow-none hover:bg-transparent",
+                "h-11 min-h-11 rounded-none px-2 text-xs font-semibold shadow-none hover:bg-transparent",
                 mode === next
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                  : "text-muted-foreground",
+                  ? "bg-foreground text-background hover:bg-foreground/90"
+                  : "bg-background text-muted-foreground hover:text-foreground",
               )}
             >
               {MODE_NAMES[next]}
@@ -211,6 +221,7 @@ function ResultsBody({
             description="Hasil pencarian gagal dimuat."
             detail={error.message}
             onRetry={() => refresh("results")}
+            className="mx-3 my-3 rounded-none border-border"
           />
         )}
       >
@@ -248,6 +259,8 @@ function SearchResults({
   onReset: () => void;
 }) {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "record-search-results"));
 
   if (query.trim() === "") {
     return (
@@ -268,7 +281,7 @@ function SearchResults({
         title="Tidak ada transaksi yang cocok"
         description={`Filter: “${query.trim()}” · ${MODE_NAMES[mode]} · ${short(start)} – ${short(end)}`}
         action={
-          <Button type="button" variant="outline" className="min-h-11" onClick={onReset}>
+          <Button type="button" variant="outline" className="min-h-11 rounded-none border border-border" onClick={onReset}>
             Hapus filter
           </Button>
         }
@@ -278,29 +291,29 @@ function SearchResults({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 px-4 pt-2.5">
-        <p role="status" className="text-sm text-muted-foreground">
+      <div className="shrink-0 px-3 py-2">
+        <p role="status" className="text-xs text-muted-foreground">
           Menampilkan {page.entries.length} dari {page.total} hasil
         </p>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2.5">
-        <ul className="flex flex-col gap-2">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <ul className="flex flex-col gap-1">
           {page.entries.map((entry) => (
             <li key={entry.id}>
               <button
                 type="button"
                 aria-label={`${formatDate(entry.paidAt)} ${entry.name}`}
                 onClick={() => navigate(`/records/${entry.recordId}`, { behavior: "push" })}
-                className="flex min-h-14 w-full min-w-0 flex-col gap-1 rounded-2xl border bg-card px-3 py-2.5 text-left shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="flex min-h-14 w-full min-w-0 flex-col gap-1 rounded-none border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="flex min-w-0 items-start justify-between gap-2">
-                  <span className="min-w-0 break-words font-medium">{entry.name}</span>
-                  <span className="shrink-0 text-right font-semibold tabular-nums">
+                  <span className="min-w-0 break-words text-sm font-medium">{entry.name}</span>
+                  <span className="shrink-0 text-right text-sm font-semibold tabular-nums">
                     Rp{entry.price.toLocaleString("id-ID")}
                   </span>
                 </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="rounded-none bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                     {MODE_NAMES[entry.mode]}
                   </span>
                   <span className="tabular-nums">{short(entry.paidAt)}</span>
@@ -313,18 +326,18 @@ function SearchResults({
           ))}
         </ul>
         {page.entries.length < page.total ? (
-          <div className="mt-3 flex flex-col items-center gap-2">
-            <p className="text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-col items-center gap-2 px-3 pb-3">
+            <p className="text-[11px] text-muted-foreground">
               Menampilkan {page.entries.length} / {page.total}
             </p>
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 w-full"
+              className="h-10 min-h-10 w-full rounded-none border border-border text-xs"
               aria-label="Muat hasil berikutnya"
               onClick={onMore}
             >
-              Lebih banyak
+              Muat lebih banyak
             </Button>
           </div>
         ) : null}
@@ -335,16 +348,16 @@ function SearchResults({
 
 function SearchLoading() {
   return (
-    <div aria-busy="true" aria-label="Memuat hasil pencarian" className="px-4 py-3">
-      <Skeleton className="h-4 w-40" />
-      <div className="mt-3 flex flex-col gap-2">
+    <div aria-busy="true" aria-label="Memuat hasil pencarian" className="px-3 py-2">
+      <Skeleton className="h-4 w-40 rounded-none" />
+      <div className="mt-2 flex flex-col gap-1">
         {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className="rounded-2xl border bg-card p-3 shadow-sm">
+          <div key={index} className="rounded-none border border-border bg-card p-2.5">
             <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-32 rounded-none" />
+              <Skeleton className="h-4 w-20 rounded-none" />
             </div>
-            <Skeleton className="mt-2 h-3 w-44" />
+            <Skeleton className="mt-2 h-3 w-44 rounded-none" />
           </div>
         ))}
       </div>

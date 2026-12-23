@@ -34,7 +34,7 @@ export function PhoneModeSwitch({
     <div
       role="radiogroup"
       aria-label="Jenis transaksi"
-      className="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1"
+      className="grid grid-cols-2 divide-x divide-border border border-border bg-background"
     >
       {MODES.map((mode) => {
         const active = mode.value === value;
@@ -46,11 +46,11 @@ export function PhoneModeSwitch({
             aria-checked={active}
             onClick={() => onChange(mode.value)}
             className={cn(
-              "min-h-11 rounded-lg px-3 text-sm font-medium transition-colors",
+              "min-h-10 h-10 rounded-none px-2 text-xs font-medium transition-colors",
               "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
               active
                 ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground",
+                : "bg-background text-muted-foreground hover:text-foreground",
             )}
           >
             {mode.label}
@@ -72,14 +72,14 @@ export function PhoneTransactionMethodFields({
   const res = useStream(service.method.get.catalogChanges);
   if (res.type === "init") {
     return (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat metode">
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label="Memuat metode">
         <div className="flex flex-col gap-1">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-11 w-full rounded-xl" />
+          <Skeleton className="h-4 w-20 rounded-none" />
+          <Skeleton className="h-9 w-full rounded-none" />
         </div>
         <div className="flex flex-col gap-1">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-11 w-full rounded-xl" />
+          <Skeleton className="h-4 w-24 rounded-none" />
+          <Skeleton className="h-9 w-full rounded-none" />
         </div>
       </div>
     );
@@ -115,22 +115,14 @@ function MethodFieldsInner({
 /** Phone loading skeleton for `/transaction` before its tabs are read. */
 export function PhoneTransactionLoading() {
   return (
-    <div
-      className="flex h-full flex-col gap-3 px-4 pt-3"
-      aria-busy="true"
-      aria-label="Memuat transaksi"
-    >
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-12 shrink-0 rounded-2xl" />
-        <Skeleton className="h-12 min-w-0 flex-1 rounded-2xl" />
-      </div>
-      <Skeleton className="h-11 w-full rounded-xl" />
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-        <Skeleton className="h-32 w-full rounded-2xl" />
-        <Skeleton className="h-24 w-full rounded-2xl" />
+    <div className="flex h-full flex-col" aria-busy="true" aria-label="Memuat transaksi">
+      <Skeleton className="h-11 w-full rounded-none" />
+      <Skeleton className="h-10 w-full rounded-none border-t border-border" />
+      <div className="flex flex-col gap-2 px-3 py-3">
+        <Skeleton className="h-10 w-full rounded-none" />
+        <Skeleton className="h-4 w-28 rounded-none" />
+        <Skeleton className="h-24 w-full rounded-none border border-border" />
+        <Skeleton className="h-10 w-full rounded-none border border-border" />
       </div>
     </div>
   );
@@ -177,13 +169,13 @@ export function PhoneTransactionComplete({
           <Button
             type="button"
             variant="destructive"
-            className="min-h-11 rounded-xl"
+            className="min-h-11 rounded-none border border-destructive"
             disabled={busy}
             onClick={() => void cancel()}
           >
             {busy ? "Membatalkan..." : "Batalkan"}
           </Button>
-          <Button asChild variant="secondary" className="min-h-11 rounded-xl">
+          <Button asChild variant="secondary" className="min-h-11 rounded-none border border-border">
             <Link
               to={`/records/${recordId}`}
               behavior="push"
@@ -200,7 +192,7 @@ export function PhoneTransactionComplete({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3 rounded-xl border bg-muted/30 px-3 py-4">
+        <div className="flex items-center justify-between gap-3 rounded-none border border-border bg-muted/30 px-3 py-4">
           <span className="text-sm text-muted-foreground">Total</span>
           <span className="text-xl font-bold tabular-nums">{rupiah(total, 0)}</span>
         </div>
