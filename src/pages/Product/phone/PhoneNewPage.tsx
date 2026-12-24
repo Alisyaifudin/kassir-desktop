@@ -82,17 +82,21 @@ export function PhoneNewProductPage() {
             )}
           </div>
         </div>
-        <div className="flex shrink-0 gap-2 border-t bg-background px-4 py-3">
+        <div className="flex shrink-0 gap-2 border-t border-border bg-background px-4 py-3">
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border shadow-none"
             disabled={locked}
             onClick={back}
           >
             Batal
           </Button>
-          <Button type="submit" className="min-h-11 flex-[2]" disabled={locked}>
+          <Button
+            type="submit"
+            className="min-h-11 flex-[2] rounded-none border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"
+            disabled={locked}
+          >
             Simpan
             <Spinner when={locked} />
           </Button>

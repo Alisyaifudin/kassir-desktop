@@ -350,12 +350,12 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t bg-background px-4 py-3">
+      <div className="flex shrink-0 items-center gap-2 border-t border-border bg-background px-4 py-3">
         <Button
           type="button"
           variant="outline"
           size="icon"
-          className="size-11 shrink-0"
+          className="size-11 shrink-0 rounded-none border border-border shadow-none"
           aria-label="Urungkan"
           disabled={busy || !canUndo}
           onClick={undo}
@@ -366,7 +366,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
           type="button"
           variant="outline"
           size="icon"
-          className="size-11 shrink-0"
+          className="size-11 shrink-0 rounded-none border border-border shadow-none"
           aria-label="Ulangi"
           disabled={busy || !canRedo}
           onClick={redo}
@@ -376,7 +376,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 shrink-0 gap-1 border-destructive/30 px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="min-h-11 shrink-0 gap-1 rounded-none border border-destructive px-3 text-sm text-destructive shadow-none hover:bg-destructive/10 hover:text-destructive"
           aria-label="Hapus produk"
           title="Hapus produk"
           disabled={busy}
@@ -388,7 +388,11 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
           <Trash2 className="size-4" />
           Hapus
         </Button>
-        <Button type="submit" className="min-h-11 min-w-0 flex-1" disabled={busy}>
+        <Button
+          type="submit"
+          className="min-h-11 min-w-0 flex-1 rounded-none border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"
+          disabled={busy}
+        >
           Simpan
           <Spinner when={pending} />
         </Button>
@@ -407,7 +411,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none border border-border shadow-none"
               disabled={deleting}
               onClick={() => {
                 setDeleteError(null);
@@ -419,7 +423,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
             <Button
               type="button"
               variant="destructive"
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 rounded-none border border-border shadow-none"
               disabled={deleting}
               onClick={() => {
                 setDeleteError(null);
@@ -520,7 +524,7 @@ function PhoneStockAdjust({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-border shadow-none"
             disabled={busy}
             onClick={onClose}
           >
@@ -529,7 +533,7 @@ function PhoneStockAdjust({
           <Button
             type="submit"
             form="phone-stock-adjust-form"
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 rounded-none border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"
             disabled={!canSave}
           >
             Simpan
@@ -545,7 +549,7 @@ function PhoneStockAdjust({
             disabled={busy}
             onValueChange={setAmount}
             placeholder="0"
-            className="h-11 w-full min-w-0"
+            className="h-11 w-full min-w-0 rounded-none border border-border shadow-none"
           />
         </PhoneField>
         <PhoneField label="Catatan">
@@ -554,7 +558,7 @@ function PhoneStockAdjust({
             disabled={busy}
             onChange={(event) => setNote(event.currentTarget.value)}
             placeholder="cth. rusak"
-            className="h-11 w-full min-w-0"
+            className="h-11 w-full min-w-0 rounded-none border border-border shadow-none"
           />
         </PhoneField>
         <p className={cn("text-sm", problem ? "text-destructive" : "text-muted-foreground")}>

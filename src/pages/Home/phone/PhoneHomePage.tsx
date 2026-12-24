@@ -46,16 +46,20 @@ export default function PhoneHomePage() {
   return (
     <pageData.Provider sources={sources} deps={[dayStart]}>
       <main className="min-h-full w-full overflow-x-hidden bg-background pb-6">
-        <div className="flex w-full flex-col gap-3 px-3 py-3">
-          <PhoneHeader dayStart={dayStart} />
+        <div className="flex w-full flex-col gap-3 py-3">
+          <div className="px-3">
+            <PhoneHeader dayStart={dayStart} />
+          </div>
           <section
             aria-label="Ringkasan hari ini"
-            className="grid grid-cols-2 divide-x divide-border border border-border bg-card"
+            className="grid w-full grid-cols-2 divide-x divide-border border-y border-border bg-card"
           >
             <PhoneTodayStat mode="incoming" label="Masuk hari ini" icon={ArrowDownLeft} />
             <PhoneTodayStat mode="outcoming" label="Keluar hari ini" icon={ArrowUpRight} />
           </section>
-          <PhoneMenu />
+          <div className="px-3">
+            <PhoneMenu />
+          </div>
         </div>
       </main>
     </pageData.Provider>

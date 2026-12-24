@@ -95,7 +95,10 @@ describe("phone Home essential summary", () => {
     expect(text()).toContain("1transaksi");
     expect(summary.className).toContain("grid-cols-2");
     expect(summary.className).toContain("border-border");
+    expect(summary.className).toContain("border-y");
+    expect(summary.className).toContain("w-full");
     expect(summary.className).toContain("divide-border");
+    expect(summary.parentElement?.className).not.toContain("px-3");
     expect(summary.className).not.toContain("border-foreground");
     expect(summary.className).not.toContain("divide-foreground");
     expect(summary.className).not.toContain("grid-cols-3");
@@ -126,7 +129,7 @@ describe("phone Home essential summary", () => {
     // Menu keeps every group and link in order.
     const menuHeading = screen.getByRole("heading", { name: "Menu" });
     const menu = menuHeading.closest("section")!;
-    expect(summary.nextElementSibling).toBe(menu);
+    expect(summary.nextElementSibling?.contains(menu)).toBe(true);
     for (const group of ["Transaksi", "Katalog", "Laporan & Uang", "Data", "Sistem"]) {
       expect(within(menu).getByRole("heading", { name: group })).toBeTruthy();
     }

@@ -70,7 +70,7 @@ export function PhoneProductFields({
             disabled={disabled}
             onChange={(event) => form.setName(event.currentTarget.value)}
             placeholder="cth. Kopi Arabika 1kg"
-            className="h-11 w-full min-w-0"
+            className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
           />
         </PhoneField>
         <PhoneField label="Catatan" htmlFor="phone-product-note">
@@ -81,7 +81,7 @@ export function PhoneProductFields({
             onChange={(event) => form.setNote(event.currentTarget.value)}
             placeholder="Opsional"
             rows={2}
-            className="min-h-11 w-full min-w-0"
+            className="min-h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
           />
         </PhoneField>
       </PhoneSection>
@@ -100,7 +100,7 @@ export function PhoneProductFields({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 gap-1 px-3 text-sm"
+              className="min-h-11 gap-1 rounded-none border border-border px-3 text-sm shadow-none"
               disabled={disabled}
               onClick={form.addListing}
             >
@@ -136,7 +136,7 @@ export function PhoneProductFields({
                   <Button
                     type="button"
                     variant="outline"
-                    className="min-h-11 gap-1.5 rounded-none border border-destructive/30 px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="min-h-11 gap-1.5 rounded-none border border-destructive/30 px-3 text-sm text-destructive shadow-none hover:bg-destructive/10 hover:text-destructive"
                     disabled={disabled || draft.listings.length <= 1}
                     onClick={() => form.removeListing(listing.key)}
                     aria-label="Hapus listing"
@@ -176,7 +176,7 @@ export function PhoneProductFields({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 h-11 min-w-0 gap-1 rounded-none border border-border px-3 text-sm"
+              className="min-h-11 h-11 min-w-0 gap-1 rounded-none border border-border px-3 text-sm shadow-none"
               disabled={disabled || recalculating}
               title="Hitung ulang stok dari seluruh riwayat produk"
               onClick={onRecalculate}
@@ -189,7 +189,7 @@ export function PhoneProductFields({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 h-11 min-w-0 gap-1 rounded-none border border-border px-3 text-sm"
+            className="min-h-11 h-11 min-w-0 gap-1 rounded-none border border-border px-3 text-sm shadow-none"
             disabled={disabled}
             onClick={form.addStock}
           >
@@ -242,7 +242,7 @@ export function PhoneProductFields({
                     disabled={disabled}
                     onValueChange={(value) => form.updateStock(stock.key, { value })}
                     placeholder="0"
-                    className="h-11 w-full min-w-0"
+                    className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
                   />
                 )}
               </PhoneField>
@@ -290,7 +290,7 @@ export function PhoneProductFields({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 gap-1 px-3 text-sm"
+            className="min-h-11 gap-1 rounded-none border border-border px-3 text-sm shadow-none"
             disabled={disabled}
             onClick={form.addProductName}
           >
@@ -316,7 +316,7 @@ export function PhoneProductFields({
                       form.updateProductName(name.key, { value: event.currentTarget.value })
                     }
                     placeholder="cth. Kopi Gayo"
-                    className="h-11 w-full min-w-0"
+                    className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
                   />
                 </PhoneField>
                 <PhoneIconButton
@@ -339,7 +339,7 @@ export function PhoneProductFields({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 gap-1 px-3 text-sm"
+            className="min-h-11 gap-1 rounded-none border border-border px-3 text-sm shadow-none"
             disabled={disabled}
             onClick={form.addProperty}
           >
@@ -374,7 +374,7 @@ export function PhoneProductFields({
                       form.updateProperty(property.key, { name: event.currentTarget.value })
                     }
                     placeholder="cth. asal"
-                    className="h-11 w-full min-w-0"
+                    className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
                   />
                 </PhoneField>
                 <PhoneField label="Nilai">
@@ -385,7 +385,7 @@ export function PhoneProductFields({
                       form.updateProperty(property.key, { value: event.currentTarget.value })
                     }
                     placeholder="cth. Gayo"
-                    className="h-11 w-full min-w-0"
+                    className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
                   />
                 </PhoneField>
               </div>
@@ -398,7 +398,7 @@ export function PhoneProductFields({
         <p>
           Nama listing mengikuti nama produk. Klik Tambah untuk menambah harga atau satuan lain.
         </p>
-        <div className="rounded-xl bg-primary/5 p-3 text-xs">
+        <div className="rounded-none border border-border bg-primary/5 p-3 text-xs">
           <p className="text-primary">Contoh</p>
           <p className="mt-1 break-words text-foreground">
             {exampleName} · {rupiah(examplePrice)}
@@ -414,7 +414,7 @@ export function PhoneProductFields({
           Minimal satu lot. Setiap lot punya jumlah dan modal per pcs sendiri. Klik jumlah pada lot
           tersimpan untuk menambah atau mengurangi stok.
         </p>
-        <div className="rounded-xl bg-primary/5 p-3 text-xs text-primary">
+        <div className="rounded-none border border-border bg-primary/5 p-3 text-xs text-primary">
           Stok = total jumlah semua lot tersimpan.
         </div>
       </PhoneHelpSheet>
@@ -444,7 +444,7 @@ function ListingInputs({
             disabled={disabled}
             onChange={(event) => onChange({ name: event.currentTarget.value })}
             placeholder="cth. Eceran"
-            className="h-11 w-full min-w-0"
+            className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
           />
         </PhoneField>
       ) : null}
@@ -457,7 +457,7 @@ function ListingInputs({
         />
       </PhoneField>
       <PhoneField label="Satuan (× pcs)" error={error?.unit} hint="1 = 1 pcs, 12 = 1 lusin">
-        <div className="flex min-h-11 w-full items-center gap-2 rounded-md border border-border bg-transparent px-3 shadow-sm focus-within:ring-1 focus-within:ring-ring">
+        <div className="flex min-h-11 w-full items-center gap-2 rounded-none border border-border bg-background px-3 shadow-none focus-within:ring-1 focus-within:ring-ring">
           <Input
             type="number"
             min={1}
@@ -479,7 +479,7 @@ function ListingInputs({
             options={KIND_OPTIONS}
             placeholder="cth. Ecer, karton"
             aria-label="Jenis listing"
-            className="h-11"
+            className="h-11 rounded-none border border-border bg-background shadow-none"
           />
         </PhoneField>
       ) : null}
@@ -489,7 +489,7 @@ function ListingInputs({
           disabled={disabled}
           onChange={(event) => onChange({ code: event.currentTarget.value })}
           placeholder="Barcode / QR / SKU"
-          className="h-11 w-full min-w-0"
+          className="h-11 w-full min-w-0 rounded-none border border-border bg-background shadow-none"
         />
       </PhoneField>
     </div>
@@ -506,7 +506,7 @@ function RupiahInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex min-h-11 w-full min-w-0 items-center gap-1 rounded-md border border-border bg-transparent px-3 shadow-sm focus-within:ring-1 focus-within:ring-ring">
+    <div className="flex min-h-11 w-full min-w-0 items-center gap-1 rounded-none border border-border bg-background px-3 shadow-none focus-within:ring-1 focus-within:ring-ring">
       <span className="shrink-0 text-sm text-muted-foreground">Rp</span>
       <NumberField
         value={value}
@@ -531,7 +531,7 @@ function RupiahNumber({
   placeholder?: string;
 }) {
   return (
-    <div className="flex min-h-11 w-full min-w-0 items-center gap-1 rounded-md border border-border bg-transparent px-3 shadow-sm focus-within:ring-1 focus-within:ring-ring">
+    <div className="flex min-h-11 w-full min-w-0 items-center gap-1 rounded-none border border-border bg-background px-3 shadow-none focus-within:ring-1 focus-within:ring-ring">
       <span className="shrink-0 text-sm text-muted-foreground">Rp</span>
       <NumberField
         value={value}
@@ -619,7 +619,7 @@ function PhoneCategoryPicker({
           taken.has(text.toLowerCase()) ? null : `Tambahkan "${text}"`
         }
         onCreate={(name) => form.addNewCategory(name)}
-        className="h-11"
+        className="h-11 rounded-none border border-border bg-background shadow-none"
       />
     </div>
   );
@@ -641,10 +641,10 @@ function CategoryChip({
   return (
     <span
       className={cn(
-        "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full pl-3 pr-1 text-sm font-medium",
+        "inline-flex min-h-11 max-w-full items-center gap-1 rounded-none border pl-2 pr-1 text-sm font-medium",
         pending
-          ? "border border-dashed border-primary/50 text-primary"
-          : "bg-primary/10 text-primary",
+          ? "border-dashed border-primary/50 bg-primary/5 text-primary"
+          : "border-primary/30 bg-primary/10 text-primary",
       )}
     >
       <span className="truncate">{name}</span>
@@ -653,7 +653,7 @@ function CategoryChip({
         aria-label={removeLabel}
         disabled={disabled}
         onClick={onRemove}
-        className="flex size-10 shrink-0 items-center justify-center rounded-full text-primary/70 transition-colors hover:bg-primary/15 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
+        className="flex size-10 shrink-0 items-center justify-center rounded-none border-l border-primary/20 text-primary/70 transition-colors hover:bg-primary/15 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
       >
         <X className="size-4" />
       </button>
