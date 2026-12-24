@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useUser } from "~/hooks/use-user";
+import { useImageUrl } from "~/hooks/use-image";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { cn } from "~/lib/utils";
 import { rupiah } from "~/components/cart/util-rupiah";
@@ -38,6 +39,7 @@ import { filterProducts } from "../use-filtered";
 import { PAGE_SIZES, type ListState, type ListStatePatch, type SortBy } from "../use-list-state";
 import { useListState } from "../use-list-state";
 import { priceRange } from "../z-ProductBits";
+import { listingInitials } from "~/components/cart/listing-initials";
 import { PhoneFilterSheet } from "./PhoneFilterSheet";
 import { PhoneStockPill, PhoneStatusBadges, productCode } from "./ui";
 
@@ -294,6 +296,7 @@ function Rows({
 function PhoneProductCard({ product }: { product: Product }) {
   const published = isPublished(product);
   const code = productCode(product);
+  const coverUrl = useImageUrl(product.cover?.name ?? null, product.cover?.mime ?? null);
   return (
     <li data-product-id={product.id}>
       <article
@@ -302,8 +305,19 @@ function PhoneProductCard({ product }: { product: Product }) {
           !published && "border-dashed border-amber-400/60 bg-amber-500/[0.04]",
         )}
       >
-        <span className="flex size-14 shrink-0 items-center justify-center self-start rounded-xl bg-primary/5 text-primary">
-          <Package className="size-7" aria-hidden="true" />
+        <span className="flex size-14 shrink-0 items-center justify-center self-start overflow-hidden rounded-none border border-border bg-muted/40">
+          {coverUrl !== null ? (
+            <img
+              src={coverUrl}
+              alt=""
+              draggable={false}
+              className="size-full object-cover"
+            />
+          ) : (
+            <span className="text-base font-semibold tracking-wide text-muted-foreground select-none">
+              {listingInitials(product.name)}
+            </span>
+          )}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-start gap-2">

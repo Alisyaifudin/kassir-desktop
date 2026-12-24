@@ -1,12 +1,22 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { Effect } from "effect";
+import { realModule } from "../../../../test/real-modules";
 import { freshTill, tillService } from "~/integration/till-harness";
 import { PhoneProductsPage } from "./PhonePage";
 import { PhoneDetailPage } from "../Detail/phone/PhoneDetailPage";
 import { PhoneInfoPage } from "../Detail/Info/phone/PhoneInfoPage";
 import { PhoneHistoryPage } from "../Detail/Info/phone/PhoneHistoryPage";
+
+const { image } = realModule("~/lib/image");
+const loadImage = spyOn(image, "load").mockImplementation((name: string) =>
+  Effect.succeed(`blob:${name}`),
+);
+
+afterAll(() => {
+  loadImage.mockRestore();
+});
 
 const seed = {
   products: [
@@ -127,6 +137,31 @@ describe("phone product list", () => {
     expect(screen.getByText("1 produk")).toBeTruthy();
     const list = screen.getByRole("list", { name: "Daftar produk" });
     expect(within(list).getByRole("link", { name: "Buka Kopi Susu" })).toBeTruthy();
+    const item = list.querySelector("li[data-product-id]") as HTMLElement;
+    const thumb = item.querySelector("article > span") as HTMLElement;
+    expect(thumb.className).toContain("rounded-none");
+    expect(thumb.className).toContain("border-border");
+    expect(thumb.className).toContain("bg-muted/40");
+    expect(thumb.textContent).toBe("KS");
+    expect(thumb.querySelector("svg")).toBeNull();
+    expect(thumb.querySelector("img")).toBeNull();
+  });
+
+  test("renders the product cover image when available", async () => {
+    const id = await productId();
+    await Effect.runPromise(
+      tillService().product.set.image.add(id, { name: "kopi.png", mime: "image/png" }),
+    );
+    renderList("/products");
+    await waitFor(() => expect(screen.getByText("Kopi Susu")).toBeTruthy());
+    const item = document.querySelector("li[data-product-id]") as HTMLElement;
+    await waitFor(() => expect(item.querySelector("img")).toBeTruthy());
+    const img = item.querySelector("img") as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("blob:kopi.png");
+    expect(img.getAttribute("draggable")).toBe("false");
+    expect(img.className).toContain("size-full");
+    expect(img.className).toContain("object-cover");
+    expect(within(item).queryByText("KS")).toBeNull();
   });
 
   test("admin gets a 56px bottom-right FAB with list clearance and no bottom bar", async () => {
