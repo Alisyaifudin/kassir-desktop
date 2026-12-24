@@ -125,5 +125,8 @@ sqlx = { version = "0.8", default-features = false, features = [
   "runtime-tokio",
 ] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+kassir-secure-store = { package = "tauri-plugin-kassir-secure-store", path = "plugins/secure-store" }
+
 [target.'cfg(windows)'.dependencies]
 winprint = "0.2.0"

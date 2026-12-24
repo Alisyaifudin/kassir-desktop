@@ -7,8 +7,9 @@
 //!
 //! # Storage layers
 //!
-//! * **OS keyring** — Windows Credential Manager, macOS Keychain and the Linux
-//!   Secret Service through the pure-Rust `async-secret-service`/`zbus` backend.
+//! * **OS keyring** — Windows Credential Manager, macOS Keychain, the Linux
+//!   Secret Service through the pure-Rust `async-secret-service`/`zbus` backend,
+//!   and Android Keystore (AES-256-GCM via the local secure-store plugin).
 //!   All keyring calls run on a blocking worker, never on the Tauri main thread
 //!   (the async Secret Service bridge otherwise deadlocks on its Tokio runtime).
 //! * **Process memory** — the active session copy. It lets sync keep working
@@ -31,10 +32,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::Serialize;
 use tauri::Manager;
 
+#[cfg(not(target_os = "android"))]
 use keyring::Entry;
 
 /// Service/account under which the desktop stores its sync token.
+#[cfg(not(target_os = "android"))]
 const KEYRING_SERVICE: &str = "store.kassir.desktop";
+#[cfg(not(target_os = "android"))]
 const KEYRING_ACCOUNT: &str = "sync-token";
 
 /// The store file the frontend writes through `tauri-plugin-store`.
@@ -108,12 +112,42 @@ pub trait TokenBackend: Send + Sync {
 /// The production backend: one OS keyring entry.
 struct KeyringBackend;
 
+// Android has no backend in the `keyring` crate (it falls back to a non-persistent
+// mock), so use the local Android Keystore plugin instead. The token is encrypted
+// with an AES-256-GCM key that never leaves Android Keystore; only ciphertext and
+// IV are stored in app-private SharedPreferences.
+#[cfg(target_os = "android")]
+impl TokenBackend for KeyringBackend {
+    fn get(&self) -> Result<Option<String>, VaultError> {
+        kassir_secure_store::get_token().map_err(|error| {
+            log::warn!("sync vault: Android secure store read failed: {error}");
+            VaultError::unavailable()
+        })
+    }
+
+    fn set(&self, token: &str) -> Result<(), VaultError> {
+        kassir_secure_store::set_token(token).map_err(|error| {
+            log::warn!("sync vault: Android secure store write failed: {error}");
+            VaultError::failed()
+        })
+    }
+
+    fn delete(&self) -> Result<(), VaultError> {
+        kassir_secure_store::delete_token().map_err(|error| {
+            log::warn!("sync vault: Android secure store delete failed: {error}");
+            VaultError::unavailable()
+        })
+    }
+}
+
+#[cfg(not(target_os = "android"))]
 impl KeyringBackend {
     fn entry() -> Result<Entry, VaultError> {
         Entry::new(KEYRING_SERVICE, KEYRING_ACCOUNT).map_err(|_| VaultError::failed())
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl TokenBackend for KeyringBackend {
     fn get(&self) -> Result<Option<String>, VaultError> {
         match Self::entry()?.get_password() {

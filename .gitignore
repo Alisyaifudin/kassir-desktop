@@ -29,6 +29,7 @@ dist-ssr
 .env.*.local
 .env-old
 .env.old
+.env
 .secret
 pi-session*
 data.db

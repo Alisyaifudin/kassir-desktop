@@ -1,4 +1,5 @@
 use log::LevelFilter;
+#[cfg(desktop)]
 use tauri::Manager;
 mod auth;
 mod backup;
@@ -33,19 +34,25 @@ pub fn run() {
         // task handle, so start restarts it and stop cancels it.
         .manage(sync_live::LiveState::default())
         // The optimizer's own state: the stop flag of the job, if one is running.
-        .manage(image_opt::ImageOptState::default())
-        // Registered first, before any window or database plugin initialises: the
-        // plugin must win the race on the instance lock. One process per machine
-        // is the model — the app preloads a fixed `sqlite:data.db` and keeps the
-        // cart and the catalogue in process-local refs, so a second launch would
-        // debounce-write its own stale snapshot over the first one's rows.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }))
+        .manage(image_opt::ImageOptState::default());
+
+    // Desktop-only: the plugin crate is empty on Android/iOS (the OS already
+    // keeps one app instance) and cannot be referenced there. Keep the desktop
+    // behaviour unchanged: register it first, before any window/database plugin.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+
+    // Android Keystore-backed secure storage for the sync token.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(kassir_secure_store::init());
+
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(
