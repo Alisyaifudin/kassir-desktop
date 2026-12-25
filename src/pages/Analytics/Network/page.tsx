@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Network, RefreshCw } from "lucide-react";
+import { AlertCircle, Network, RefreshCw } from "lucide-react";
 import { readSnapshot, buildSnapshot, pageData } from "./data";
 import { NetworkCanvas } from "./z-Canvas";
 import { Button } from "~/components/ui/button";
@@ -123,22 +123,7 @@ function Workspace({
           <h1 className="text-base font-semibold">Jaringan produk</h1>
           <p className="text-xs text-muted-foreground">{summary}</p>
         </div>
-        {build.error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {build.error.message}
-          </p>
-        ) : null}
-        {frame.error ? (
-          <div
-            className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 px-3 py-2"
-            role="alert"
-          >
-            <p className="text-sm text-destructive">{frame.error.message}</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => refresh("snapshot")}>
-              Coba lagi
-            </Button>
-          </div>
-        ) : null}
+
       </div>
 
       <Dialog open={controlsOpen} onOpenChange={setControlsOpen}>
@@ -230,6 +215,22 @@ function Workspace({
             onControls={() => setControlsOpen(true)}
             onOpenSaved={setOpened}
           />
+        ) : frame.error ? (
+          <div className="flex h-full min-h-[300px] items-center justify-center p-4">
+            <NetworkErrorState
+              message={frame.error.message}
+              onRetry={() => refresh("snapshot")}
+            />
+          </div>
+        ) : build.error ? (
+          <div className="flex h-full min-h-[300px] items-center justify-center p-4">
+            <NetworkErrorState
+              title="Gagal membuat jaringan"
+              description="Jaringan produk belum bisa dibuat. Coba lagi sebentar."
+              message={build.error.message}
+              onRetry={() => void buildAgain()}
+            />
+          </div>
         ) : (
           <pageData.Gate keys={["snapshot"]} pulse={<GraphLoading />} error={null}>
             {({ snapshot: data }) => {
@@ -267,6 +268,42 @@ function Workspace({
         )}
       </div>
     </section>
+  );
+}
+
+export function NetworkErrorState({
+  title = "Gagal memuat jaringan",
+  description = "Grafik jaringan produk belum bisa dimuat. Coba lagi sebentar.",
+  message,
+  onRetry,
+}: {
+  title?: string;
+  description?: string;
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-lg border bg-card p-6 text-center shadow-sm"
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+        <AlertCircle aria-hidden="true" className="size-6" />
+      </span>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{description}</p>
+      <Button type="button" onClick={onRetry}>
+        Coba lagi
+      </Button>
+      <div className="w-full border-t pt-2">
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer py-1">Detail teknis</summary>
+          <p className="mt-1 break-words rounded-md bg-muted/40 p-2 text-left font-mono">
+            {message}
+          </p>
+        </details>
+      </div>
+    </div>
   );
 }
 

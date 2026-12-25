@@ -183,6 +183,8 @@ export type DebtRecord = {
   /** Effective credit date, kept under `paidAt` for the existing debt views. */
   paidAt: number;
   creditAt: number;
+  /** Customer recorded on the credit sale, blank when none was named. */
+  customerName: string;
   note: string;
   /** Decimal places `total` is rendered with. */
   fix: number;

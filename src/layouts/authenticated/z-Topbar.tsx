@@ -22,11 +22,19 @@ const routeTitles: Record<string, string> = {
   "/extras": "Biaya Lainnya",
   "/records": "Riwayat",
   "/analytics": "Analisis",
+  "/network": "Analisis",
   "/report": "Laporan",
   "/report/categories": "Kategori Laporan",
   "/money": "Uang",
   "/setting": "Pengaturan",
 };
+
+export function titleForPath(pathname: string): string {
+  const activeRoute = Object.keys(routeTitles)
+    .sort((a, b) => b.length - a.length)
+    .find((route) => pathname.startsWith(route));
+  return activeRoute ? routeTitles[activeRoute] : "Aplikasi Kasir";
+}
 
 export function Topbar() {
   const { pathname } = useLocation();
@@ -36,12 +44,7 @@ export function Topbar() {
   // no `url_back` is consulted: a link can claim a way back the operator never
   // took, and Beranda is where the app begins.
 
-  // Find the title based on the start of the pathname
-  const activeRoute = Object.keys(routeTitles)
-    .sort((a, b) => b.length - a.length)
-    .find((route) => pathname.startsWith(route));
-
-  const title = activeRoute ? routeTitles[activeRoute] : "Aplikasi Kasir";
+  const title = titleForPath(pathname);
   const isHome = pathname === "/";
 
   return (

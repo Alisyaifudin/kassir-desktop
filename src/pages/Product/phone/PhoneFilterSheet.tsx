@@ -96,10 +96,7 @@ export function PhoneFilterSheet({
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          Saring katalog per jenis, kategori, status, stok, dan margin. Setiap pilihan langsung
-          berlaku.
-        </p>
+        <p className="text-sm text-muted-foreground">Setiap pilihan langsung berlaku.</p>
 
         <pageData.Gate keys={["products"]} delay={0} pulse={null} error={null}>
           {({ products }) => {

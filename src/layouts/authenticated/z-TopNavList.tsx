@@ -15,7 +15,9 @@ interface TopNavLinkProps {
 function TopNavLink({ path, label, alt, root = false }: TopNavLinkProps) {
   const { pathname } = useLocation();
   const show = useShortcut();
-  const isActive = root ? pathname.startsWith(path) : pathname.includes(path);
+  const isActive = root
+    ? pathname.startsWith(path)
+    : pathname === path || pathname.startsWith(`${path}/`);
 
   return (
     <div className="relative flex items-end h-full">

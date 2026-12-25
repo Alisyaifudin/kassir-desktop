@@ -85,6 +85,9 @@ describe("phone Home essential summary", () => {
     await submit("incoming", 121_000, true);
 
     renderHome();
+    expect(document.querySelector("main")?.className).toContain(
+      "pb-[calc(5rem+env(safe-area-inset-bottom))]",
+    );
     const summary = await screen.findByLabelText("Ringkasan hari ini");
     const text = () => (summary.textContent ?? "").replace(/\s+/g, "");
     await waitFor(() => expect(text()).toContain("Rp223.000"));

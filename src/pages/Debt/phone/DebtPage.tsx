@@ -124,21 +124,22 @@ function DebtContent({ records }: { records: DebtRecord[] }) {
       ) : (
         <ul className="flex flex-col gap-2">
           {sorted.map((record) => {
+            const customer = record.customerName.trim();
+            const customerLabel = customer === "" ? "Tanpa pelanggan" : customer;
             const note = record.note.trim();
+            const noteLabel = note === "" ? "Belum dibayar" : note;
             return (
               <li key={record.id}>
                 <Link
                   to={`/records/${record.id}?tab=detail`}
                   behavior="push"
-                  aria-label={`Buka catatan ${note === "" ? "utang" : note} ${formatCurrency(record.total, record.fix)}`}
+                  aria-label={`Buka catatan ${customerLabel} ${formatCurrency(record.total, record.fix)}`}
                   className="flex min-h-16 min-w-0 items-center justify-between gap-3 rounded-2xl border bg-card p-3 shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="min-w-0 break-words font-medium">
-                      {note === "" ? "Belum dibayar" : note}
-                    </span>
-                    <span className="text-xs tabular-nums text-muted-foreground">
-                      {formatDate(record.paidAt, "long").replaceAll("-", "/")}
+                    <span className="min-w-0 break-words font-semibold">{customerLabel}</span>
+                    <span className="min-w-0 break-words text-xs tabular-nums text-muted-foreground">
+                      {noteLabel} · {formatDate(record.paidAt, "long").replaceAll("-", "/")}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">

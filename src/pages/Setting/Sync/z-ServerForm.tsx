@@ -16,7 +16,8 @@ import {
 import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
 import { service } from "~/services";
-import type { SyncCheckInput, SyncConfig } from "~/services/sync";
+import { cn } from "~/lib/utils";
+import { validateBaseUrl, type SyncCheckInput, type SyncConfig } from "~/services/sync";
 
 /** A sync needs both halves: a stored endpoint and a stored token (never raw). */
 function isConfigured(config: SyncConfig): boolean {
@@ -102,12 +103,20 @@ export function ServerForm({
 
   if (metadata === null) return <Spinner when />;
 
+  const urlCheck = validateBaseUrl(baseUrl);
+  const urlError = urlCheck.ok ? null : urlCheck.message;
   const canCheck =
     baseUrl.trim() !== "" && (tokenInput.trim() !== "" || metadata.hasToken);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (metadata === null) return;
+    const check = validateBaseUrl(baseUrl);
+    if (!check.ok) {
+      setSaved(false);
+      setCheck(null);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaved(false);
@@ -131,6 +140,13 @@ export function ServerForm({
   }
 
   async function verify() {
+    const urlCheck = validateBaseUrl(baseUrl);
+    if (!urlCheck.ok) {
+      setError(null);
+      // The field already explains the address; do not repeat it as a check result.
+      setCheck(null);
+      return;
+    }
     setChecking(true);
     setError(null);
     // The previous answer belongs to the previous fields, so it goes before the
@@ -217,21 +233,32 @@ export function ServerForm({
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
-      <label className="grid grid-cols-1 gap-1 text-base sm:grid-cols-[140px_1fr] sm:items-center sm:gap-2">
-        <span>Alamat server</span>
-        <Input
-          value={baseUrl}
-          onChange={(event) => {
-            const next = event.currentTarget.value;
-            setSaved(false);
-            // A check is about one endpoint; editing either field invalidates it.
-            setCheck(null);
-            setBaseUrl(next);
-          }}
-          placeholder="https://kassir.example.workers.dev"
-          spellCheck={false}
-          autoComplete="off"
-        />
+      <label className="grid grid-cols-1 gap-1 text-base sm:grid-cols-[140px_1fr] sm:items-start sm:gap-2">
+        <span className="sm:pt-2">Alamat server</span>
+        <div className="flex flex-col gap-1">
+          <Input
+            value={baseUrl}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setSaved(false);
+              // A check is about one endpoint; editing either field invalidates it.
+              setCheck(null);
+              setError(null);
+              setBaseUrl(next);
+            }}
+            placeholder="https://kassir.example.workers.dev"
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={urlError === null ? undefined : true}
+            aria-describedby={urlError === null ? undefined : "sync-url-error"}
+            className={cn(urlError !== null && "border-destructive")}
+          />
+          {urlError === null ? null : (
+            <p id="sync-url-error" role="alert" className="text-xs text-destructive">
+              {urlError}
+            </p>
+          )}
+        </div>
       </label>
       <label className="grid grid-cols-1 gap-1 text-base sm:grid-cols-[140px_1fr] sm:items-start sm:gap-2">
         <span className="sm:pt-2">Token</span>
@@ -345,7 +372,7 @@ export function ServerForm({
         </div>
       ) : null}
 
-      <TextError>{error}</TextError>
+      {error === null || error === urlError ? null : <TextError>{error}</TextError>}
       {check === null ? null : (
         <p
           role={check.ok ? "status" : "alert"}

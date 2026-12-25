@@ -72,9 +72,19 @@ export const NewItem = memo(function NewItem() {
             </form.Field>
             <div className="col-span-2 flex flex-col items-end">
               <TextError>{error}</TextError>
-              <form.Subscribe selector={(s) => s.isSubmitting}>
-                {(isSubmitting) => (
-                  <Button disabled={isSubmitting}>
+              <form.Subscribe
+                selector={(s) => ({
+                  isSubmitting: s.isSubmitting,
+                  name: s.values.name,
+                  value: s.values.value,
+                })}
+              >
+                {({ isSubmitting, name, value }) => (
+                  <Button
+                    disabled={
+                      isSubmitting || name.trim() === "" || value.trim() === ""
+                    }
+                  >
                     Tambah
                     <Spinner when={isSubmitting} />
                   </Button>

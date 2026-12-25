@@ -97,7 +97,7 @@ export default function PhoneTimePage() {
   );
 }
 
-function Body({
+export function Body({
   hours,
   weekdays,
   onThisWeek,
@@ -123,14 +123,21 @@ function Body({
     return { label, count: row?.count ?? 0, omzet: row?.total ?? 0 };
   });
   const shown = byHour.slice(start, end);
+  const windowLabel = `${String(start).padStart(2, "0")}.00–${String(end).padStart(2, "0")}.00`;
+  const windowTotal = shown.reduce((sum, row) => sum + row.count, 0);
 
   const total = hours.reduce((sum, row) => sum + row.count, 0);
   const omzet = hours.reduce((sum, row) => sum + row.total, 0);
-  const busiestHour = shown.reduce<{ hour: number; count: number; omzet: number }>(
-    (best, row, index) =>
-      row.count > best.count ? { hour: start + index, count: row.count, omzet: row.omzet } : best,
-    { hour: start, count: 0, omzet: 0 },
-  );
+  const busiestHour =
+    windowTotal === 0
+      ? null
+      : shown.reduce<{ hour: number; count: number; omzet: number }>(
+          (best, row, index) =>
+            row.count > best.count
+              ? { hour: start + index, count: row.count, omzet: row.omzet }
+              : best,
+          { hour: start, count: 0, omzet: 0 },
+        );
   const busiestDay = byDay.reduce((best, row) => (row.count > best.count ? row : best), byDay[0]!);
 
   const hourWindowNote = (
@@ -173,8 +180,8 @@ function Body({
         />
         <PhoneStat
           label="Jam tersibuk"
-          value={`${String(busiestHour.hour).padStart(2, "0")}.00`}
-          hint={`${busiestHour.count} transaksi`}
+          value={busiestHour === null ? "—" : `${String(busiestHour.hour).padStart(2, "0")}.00`}
+          hint={busiestHour === null ? undefined : `${busiestHour.count} transaksi`}
         />
         <PhoneStat
           label="Hari tersibuk"
@@ -209,15 +216,32 @@ function Body({
             onValueCommit={(value) => save([value[0]!, value[1]!])}
           />
           <div className="min-h-0 flex-1">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={shown} margin={PHONE_CHART_MARGIN}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={geo.tick} interval={0} minTickGap={12} />
-                <YAxis tick={geo.tick} width={geo.yWidth} tickFormatter={countTick} />
-                <Tooltip {...TOOLTIP_STYLE} labelFormatter={hourLabel} formatter={countTooltip} />
-                <Bar dataKey="count" name="Transaksi" fill={COLORS.omzet} radius={RADIUS_TOP} />
-              </BarChart>
-            </ResponsiveContainer>
+            {windowTotal === 0 ? (
+              <div className="flex h-full min-h-40 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed px-4 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  Tidak ada transaksi pada jendela jam ini
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Semua transaksi minggu ini terjadi di luar {windowLabel}. Geser jendela jam untuk
+                  melihatnya.
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={shown} margin={PHONE_CHART_MARGIN}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={geo.tick} interval={0} minTickGap={12} />
+                  <YAxis
+                    tick={geo.tick}
+                    width={geo.yWidth}
+                    tickFormatter={countTick}
+                    allowDecimals={false}
+                  />
+                  <Tooltip {...TOOLTIP_STYLE} labelFormatter={hourLabel} formatter={countTooltip} />
+                  <Bar dataKey="count" name="Transaksi" fill={COLORS.omzet} radius={RADIUS_TOP} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </ChartFrame>
@@ -246,7 +270,7 @@ function Body({
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Total omzet pada jam tersibuk: {money(busiestHour.omzet)}.
+        Total omzet pada jam tersibuk: {busiestHour === null ? "—" : money(busiestHour.omzet)}.
       </p>
     </div>
   );

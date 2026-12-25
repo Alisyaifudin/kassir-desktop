@@ -282,7 +282,9 @@ function Tab({
         className={cn(
           "flex shrink-0 cursor-pointer items-center gap-1 rounded-t-md border border-b-0 py-1 pl-2 pr-1 transition-colors",
           "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
-          selected ? "bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+          selected
+            ? "bg-primary text-primary-foreground dark:border-border dark:bg-muted dark:text-foreground"
+            : "bg-card hover:bg-accent",
         )}
       >
         {stored ? null : (
@@ -293,7 +295,9 @@ function Tab({
         <span
           className={cn(
             "rounded-full px-1.5 text-sm font-bold tabular-nums select-none",
-            selected ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground",
+            selected
+              ? "bg-primary-foreground/20 dark:bg-foreground/10 dark:text-muted-foreground"
+              : "bg-muted text-muted-foreground",
           )}
         >
           {number}
@@ -306,7 +310,9 @@ function Tab({
           title={`Hapus ${title}`}
           className={cn(
             "size-6 rounded-full hover:bg-destructive hover:text-primary-foreground",
-            selected ? "text-primary-foreground" : "text-muted-foreground",
+            selected
+              ? "text-primary-foreground dark:text-muted-foreground"
+              : "text-muted-foreground",
           )}
           onClick={(event) => {
             event.stopPropagation();

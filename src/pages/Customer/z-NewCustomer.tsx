@@ -81,9 +81,14 @@ export const NewCustomer = memo(function NewCustomer() {
             <Button type="button" asChild variant={"secondary"}>
               <DialogClose type="button">Batal</DialogClose>
             </Button>
-            <form.Subscribe selector={(state) => state.isSubmitting}>
-              {(isSubmitting) => (
-                <Button type="submit" disabled={isSubmitting}>
+            <form.Subscribe
+              selector={(state) => ({
+                isSubmitting: state.isSubmitting,
+                name: state.values.name,
+              })}
+            >
+              {({ isSubmitting, name }) => (
+                <Button type="submit" disabled={isSubmitting || name.trim() === ""}>
                   Tambahkan <Spinner when={isSubmitting} />
                 </Button>
               )}

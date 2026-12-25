@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { Effect } from "effect";
 import { freshTill, tillService } from "~/integration/till-harness";
 import { PhoneExtrasPage } from "./PhonePage";
+import { PhoneExtraDetailPage } from "./PhoneDetailPage";
 
 let storage: Awaited<ReturnType<typeof freshTill>>["storage"];
 
@@ -80,6 +81,25 @@ describe("phone extra list", () => {
     await waitFor(() => expect(screen.getByText("Ongkir")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reset pencarian" })).toBeNull();
+  });
+
+  test("edit form and delete sheet show one Rp prefix", async () => {
+    const id = await Effect.runPromise(
+      tillService().extra.add({ name: "Ongkir", kind: "number", value: 3_000, flag: 0 }),
+    );
+    render(
+      <MemoryRouter initialEntries={[`/extras/${id}`]}>
+        <PhoneExtraDetailPage id={id} />
+      </MemoryRouter>,
+    );
+    const input = (await screen.findByDisplayValue("Rp3.000")) as HTMLInputElement;
+    expect(input.value).toBe("Rp3.000");
+    expect(document.body.textContent).not.toContain("Rp Rp");
+    fireEvent.click(screen.getByRole("button", { name: /Hapus biaya ini/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Angka · Rp3.000")).toBeTruthy(),
+    );
+    expect(document.body.textContent).not.toContain("Rp Rp");
   });
 
   test("non-admin does not get the FAB", async () => {

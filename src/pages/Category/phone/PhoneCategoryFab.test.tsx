@@ -25,5 +25,11 @@ describe("phone category FAB", () => {
     expect(document.querySelector(".overflow-y-auto")?.className).toContain("pb-20");
     fireEvent.click(fab);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tambah Kategori" })).toBeTruthy());
+    const submit = screen.getByRole("button", { name: "Tambah" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText("mis. Minuman"), {
+      target: { value: "Minuman" },
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
   });
 });

@@ -45,7 +45,7 @@ export const NewPocket = memo(function NewPocket() {
             </Field>
             <TextError>{error}</TextError>
             <div className="col-span-2 flex flex-col items-end">
-              <Button>
+              <Button disabled={loading || name.trim() === ""}>
                 Tambah
                 <Spinner when={loading} />
               </Button>

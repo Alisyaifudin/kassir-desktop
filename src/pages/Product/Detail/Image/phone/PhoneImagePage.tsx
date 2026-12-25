@@ -315,9 +315,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
           </div>
         }
       >
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {gallery.drafts.length} gambar belum disimpan. Simpan dulu sebelum pindah?
-        </p>
+        {null}
       </PhoneSheet>
     </main>
   );

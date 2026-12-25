@@ -45,7 +45,7 @@ export default function PhoneHomePage() {
 
   return (
     <pageData.Provider sources={sources} deps={[dayStart]}>
-      <main className="min-h-full w-full overflow-x-hidden bg-background pb-6">
+      <main className="min-h-full w-full overflow-x-hidden bg-background pb-[calc(5rem+env(safe-area-inset-bottom))]">
         <div className="flex w-full flex-col gap-3 py-3">
           <div className="px-3">
             <PhoneHeader dayStart={dayStart} />

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Effect } from "effect";
 import {
   AlertCircle,
@@ -471,6 +471,11 @@ function ViewerBody({
   const scrollRef = usePhoneScroll(
     phoneSlot(pathname, search, `report:laporan:${activePeriod}`),
   );
+  const periodRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const active = periodRowRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    active?.scrollIntoView?.({ inline: "center", block: "nearest" });
+  }, [activePeriod]);
   const rangeLabel = labelOf(activePeriod, range);
   const data = useMemo(
     () => toReportData({ kind: activePeriod, rangeLabel, totals, days, info }),
@@ -491,7 +496,10 @@ function ViewerBody({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
-        <div className="phone-scroll-x phone-fade-x -mx-4 flex items-center gap-2 px-4">
+        <div
+          ref={periodRowRef}
+          className="phone-scroll-x phone-fade-x -mx-4 flex min-h-11 shrink-0 items-center gap-2 px-4"
+        >
           {PERIOD_KINDS.map((kind) => (
             <button
               key={kind}

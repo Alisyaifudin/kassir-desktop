@@ -95,17 +95,14 @@ export function PhoneExtraFields({
                 >
                   <div className="flex min-h-11 min-w-0 items-center gap-1 rounded-none border border-border bg-background px-3 focus-within:ring-1 focus-within:ring-ring">
                     {kind === "number" ? (
-                      <>
-                        <span className="shrink-0 text-sm text-muted-foreground">Rp</span>
-                        <InputCurrency
-                          value={field.state.value}
-                          onValueChange={field.handleChange}
-                          allowNegative
-                          disabled={disabled}
-                          placeholder="0"
-                          className="h-11 min-w-0 flex-1 bg-transparent px-0 text-base tabular-nums shadow-none outline-none"
-                        />
-                      </>
+                      <InputCurrency
+                        value={field.state.value}
+                        onValueChange={field.handleChange}
+                        allowNegative
+                        disabled={disabled}
+                        placeholder="0"
+                        className="h-11 min-w-0 flex-1 bg-transparent px-0 text-base tabular-nums shadow-none outline-none"
+                      />
                     ) : (
                       <InputPercent
                         value={field.state.value}

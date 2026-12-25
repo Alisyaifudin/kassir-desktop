@@ -150,6 +150,19 @@ describe("cart tab strip", () => {
     expect(screen.getAllByRole("tab")[1]?.getAttribute("aria-selected")).toBe("true");
   });
 
+  test("selected tab keeps dark tokens readable", () => {
+    const { tabs } = renderStrip("d1");
+    const selected = tabs[0]!;
+    expect(selected.className).toContain("dark:bg-muted");
+    expect(selected.className).toContain("dark:text-foreground");
+    expect(selected.className).toContain("dark:border-border");
+    const badge = selected.querySelector("span.rounded-full")!;
+    expect(badge.className).toContain("dark:bg-foreground/10");
+    expect(badge.className).toContain("dark:text-muted-foreground");
+    const close = selected.querySelector('button[aria-label^="Hapus "]')!;
+    expect(close.className).toContain("dark:text-muted-foreground");
+  });
+
   test("Delete opens the confirm dialog instead of destroying the cart", () => {
     const { tabs } = renderStrip("d1");
     fireEvent.keyDown(tabs[0], { key: "Delete" });

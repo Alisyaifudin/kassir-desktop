@@ -39,6 +39,14 @@ function run<A>(
 }
 
 describe("record credit dates", () => {
+  test("debt() keeps the customer name recorded on the credit sale", async () => {
+    const { db, recordLayer } = setup();
+    db.exec("UPDATE records SET record_customer_name = 'Siti Rahma' WHERE record_id = 'r1'");
+    await run(recordLayer, (record) => record.set.toCredit("r1"));
+    const debts = await run(recordLayer, (record) => record.get.debt());
+    expect(debts).toHaveLength(1);
+    expect(debts[0]!.customerName).toBe("Siti Rahma");
+  });
   test("opens a credit, settles it, and edits the credit date without losing it", async () => {
     const { db, recordLayer } = setup();
     await run(recordLayer, (record) => record.set.toCredit("r1"));

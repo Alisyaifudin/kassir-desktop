@@ -3776,6 +3776,65 @@ describe("sync token vault policy", () => {
     expect(JSON.stringify(outcome)).not.toContain("kst_new");
   });
 
+  test("a non-local http base URL is refused atomically before writing URL or token", async () => {
+    const device = setup(new FakeServer());
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const before = yield* sync.config.get();
+        const failed = yield* sync.config
+          .set({ baseUrl: "http://sync.contoh.id", token: "kst_new" })
+          .pipe(Effect.either);
+        const after = yield* sync.config.get();
+        return { before, failed, after };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.failed._tag).toBe("Left");
+    if (outcome.failed._tag === "Left") {
+      expect(outcome.failed.left.message).toBe(
+        "Alamat server harus memakai https. http hanya diizinkan untuk server lokal.",
+      );
+    }
+    expect(outcome.after.baseUrl).toBe("https://sync.test");
+    expect(outcome.after.hasToken).toBe(true);
+    expect(outcome.after.tokenStorage).toBe("os");
+    expect(device.vaultState.osToken).toBe("kst_test");
+    expect(device.vaultState.activeToken).toBe("kst_test");
+    expect(JSON.stringify(outcome)).not.toContain("kst_new");
+  });
+
+  test("local http and https save cleanly, while Cek still validates the address", async () => {
+    const device = setup(new FakeServer());
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        const local = yield* sync.config.set({ baseUrl: "http://127.0.0.1:8877/api" });
+        const https = yield* sync.config.set({ baseUrl: "https://sync.contoh.id" });
+        const localCheck = yield* sync.check({
+          baseUrl: "http://127.0.0.1:8877/api",
+          token: "kst_typed",
+        });
+        const rejected = yield* sync.check({ baseUrl: "http://sync.contoh.id" }).pipe(Effect.either);
+        const malformed = yield* sync.check({ baseUrl: "bukan-url" }).pipe(Effect.either);
+        return { local, https, localCheck, rejected, malformed };
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    expect(outcome.local.baseUrl).toBe("http://127.0.0.1:8877/api");
+    expect(outcome.https.baseUrl).toBe("https://sync.contoh.id");
+    expect(outcome.localCheck.status).toBe(200);
+    expect(outcome.rejected._tag).toBe("Left");
+    if (outcome.rejected._tag === "Left") {
+      expect(outcome.rejected.left.message).toBe(
+        "Alamat server harus memakai https. http hanya diizinkan untuk server lokal.",
+      );
+    }
+    expect(outcome.malformed._tag).toBe("Left");
+  });
+
   test("blank token preserves the stored token while saving a new base URL", async () => {
     const device = setup(new FakeServer());
 

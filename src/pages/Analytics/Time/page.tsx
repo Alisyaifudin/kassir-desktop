@@ -106,7 +106,7 @@ export default function Page() {
   );
 }
 
-function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] }) {
+export function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] }) {
   const geo = chartGeometry;
   const { hours: window, setHours, save } = useHourWindow();
   const [start, end] = window;
@@ -124,13 +124,20 @@ function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] 
     return { label, count: row?.count ?? 0, omzet: row?.total ?? 0 };
   });
   const shown = byHour.slice(start, end);
+  const windowLabel = `${String(start).padStart(2, "0")}.00–${String(end).padStart(2, "0")}.00`;
+  const windowTotal = shown.reduce((sum, row) => sum + row.count, 0);
 
   const total = hours.reduce((sum, row) => sum + row.count, 0);
-  const busiestHour = shown.reduce<{ hour: number; count: number; omzet: number }>(
-    (best, row, index) =>
-      row.count > best.count ? { hour: start + index, count: row.count, omzet: row.omzet } : best,
-    { hour: start, count: 0, omzet: 0 },
-  );
+  const busiestHour =
+    windowTotal === 0
+      ? null
+      : shown.reduce<{ hour: number; count: number; omzet: number }>(
+          (best, row, index) =>
+            row.count > best.count
+              ? { hour: start + index, count: row.count, omzet: row.omzet }
+              : best,
+          { hour: start, count: 0, omzet: 0 },
+        );
   const busiestDay = byDay.reduce((best, row) => (row.count > best.count ? row : best), byDay[0]!);
 
   if (total === 0) {
@@ -147,8 +154,8 @@ function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] 
         <Stat label="Penjualan" value={`${total.toLocaleString("id-ID")} transaksi`} />
         <Stat
           label="Jam tersibuk"
-          value={`${String(busiestHour.hour).padStart(2, "0")}.00`}
-          hint={`${busiestHour.count} transaksi`}
+          value={busiestHour === null ? "—" : `${String(busiestHour.hour).padStart(2, "0")}.00`}
+          hint={busiestHour === null ? undefined : `${busiestHour.count} transaksi`}
         />
         <Stat
           label="Hari tersibuk"
@@ -180,19 +187,38 @@ function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] 
           </div>
         }
       >
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={shown} margin={CHART_MARGIN}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="label" tick={geo.tick} interval={0} minTickGap={12} />
-            <YAxis tick={geo.tick} width={geo.yWidth} tickFormatter={countTick} />
-            <Tooltip
-              {...TOOLTIP_STYLE}
-              labelFormatter={hourLabel}
-              formatter={countTooltip}
-            />
-            <Bar dataKey="count" name="Transaksi" fill={COLORS.omzet} radius={RADIUS_TOP} />
-          </BarChart>
-        </ResponsiveContainer>
+        {windowTotal === 0 ? (
+          <ChartEmpty>
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium text-foreground">
+                Tidak ada transaksi pada jendela jam ini
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Semua transaksi minggu ini terjadi di luar {windowLabel}. Geser jendela jam untuk
+                melihatnya.
+              </p>
+            </div>
+          </ChartEmpty>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={shown} margin={CHART_MARGIN}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={geo.tick} interval={0} minTickGap={12} />
+              <YAxis
+                tick={geo.tick}
+                width={geo.yWidth}
+                tickFormatter={countTick}
+                allowDecimals={false}
+              />
+              <Tooltip
+                {...TOOLTIP_STYLE}
+                labelFormatter={hourLabel}
+                formatter={countTooltip}
+              />
+              <Bar dataKey="count" name="Transaksi" fill={COLORS.omzet} radius={RADIUS_TOP} />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
       </ChartFrame>
 
       <ChartFrame
@@ -204,7 +230,12 @@ function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] 
           <BarChart data={byDay} margin={CHART_MARGIN}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="label" tick={geo.tick} minTickGap={28} />
-            <YAxis tick={geo.tick} width={geo.yWidth} tickFormatter={countTick} />
+            <YAxis
+              tick={geo.tick}
+              width={geo.yWidth}
+              tickFormatter={countTick}
+              allowDecimals={false}
+            />
             <Tooltip {...TOOLTIP_STYLE} formatter={countTooltip} />
             <Bar dataKey="count" name="Transaksi" fill={COLORS.net} radius={RADIUS_TOP} />
           </BarChart>
@@ -212,7 +243,7 @@ function Body({ hours, weekdays }: { hours: HourStat[]; weekdays: WeekdayStat[] 
       </ChartFrame>
 
       <p className="text-sm text-muted-foreground">
-        Total omzet pada jam tersibuk: {money(busiestHour.omzet)}.
+        Total omzet pada jam tersibuk: {busiestHour === null ? "—" : money(busiestHour.omzet)}.
       </p>
     </div>
   );

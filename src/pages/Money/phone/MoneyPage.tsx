@@ -213,7 +213,7 @@ function AddPocketSheet({ onClose }: { onClose: () => void }) {
             type="submit"
             form="phone-new-pocket-form"
             className="min-h-11 flex-1"
-            disabled={loading}
+            disabled={loading || name.trim() === ""}
           >
             Tambah <Spinner when={loading} />
           </Button>

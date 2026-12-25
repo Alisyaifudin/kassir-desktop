@@ -259,8 +259,13 @@ function AddCustomerSheet({
       title="Tambah Pelanggan"
       description="Pelanggan baru untuk transaksi kredit dan riwayat pembeliannya."
       footer={
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(isSubmitting) => (
+        <form.Subscribe
+          selector={(state) => ({
+            isSubmitting: state.isSubmitting,
+            name: state.values.name,
+          })}
+        >
+          {({ isSubmitting, name }) => (
             <div className="flex gap-2">
               <Button
                 type="button"
@@ -275,7 +280,7 @@ function AddCustomerSheet({
                 type="submit"
                 form="phone-customer-add"
                 className="min-h-11 flex-1"
-                disabled={isSubmitting}
+                disabled={isSubmitting || name.trim() === ""}
               >
                 Tambahkan
                 <Spinner when={isSubmitting} />

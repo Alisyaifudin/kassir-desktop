@@ -14,6 +14,7 @@ function debt(overrides: Partial<DebtRecord> = {}): DebtRecord {
     id: "a",
     paidAt: 1_000,
     creditAt: 1_000,
+    customerName: "Siti Rahma",
     note: "utang",
     fix: 0,
     total: 10_000,
@@ -21,15 +22,29 @@ function debt(overrides: Partial<DebtRecord> = {}): DebtRecord {
   };
 }
 
-function renderTable(url: string) {
+function renderTable(url: string, records: DebtRecord[] = [debt()]) {
   return render(
     <MemoryRouter initialEntries={[url]}>
-      <DebtTable records={[debt()]} />
+      <DebtTable records={records} />
     </MemoryRouter>,
   );
 }
 
-describe("Debt table sort headers", () => {
+describe("Debt table sort headers", () => {  test("shows customer identity and falls back for blank names and notes", () => {
+    renderTable("/debt", [
+      debt({ id: "a", customerName: "Siti Rahma", note: "" }),
+      debt({ id: "b", customerName: "  ", note: "Utang warung" }),
+    ]);
+
+    expect(screen.getByRole("columnheader", { name: "Pelanggan" })).toBeTruthy();
+    expect(screen.getByText("Siti Rahma")).toBeTruthy();
+    expect(screen.getByText("Belum dibayar")).toBeTruthy();
+    expect(screen.getByText("Tanpa pelanggan")).toBeTruthy();
+    const note = screen.getByText("Utang warung");
+    expect(note.className).toContain("text-muted-foreground");
+  });
+
+
   test("aria-sort follows the URL params", () => {
     renderTable("/debt?sort-by=total&sort-dir=asc");
 

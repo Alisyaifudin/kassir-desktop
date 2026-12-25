@@ -224,8 +224,14 @@ function AddSocialSheet({
       title="Tambah Kontak"
       description="Kontak baru untuk pelanggan atau pemasok."
       footer={
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(isSubmitting) => (
+        <form.Subscribe
+          selector={(state) => ({
+            isSubmitting: state.isSubmitting,
+            name: state.values.name,
+            value: state.values.value,
+          })}
+        >
+          {({ isSubmitting, name, value }) => (
             <div className="flex gap-2">
               <Button
                 type="button"
@@ -240,7 +246,7 @@ function AddSocialSheet({
                 type="submit"
                 form="phone-social-add"
                 className="min-h-11 flex-1"
-                disabled={isSubmitting}
+                disabled={isSubmitting || name.trim() === "" || value.trim() === ""}
               >
                 Tambah
                 <Spinner when={isSubmitting} />

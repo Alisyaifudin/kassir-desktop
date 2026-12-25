@@ -34,7 +34,7 @@ export const NewBtn = memo(function NewBtn() {
             />
             <TextError>{error}</TextError>
             <div className="col-span-2 flex flex-col items-end">
-              <Button disabled={loading}>
+              <Button disabled={loading || name.value.trim() === ""}>
                 Tambah
                 <Spinner when={loading} />
               </Button>

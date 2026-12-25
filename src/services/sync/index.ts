@@ -3,6 +3,8 @@ import type { OneProductReport } from "./one-product";
 import { SYNC_GROUPS, type SyncGroup } from "./schema";
 
 export type { OneProductReport } from "./one-product";
+export { validateBaseUrl, HTTPS_REQUIRED_MESSAGE, INVALID_BASE_URL_MESSAGE } from "./base-url";
+export type { BaseUrlCheck } from "./base-url";
 
 export { SYNC_GROUPS };
 export type { SyncGroup };

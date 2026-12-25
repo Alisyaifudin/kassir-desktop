@@ -10,6 +10,7 @@ import { useSyncRun } from "~/components/sync/use-sync";
 import { SyncLog } from "~/components/sync/z-Log";
 import { ActiveBar, GROUP_LABEL, PHASE_LABEL, summaryOf } from "~/components/sync/z-Progress";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
+import { cn } from "~/lib/utils";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { service } from "~/services";
 import {
@@ -17,6 +18,7 @@ import {
   type LiveStatus,
   type SyncCheckInput,
   type SyncConfig,
+  validateBaseUrl,
 } from "~/services/sync";
 import { useLiveSync } from "../Sync/use-live-sync";
 import {
@@ -116,6 +118,8 @@ export function PhoneSyncPage() {
     );
   }
 
+  const urlCheck = validateBaseUrl(baseUrl);
+  const urlError = urlCheck.ok ? null : urlCheck.message;
   const dirty = baseUrl.trim() !== metadata.baseUrl || tokenInput.trim() !== "";
   const canCheck =
     baseUrl.trim() !== "" && (tokenInput.trim() !== "" || metadata.hasToken);
@@ -134,6 +138,12 @@ export function PhoneSyncPage() {
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (metadata === null) return;
+    const check = validateBaseUrl(baseUrl);
+    if (!check.ok) {
+      setSaved(false);
+      setCheck(null);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaved(false);
@@ -157,6 +167,12 @@ export function PhoneSyncPage() {
   }
 
   async function verify() {
+    const urlCheck = validateBaseUrl(baseUrl);
+    if (!urlCheck.ok) {
+      setError(null);
+      setCheck(null);
+      return;
+    }
     setChecking(true);
     setError(null);
     setCheck(null);
@@ -247,13 +263,24 @@ export function PhoneSyncPage() {
                   const next = event.currentTarget.value;
                   setSaved(false);
                   setCheck(null);
+                  setError(null);
                   setBaseUrl(next);
                 }}
                 placeholder="https://kassir.example.workers.dev"
                 spellCheck={false}
                 autoComplete="off"
-                className="min-h-11 w-full rounded-xl"
+                aria-invalid={urlError === null ? undefined : true}
+                aria-describedby={urlError === null ? undefined : "phone-sync-url-error"}
+                className={cn(
+                  "min-h-11 w-full rounded-xl",
+                  urlError !== null && "border-destructive",
+                )}
               />
+              {urlError === null ? null : (
+                <p id="phone-sync-url-error" role="alert" className="text-xs text-destructive">
+                  {urlError}
+                </p>
+              )}
             </PhoneField>
 
             <div className="flex flex-col gap-1.5">
@@ -409,7 +436,7 @@ export function PhoneSyncPage() {
               </div>
             ) : null}
 
-            <TextError>{error}</TextError>
+            {error === null || error === urlError ? null : <TextError>{error}</TextError>}
             {check === null ? null : (
               <p
                 role={check.ok ? "status" : "alert"}

@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/table";
 import { cn } from "~/lib/utils";
 import { formatDate, formatTime, getDayName } from "~/lib/date";
+import { rupiah } from "~/lib/record-money";
 import type { PocketType } from "~/services/money";
 import { DeleteRecordBtn } from "./z-DeleteRecordBtn";
 import type { MoneyRow } from "./with-diff";
@@ -118,9 +119,7 @@ export const TableList = memo(function TableList({
         id: "value",
         header: "Nilai",
         cell: ({ row }) => (
-          <span className="font-medium tabular-nums">
-            Rp{row.original.value.toLocaleString("id-ID")}
-          </span>
+          <span className="font-medium tabular-nums">{rupiah(row.original.value, 0)}</span>
         ),
       },
       {

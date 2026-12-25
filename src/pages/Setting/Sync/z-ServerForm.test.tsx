@@ -127,6 +127,55 @@ describe("ServerForm write-only token UX", () => {
     expect(calls.set[0]).toEqual({ baseUrl: "https://new.test" });
   });
 
+  test("non-local http shows an inline alert and keeps values without saving", async () => {
+    const { calls } = stub();
+    render(<ServerForm />);
+    await waitFor(() => expect(screen.getByPlaceholderText("•••••••• (tersimpan)")).toBeTruthy());
+
+    const baseUrl = screen.getByPlaceholderText(
+      "https://kassir.example.workers.dev",
+    ) as HTMLInputElement;
+    const token = screen.getByPlaceholderText("•••••••• (tersimpan)") as HTMLInputElement;
+    fireEvent.change(baseUrl, { target: { value: "http://sync.contoh.id" } });
+    fireEvent.change(token, { target: { value: "kst_new" } });
+
+    expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Alamat server harus memakai https. http hanya diizinkan untuk server lokal.",
+    );
+    const cek = screen.getByRole("button", { name: /^Cek/ }) as HTMLButtonElement;
+    expect(cek.disabled).toBe(false);
+    fireEvent.click(cek);
+    await waitFor(() => expect(calls.check).toHaveLength(0));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(cek.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Simpan/ }));
+    await waitFor(() => expect(calls.set).toHaveLength(0));
+    expect(baseUrl.value).toBe("http://sync.contoh.id");
+    expect(token.value).toBe("kst_new");
+    expect(screen.queryByText("Tersimpan")).toBeNull();
+  });
+
+  test("local http is accepted without a field error", async () => {
+    const { calls } = stub();
+    render(<ServerForm />);
+    await waitFor(() => expect(screen.getByPlaceholderText("•••••••• (tersimpan)")).toBeTruthy());
+    const baseUrl = screen.getByPlaceholderText(
+      "https://kassir.example.workers.dev",
+    ) as HTMLInputElement;
+    fireEvent.change(baseUrl, { target: { value: "http://127.0.0.1:8877/api" } });
+    expect(baseUrl.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Cek/ }));
+    await waitFor(() => expect(calls.check).toHaveLength(1));
+    expect(calls.check[0]).toEqual({ baseUrl: "http://127.0.0.1:8877/api" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Simpan/ }));
+    await waitFor(() => expect(calls.set).toHaveLength(1));
+    expect(calls.set[0]).toEqual({ baseUrl: "http://127.0.0.1:8877/api" });
+  });
+
   test("shows the Indonesian insecure opt-in warning and toggles the fallback", async () => {
     const { calls } = stub({
       ...baseConfig,

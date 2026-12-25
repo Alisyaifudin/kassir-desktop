@@ -37,13 +37,14 @@ export function DebtTable({ records }: { records: DebtRecord[] }) {
         <TableRow>
           <TableHead className="w-12">No</TableHead>
           <TableHead
-            className="w-[300px]"
+            className="w-[190px]"
             aria-sort={sortBy === "paidAt" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
           >
             <SortBtn sort={sortBy === "paidAt" ? sortDir : undefined} onClick={onSort("paidAt")}>
               Tanggal
             </SortBtn>
           </TableHead>
+          <TableHead className="w-[220px]">Pelanggan</TableHead>
           <TableHead>Catatan</TableHead>
           <TableHead
             className="w-[170px] text-right"
@@ -57,13 +58,13 @@ export function DebtTable({ records }: { records: DebtRecord[] }) {
               Total
             </SortBtn>
           </TableHead>
-          <TableHead className="w-[120px] text-right"></TableHead>
+          <TableHead className="w-[84px] text-right"></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className="overflow-y-auto ">
         {sortedRecords.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+            <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
               Tidak ada data utang
             </TableCell>
           </TableRow>
@@ -74,7 +75,12 @@ export function DebtTable({ records }: { records: DebtRecord[] }) {
               <TableCell className="text-center">
                 {formatDate(record.paidAt, "long").replaceAll("-", "/")}
               </TableCell>
-              <TableCell className="max-w-[400px] truncate">{record.note}</TableCell>
+              <TableCell className="max-w-[400px] truncate font-medium">
+                {record.customerName.trim() === "" ? "Tanpa pelanggan" : record.customerName}
+              </TableCell>
+              <TableCell className="max-w-[400px] truncate text-muted-foreground">
+                {record.note.trim() === "" ? "Belum dibayar" : record.note}
+              </TableCell>
               <TableCell className="text-right">
                 {formatCurrency(record.total, record.fix)}
               </TableCell>

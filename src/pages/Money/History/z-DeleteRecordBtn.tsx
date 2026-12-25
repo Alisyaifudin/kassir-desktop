@@ -12,6 +12,7 @@ import { X } from "lucide-react";
 import { TextError } from "~/components/TextError";
 import { Spinner } from "~/components/Spinner";
 import { formatDate, formatTime, getDayName } from "~/lib/date";
+import { rupiah } from "~/lib/record-money";
 import { useDeleteRecord } from "./use-delete-record";
 import type { MoneyRow } from "./with-diff";
 
@@ -49,7 +50,7 @@ export const DeleteRecordBtn = memo(function DeleteRecordBtn({ money }: { money:
             </div>
             <div className="grid grid-cols-[200px_1fr]">
               <p>Nilai</p>
-              <p>: Rp{money.value.toLocaleString("id-ID")}</p>
+              <p>: {rupiah(money.value, 0)}</p>
             </div>
             <div className="grid grid-cols-[200px_1fr]">
               <p>Catatan</p>

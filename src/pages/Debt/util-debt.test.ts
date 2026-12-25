@@ -11,6 +11,7 @@ const debt = (id: string, paidAt: number, total: number): DebtRecord => ({
   id,
   paidAt,
   creditAt: paidAt,
+  customerName: "",
   total,
   note: "",
   fix: 0,

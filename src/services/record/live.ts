@@ -55,6 +55,7 @@ type SummaryRow = {
 type DebtRow = {
   record_id: string;
   record_credit_at: number;
+  record_customer_name: string;
   record_note: string;
   record_fix: number;
   record_total: number;
@@ -494,7 +495,7 @@ const SELECT_MOVES = `
 // A credit record is outstanding until it gets a paid_at, so this is the debt
 // list. Legacy phrasing kept `record_total`, which is what is owed.
 const SELECT_DEBT = `
-  SELECT record_id, record_credit_at, record_note, record_fix, record_total
+  SELECT record_id, record_credit_at, record_customer_name, record_note, record_fix, record_total
   FROM records
   WHERE record_credit_at IS NOT NULL
     AND record_paid_at IS NULL
@@ -693,6 +694,7 @@ export const RecordLive = Layer.effect(
             id: row.record_id,
             paidAt: row.record_credit_at,
             creditAt: row.record_credit_at,
+            customerName: row.record_customer_name,
             note: row.record_note,
             fix: row.record_fix,
             total: row.record_total,

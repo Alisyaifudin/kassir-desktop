@@ -85,6 +85,7 @@ import {
   type TransferSide,
 } from ".";
 import { labelOf } from "./label";
+import { validateBaseUrl } from "./base-url";
 import {
   mergePage,
   stockFoldStatements,
@@ -182,18 +183,6 @@ function parkedFrom(value: unknown): ParkedMoney[] {
     out.push({ seq, row: candidate.row as WireRow });
   }
   return out;
-}
-
-/** True for a host a plain-`http` URL is allowed to name (§2.5). */
-function isLocalHost(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "0.0.0.0" ||
-    hostname === "::1" ||
-    hostname === "[::1]" ||
-    hostname.endsWith(".localhost")
-  );
 }
 
 /** A group's cycle, in the order it runs (§9.2). */
@@ -1058,6 +1047,14 @@ export const SyncLive = Layer.effect(
         Effect.gen(function* () {
           let snap = yield* reconcileVault();
           snapshot = snap;
+          if (patch.baseUrl !== undefined) {
+            const checked = validateBaseUrl(patch.baseUrl);
+            if (!checked.ok) {
+              return yield* Effect.fail(
+                new SyncError({ message: checked.message, code: "bad_request" }),
+              );
+            }
+          }
           const previousBaseUrl = yield* readBaseUrl();
           const previousStoreToken = yield* readStoreToken();
           let baseChanged = false;
@@ -1350,23 +1347,11 @@ export const SyncLive = Layer.effect(
             }),
           );
         }
-        if (baseUrl.startsWith("http://")) {
-          let host = "";
-          try {
-            host = new URL(baseUrl).hostname;
-          } catch (cause) {
-            host = "";
-            log.error(new Error(`sync: baseUrl bukan URL valid (${baseUrl}): ${String(cause)}`));
-          }
-          if (!isLocalHost(host)) {
-            return yield* Effect.fail(
-              new SyncError({
-                message:
-                  "Alamat server harus memakai https. http hanya diizinkan untuk server lokal.",
-                code: "bad_request",
-              }),
-            );
-          }
+        const checked = validateBaseUrl(baseUrl);
+        if (!checked.ok) {
+          return yield* Effect.fail(
+            new SyncError({ message: checked.message, code: "bad_request" }),
+          );
         }
         const token =
           tokenOverride !== undefined && tokenOverride.trim() !== ""

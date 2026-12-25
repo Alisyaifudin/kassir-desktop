@@ -29,6 +29,33 @@ beforeEach(async () => {
 });
 
 describe("phone report transitions", () => {
+  test("period tabs are visible, keep Minggu active, and switch period", async () => {
+    render(
+      <MemoryRouter initialEntries={["/report?view=laporan&period=week"]}>
+        <Probe />
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText("Pilih hari pada periode ini")).toBeTruthy());
+    const tabs = ["Hari", "Minggu", "Bulan", "Kuartal", "Tahun"].map((name) =>
+      screen.getByRole("button", { name }),
+    );
+    expect(tabs).toHaveLength(5);
+    expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(tabs[0]!.getAttribute("aria-pressed")).toBe("false");
+    expect(tabs[1]!.parentElement?.className).toContain("min-h-11");
+    expect(tabs[1]!.parentElement?.className).toContain("shrink-0");
+    expect(tabs[1]!.parentElement?.className).toContain("phone-scroll-x");
+    fireEvent.click(tabs[2]!);
+    await waitFor(() => expect(tabs[2]!.getAttribute("aria-pressed")).toBe("true"));
+    expect(seen.some((url) => url.includes("period=month"))).toBe(true);
+    await waitFor(() => expect(screen.getByText("Pilih hari pada periode ini")).toBeTruthy());
+    fireEvent.click(tabs[1]!);
+    await waitFor(() => expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true"));
+    expect(seen.some((url) => url.includes("period=week"))).toBe(true);
+  });
   test("day pick from a period report writes time+no view atomically and opens classifier", async () => {
     render(
       <MemoryRouter initialEntries={["/report?period=week&view=laporan"]}>
