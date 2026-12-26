@@ -4,6 +4,20 @@ import { boot, cashierSql, login } from "./harness";
 const day = 86_400_000;
 const now = Date.now();
 
+/**
+ * A transaction at a fixed local clock hour. The analytics hour histogram
+ * defaults to 08.00-21.00 local time and renders an empty state (no axis
+ * ticks) when a week's sales all fall outside that window, so seeding relative
+ * to `now` made this suite pass only when the CI clock happened to be inside
+ * shop hours.
+ */
+function atLocalHour(daysAgo: number, hour: number): number {
+  const date = new Date(now);
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, 15, 0, 0);
+  return date.getTime();
+}
+
 function seed() {
   const sql: string[] = [cashierSql("Raisya", "123456")];
   sql.push(
@@ -16,7 +30,7 @@ function seed() {
   for (let d = 0; d < 20; d++) {
     for (let k = 0; k < 3; k++) {
       n += 1;
-      const at = now - d * day + k * 3_600_000;
+      const at = atLocalHour(d, 9 + k * 3);
       const method = k === 0 ? "mCash" : "mQris";
       sql.push(
         `INSERT INTO records (record_id, record_created_at, record_paid_at, record_rounding, record_credit_at, record_cashier, record_mode, record_pay, record_note, record_fix, record_customer_name, record_customer_phone, record_sub_total, record_total, record_updated_at, record_sync_at, record_deleted_at, record_flag) VALUES ('r${n}', ${at}, ${at}, 0, NULL, 'Raisya', 'incoming', 100000, '', 0, '', '', 100000, 100000, ${at}, NULL, NULL, 0)`,
