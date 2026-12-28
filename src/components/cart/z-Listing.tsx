@@ -1407,7 +1407,11 @@ export function Listing({
             >
               <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                 <div className="divide-y-4 divide-border">
-                  <AnimatePresence initial={false}>
+                  {/* Re-key on the cart so switching tabs swaps its rows at once.
+                      Exit/enter animation belongs to a line added or removed in the
+                      same draft (a search pick, a delete), not to the whole cart
+                      changing under the cursor. */}
+                  <AnimatePresence key={cartId ?? "cart"} initial={false}>
                     {lines.map((line, index) => {
                       const cardSelected =
                         selection.row.kind === "card" && selection.row.cardId === line.id;
