@@ -1406,7 +1406,7 @@ export function Listing({
               onDragEnd={handleDragEnd}
             >
               <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-                <div className="divide-y divide-border">
+                <div className="divide-y-4 divide-border">
                   <AnimatePresence initial={false}>
                     {lines.map((line, index) => {
                       const cardSelected =
