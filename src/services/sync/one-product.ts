@@ -10,7 +10,9 @@
  *     acks, `stale` compare-and-set and the dirty flag are the full push's;
  *   * each pulled page is merged by `mergePage` **without** a bookmark commit,
  *     so the normal product stream's cursor cannot move;
- *   * the byte passes are the full cycle's, filtered by `productId`.
+ *   * the byte passes are the full cycle's, filtered by `productId`;
+ *   * before them, each live image row's local file is checked, and a missing or
+ *     corrupt file has its blob claim cleared so the fetch downloads it again.
  *
  * Push before pull, not the full cycle's pull → push → pull: the scoped pull is
  * already a post-push snapshot, so it includes everything this device just sent.
@@ -27,6 +29,7 @@ import { mergePage, type MergeExecutor, type PullChange, type PullPage } from ".
 import { pullLimit } from "./pull";
 import type { PushRejection } from "./push";
 import { push } from "./push";
+import { repairProductImages } from "./repair-images";
 import { backoffMs, isRetryable } from "./retry";
 import type { LineStream } from "./stream";
 import type { Endpoint, SyncTransport } from "./transport";
@@ -233,7 +236,17 @@ export function syncOneProduct(deps: OneProductDeps): Effect.Effect<OneProductRe
     }
 
     // Bytes after the rows, in both directions (`SYNC-V2-ONE-PRODUCT.md` §4.2).
+    // First re-check the local files: a row whose copy went missing or corrupt
+    // would otherwise stay claimed as downloaded and never be fetched again.
     // Neither pass can fail the run: a missing picture is a placeholder.
+    const repaired = yield* repairProductImages(deps.db, deps.productId).pipe(
+      Effect.catchTag("DbError", (error) =>
+        Effect.sync(() => {
+          log.error(`sync: gagal memeriksa gambar produk ${deps.productId}: ${error.detail}`);
+          return { inspected: 0, broken: 0 };
+        }),
+      ),
+    );
     const uploads = yield* uploadImageBlobs({ ...deps, productId: deps.productId });
     const fetches = yield* fetchImageBlobs({ ...deps, productId: deps.productId });
     yield* deps.refresh();
@@ -246,7 +259,7 @@ export function syncOneProduct(deps: OneProductDeps): Effect.Effect<OneProductRe
       );
     }
     log.info(
-      `sync: product ${deps.productId} — ${pushed.pushed} diunggah, ${pulled} diunduh, ${stale} stale, ${pushed.rejected.length} ditolak, ${uploads.uploaded} gambar naik (${uploads.adopted} sudah ada), ${fetches.fetched + fetches.adopted} gambar turun`,
+      `sync: product ${deps.productId} — ${pushed.pushed} diunggah, ${pulled} diunduh, ${stale} stale, ${pushed.rejected.length} ditolak, ${repaired.inspected} gambar diperiksa (${repaired.broken} rusak), ${uploads.uploaded} gambar naik (${uploads.adopted} sudah ada), ${fetches.fetched + fetches.adopted} gambar turun`,
     );
 
     return {

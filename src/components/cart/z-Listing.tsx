@@ -659,12 +659,14 @@ export function Listing({
    * are what its cells undo back to, and its cover is what the card draws.
    * Neither is stored: `DraftListing.base` and `DraftListing.cover` are UI state
    * with no column behind them, so a reload came back with the line intact and
-   * every undo button gone, with no way to learn the origin again.
+   * every undo button gone, with no way to learn the origin again. A cart copied
+   * from a saved record carries its snapshot base but still needs the catalog's
+   * cover and product id restored, so the condition checks every missing field.
    *
    * So the grid reads them back. One catalog read covers every line that arrived
-   * without a base — not one per card — and each listing id is asked for at most
-   * once: a line whose listing has since been deleted would otherwise re-read the
-   * whole catalog on every keystroke, since every edit re-runs this.
+   * without the full set — not one per card — and each listing id is asked for at
+   * most once: a line whose listing has since been deleted would otherwise re-read
+   * the whole catalog on every keystroke, since every edit re-runs this.
    */
   const askedBase = useRef(new Set<string>());
   // The freshest lines, for the read's callback: it lands a tick later, and an
@@ -674,7 +676,9 @@ export function Listing({
   useEffect(() => {
     const wanted = lines.filter(
       (line) =>
-        line.base === undefined && line.listingId != null && !askedBase.current.has(line.listingId),
+        line.listingId != null &&
+        (line.base === undefined || line.cover === undefined || line.productId === undefined) &&
+        !askedBase.current.has(line.listingId),
     );
     if (wanted.length === 0) return;
     for (const line of wanted) {
@@ -685,20 +689,20 @@ export function Listing({
       const catalog = new Map(result.right.map((listing) => [listing.id, listing]));
       const current = freshestLines.current;
       const restored = current.map((line) => {
-        if (line.base !== undefined || line.listingId == null) return line;
+        if (line.listingId == null) return line;
         const listing = catalog.get(line.listingId);
         if (listing === undefined) return line;
-        return {
-          ...line,
-          cover: listing.cover,
-          productId: listing.productId,
-          base: {
+        const cover = line.cover === undefined ? listing.cover : line.cover;
+        const productId = line.productId === undefined ? listing.productId : line.productId;
+        const base =
+          line.base ?? {
             name: listing.name,
             code: listing.code ?? "",
             unit: listing.unit,
             price: listing.price,
-          },
-        };
+          };
+        if (cover === line.cover && productId === line.productId && base === line.base) return line;
+        return { ...line, cover, productId, base };
       });
       if (restored.some((line, index) => line !== current[index])) onChange(restored);
     });

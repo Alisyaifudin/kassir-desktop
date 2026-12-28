@@ -15,7 +15,8 @@ import { service } from "~/services";
  * owns its spinner and its toast, and it stops when the screen goes away. The
  * service still serialises it against the full sync, so the button is disabled
  * while a full run is in flight and a click during one is refused with a plain
- * sentence rather than silently queued.
+ * sentence rather than silently queued. A missing or damaged image file is
+ * re-fetched from the server as part of the same run.
  */
 export function ProductSyncButton({
   productId,
@@ -52,7 +53,7 @@ export function ProductSyncButton({
       title={
         running
           ? "Sinkronisasi lain sedang berjalan"
-          : "Kirim perubahan produk ini, lalu ambil versi server"
+          : "Kirim perubahan produk ini, ambil versi server, dan pulihkan gambar yang hilang atau rusak"
       }
     >
       <RefreshCw className={cn("size-4", pending && "animate-spin")} />

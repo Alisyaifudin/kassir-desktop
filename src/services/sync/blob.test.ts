@@ -8,13 +8,15 @@
  * are the whole protocol on this side, and a missing `IS NOT` would be invisible
  * in a type check.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseService } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import { image } from "~/lib/image";
 import { subscribeImageChanged } from "~/lib/image-events";
 import { fetchImageBlobs, uploadImageBlobs } from "./blob";
 import { mergePage } from "./merge";
+import { repairProductImages } from "./repair-images";
 import {
   TransportError,
   type BlobManifest,
@@ -170,6 +172,7 @@ function harness(script: Script = {}, productId?: string) {
     passes === undefined ? deps : { ...deps, maxPasses: passes };
   return {
     db,
+    dbService,
     calls,
     upload: (passes?: number) => Effect.runPromise(uploadImageBlobs(withPasses(passes))),
     fetch: (passes?: number) => Effect.runPromise(fetchImageBlobs(withPasses(passes))),
@@ -609,6 +612,87 @@ describe("the row merge and the byte bookkeeping", () => {
 
 
 describe("a product scope", () => {
+  test("repair forgets a broken file's claim so the scoped fetch downloads it again", async () => {
+    const h = harness(
+      {
+        manifest: () =>
+          Promise.resolve({
+            blobs: [
+              {
+                imageId: "img_1",
+                version: 1000,
+                sha256: sha("server"),
+                byteSize: 1,
+                mime: "image/png",
+              },
+            ],
+            more: false,
+            next: null,
+          }),
+      },
+      "prod_1",
+    );
+    seedImage(h.db, {
+      id: "img_1",
+      productId: "prod_1",
+      blobSha: sha("server"),
+      blobSynced: true,
+    });
+    seedImage(h.db, {
+      id: "img_2",
+      productId: "prod_1",
+      clock: 1001,
+      blobSha: sha("healthy"),
+      blobSynced: true,
+    });
+
+    const inspect = spyOn(image, "inspect").mockImplementation((name) =>
+      Effect.succeed(name === "img_1.png" ? ("broken" as const) : ("ok" as const)),
+    );
+    try {
+      const repaired = await Effect.runPromise(repairProductImages(h.dbService, "prod_1"));
+      expect(repaired).toEqual({ inspected: 2, broken: 1 });
+      expect(imageRow(h.db, "img_1")).toMatchObject({
+        image_blob_version: null,
+        image_blob_sha256: null,
+        image_blob_sync_at: null,
+      });
+      // A healthy file keeps its claim and is never re-downloaded.
+      expect(imageRow(h.db, "img_2").image_blob_sha256).toBe(sha("healthy"));
+
+      const fetched = await h.fetch();
+      expect(fetched.fetched).toBe(1);
+      expect(h.calls.get).toEqual([sha("server")]);
+      expect(imageRow(h.db, "img_1")).toMatchObject({
+        image_blob_version: 1000,
+        image_blob_sha256: sha("server"),
+      });
+    } finally {
+      inspect.mockRestore();
+    }
+  });
+
+  test("repair only touches the product it was asked for", async () => {
+    const h = harness({}, "prod_1");
+    seedImage(h.db, { id: "img_p1", productId: "prod_1", blobSha: sha("p1"), blobSynced: true });
+    seedImage(h.db, { id: "img_p2", productId: "prod_2", blobSha: sha("p2"), blobSynced: true });
+
+    const inspected: string[] = [];
+    const inspect = spyOn(image, "inspect").mockImplementation((name) => {
+      inspected.push(name);
+      return Effect.succeed("missing" as const);
+    });
+    try {
+      const repaired = await Effect.runPromise(repairProductImages(h.dbService, "prod_1"));
+      expect(repaired).toEqual({ inspected: 1, broken: 1 });
+      expect(inspected).toEqual(["img_p1.png"]);
+      expect(imageRow(h.db, "img_p1").image_blob_sha256).toBeNull();
+      expect(imageRow(h.db, "img_p2").image_blob_sha256).toBe(sha("p2"));
+    } finally {
+      inspect.mockRestore();
+    }
+  });
+
   test("narrows upload and fetch to one product, and asks for that product's manifest", async () => {
     const h = harness({}, "prod_2");
     seedImage(h.db, { id: "img_p1", productId: "prod_1" });

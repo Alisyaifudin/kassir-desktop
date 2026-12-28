@@ -18,6 +18,11 @@ import type { Mime } from "~/services/product";
 /** What a written picture ended up as: the file key the row must carry. */
 export type StoredImage = { name: string; mime: Mime };
 
+/** Whether the file behind an image row is usable on this device. */
+export type ImageFileHealth = "ok" | "missing" | "broken";
+
+const HASHED_FILE_NAME = /^([0-9a-f]{64})\.[a-z0-9]+$/;
+
 /**
  * Writes a picked file, then hands it to the optimizer.
  *
@@ -81,6 +86,83 @@ function save(file: File, fileKey: string, mimeType: Mime) {
     notifyImageChanged(stored.name);
     return stored;
   });
+}
+
+/**
+ * The SHA-256 a content-addressed name already carries, or `null` for a legacy
+ * name that makes no claim about its bytes.
+ */
+function claimedDigest(fileKey: string): string | null {
+  return HASHED_FILE_NAME.exec(fileKey)?.[1] ?? null;
+}
+
+/** True when the bytes start with the signature of one of the gallery's formats. */
+function hasImageMagic(bytes: Uint8Array): boolean {
+  const webp =
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50;
+  const png =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a;
+  const jpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  return webp || png || jpeg;
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Reads `images/<fileKey>` and reports whether this device can still use it.
+ *
+ * Missing and corrupt are separate outcomes for the log, but both mean the same
+ * to the caller: the row's local copy cannot be trusted. A content-addressed
+ * name is checked against the bytes it claims; any other name only has its image
+ * signature checked, since it makes no digest claim.
+ */
+function inspect(fileKey: string) {
+  return Effect.gen(function* () {
+    const pathname = yield* Effect.tryPromise({
+      try: () => path.join("images", fileKey),
+      catch: (e) => new IOError(e, "Gagal menggabungkan path images dengan nama file"),
+    });
+    const read = yield* Effect.tryPromise({
+      try: () =>
+        readFile(pathname, {
+          baseDir: BaseDirectory.AppData,
+        }),
+      catch: (e) => new IOError(e, "Gagal membaca gambar"),
+    }).pipe(Effect.either);
+    if (read._tag === "Left") return "missing" as const;
+    const bytes = read.right;
+    if (bytes.byteLength === 0 || !hasImageMagic(bytes)) return "broken" as const;
+    const claimed = claimedDigest(fileKey);
+    if (claimed !== null) {
+      const actual = yield* Effect.tryPromise({
+        try: () => sha256Hex(bytes),
+        catch: (e) => new IOError(e, "Gagal memeriksa gambar"),
+      }).pipe(Effect.orElseSucceed(() => null));
+      // A runtime without WebCrypto cannot disprove the name; the image signature
+      // above is still a check, and a false "broken" would re-fetch every picture.
+      if (actual !== null && actual !== claimed) return "broken" as const;
+    }
+    return "ok" as const;
+  }).pipe(Effect.catchAll(() => Effect.succeed("missing" as const)));
 }
 
 /**
@@ -156,4 +238,5 @@ export const image = {
   load,
   del,
   size,
+  inspect,
 } as const;

@@ -101,13 +101,15 @@ let held: Promise<void> | null = null;
 let release: (() => void) | null = null;
 /** The lots the next read answers with; `null` keeps the fixture's own two. */
 let lots: ProductFull["stocks"] | null = null;
+/** The cover the catalogue reports for the listing restore tests. */
+let catalogCover: Listing["cover"] = null;
 
 offerServiceStub({
   service: {
     listing: {
       get: {
         search: () => Effect.succeed([listing]),
-        all: () => Effect.succeed([listing]),
+        all: () => Effect.succeed([{ ...listing, cover: catalogCover }]),
       },
     },
     product: {
@@ -247,40 +249,57 @@ const copied: Line = {
   price: 10_000,
   qty: 1,
   discounts: [{ id: "d1", value: 0, kind: "percent", eff: 0, total: 0 }],
-  // The snapshot the copy carries, which is also why the grid's own restore does
-  // not step in and fill the product id in.
+  // The snapshot the copy carries; the grid still fills the missing cover and
+  // product id from the catalogue without touching this snapshot.
   base: { name: "Kopi Susu 250ml", code: "899123", unit: 1, price: 10_000 },
 };
 
-function copiedCell(): HTMLElement {
-  const cell = document.getElementById("cell-line-1-no");
+function copiedCell(id = "line-1"): HTMLElement {
+  const cell = document.getElementById(`cell-${id}-no`);
   if (cell === null) throw new Error("no number cell");
   return cell;
 }
 
 describe("the product sheet on a copied cart", () => {
-  test("reads the product through the listing the line holds", async () => {
+  test("restores the missing cover and product id from the listing", async () => {
+    const cover = { name: "kopi-1.png", mime: "image/png" as const };
+    catalogCover = cover;
+    const writes: Line[][] = [];
+    try {
+      render(<Harness writes={writes} initial={[copied]} />);
+
+      await waitFor(() => expect(writes.length).toBeGreaterThan(0));
+      const restored = writes.at(-1)?.find((line) => line.id === "line-1");
+      expect(restored?.cover).toEqual(cover);
+      expect(restored?.productId).toBe("p1");
+      // The record's own snapshot is never replaced by today's catalogue.
+      expect(restored?.base).toEqual(copied.base);
+    } finally {
+      catalogCover = null;
+    }
+  });
+
+  test("reads the product through the listing when the catalogue has no match", async () => {
     reads.length = 0;
     held = null;
-    render(<Harness writes={[]} initial={[copied]} />);
+    const missing: Line = { ...copied, id: "line-missing", listingId: "l-gone" };
+    render(<Harness writes={[]} initial={[missing]} />);
 
-    // Nothing is read while the cart is just sitting there.
-    expect(reads).toEqual([]);
-    fireEvent.click(copiedCell());
+    fireEvent.click(copiedCell("line-missing"));
 
     await screen.findByText("Kopi Susu 1L");
-    expect(reads).toEqual(["listing:l1"]);
-    // The listing the copy is holding is the one the sheet marks.
-    expect(screen.getByText("Di keranjang")).toBeTruthy();
+    expect(reads).toEqual(["listing:l-gone"]);
+    expect(screen.getByText("Kopi Susu")).toBeTruthy();
   });
 
   test("shows a skeleton while the read is on its way", async () => {
     held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    render(<Harness writes={[]} initial={[copied]} />);
+    const missing: Line = { ...copied, id: "line-missing", listingId: "l-gone" };
+    render(<Harness writes={[]} initial={[missing]} />);
 
-    fireEvent.click(copiedCell());
+    fireEvent.click(copiedCell("line-missing"));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 
     // The sheet is up before the product is: a placeholder, never the sentence

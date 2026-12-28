@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { subscribeImageChanged } from "./image-events";
 
@@ -214,6 +215,47 @@ describe("image change announcements", () => {
       unsubscribe();
     }
     expect(changed).toEqual(["abc-1.webp", "img-1.png"]);
+  });
+});
+
+describe("image.inspect", () => {
+  // A synthetic but correctly-signed WebP header: enough for the signature and
+  // digest checks without depending on a decoder.
+  const webpMagic = new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+  ]);
+  const digest = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+  test("a stored file whose bytes match its content-addressed name is ok", async () => {
+    bytes = webpMagic;
+    const name = `${digest(bytes)}.webp`;
+
+    expect(await Effect.runPromise(image.inspect(name))).toBe("ok");
+  });
+
+  test("a missing file is reported as missing", async () => {
+    failing.add("readFile");
+
+    expect(await Effect.runPromise(image.inspect("img.png"))).toBe("missing");
+  });
+
+  test("bytes that are not an image signature are broken", async () => {
+    bytes = new Uint8Array([1, 2, 3, 4]);
+
+    expect(await Effect.runPromise(image.inspect("img.png"))).toBe("broken");
+  });
+
+  test("a content-addressed file whose bytes drifted is broken", async () => {
+    bytes = webpMagic;
+    const name = `${digest(new Uint8Array([9, 9, 9]))}.webp`;
+
+    expect(await Effect.runPromise(image.inspect(name))).toBe("broken");
+  });
+
+  test("a legacy-named file is checked by its signature only", async () => {
+    bytes = webpMagic;
+
+    expect(await Effect.runPromise(image.inspect("img-1-webp.webp"))).toBe("ok");
   });
 });
 
