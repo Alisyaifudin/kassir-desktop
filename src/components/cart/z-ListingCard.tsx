@@ -356,7 +356,7 @@ export const ListingCard = memo(function ListingCard({
           id={`cell-${line.id}-diskon`}
           onClick={() => onSelect("diskon")}
           className={cn(
-            "col-span-3 row-start-2 flex flex-col items-start justify-center gap-0.5 border-t px-2 py-1 h-fit",
+            "col-span-3 row-start-2 flex flex-col items-start justify-center gap-0.5 rounded-none border-t px-2 py-1 h-fit",
             selected === "diskon" && SELECTED_RING,
           )}
         >
