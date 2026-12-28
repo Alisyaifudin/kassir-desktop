@@ -69,20 +69,22 @@ function Field({
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex flex-col gap-1">
-        <span className="text-sm text-muted-foreground select-none">Pelanggan</span>
+      <label className="flex flex-col gap-2">
+        <span className="text-sm font-medium text-muted-foreground select-none">Pelanggan</span>
         <Combobox
           value={value}
           onValueChange={handleChange}
           options={options}
           placeholder="Cari atau pelanggan baru"
           emptyText="Pelanggan baru"
+          clearable
+          clearLabel="Hapus pelanggan"
         />
       </label>
       {isNew ? (
         <>
-          <label className="flex flex-col gap-1">
-            <span className="text-sm text-muted-foreground select-none">Telepon</span>
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-muted-foreground select-none">Telepon</span>
             <Input
               type="tel"
               inputMode="tel"

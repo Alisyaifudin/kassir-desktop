@@ -48,6 +48,28 @@ async function openMenu() {
 }
 
 describe("SelectCell", () => {
+  test("closing with Escape returns focus to the owning grid", async () => {
+    let grid: HTMLDivElement | null = null;
+    render(
+      <div
+        role="grid"
+        tabIndex={0}
+        ref={(node) => {
+          grid = node;
+        }}
+      >
+        <Harness />
+      </div>,
+    );
+    const trigger = await openMenu();
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+
+    // The old trigger must not keep focus, or the next Enter reopens its menu.
+    expect(document.activeElement).toBe(grid as unknown as HTMLDivElement);
+  });
+
   test("a click on the cell opens the menu", async () => {
     render(<Harness />);
     // Hold the trigger: once the menu is open Radix hides the rest of the page

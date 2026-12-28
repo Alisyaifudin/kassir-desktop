@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
-import { CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { Input } from "./input";
@@ -70,6 +70,8 @@ export function Combobox({
   createLabel,
   onCreate,
   adder = false,
+  clearable = false,
+  clearLabel = "Bersihkan isian",
   "aria-label": ariaLabel,
   id,
 }: {
@@ -94,6 +96,10 @@ export function Combobox({
    * is cleared after a pick and after a create instead of keeping the label.
    */
   adder?: boolean;
+  /** Show an `x` button that clears the field back to empty when it has text. */
+  clearable?: boolean;
+  /** Accessible name for the clear button. */
+  clearLabel?: string;
   "aria-label"?: string;
   id?: string;
 }) {
@@ -168,6 +174,13 @@ export function Combobox({
     if (name === "" || onCreate === undefined) return;
     onCreate(name);
     setText(adder ? "" : name);
+    setOpen(false);
+    inputRef.current?.focus();
+  }
+
+  function clear() {
+    setText("");
+    onValueChange("");
     setOpen(false);
     inputRef.current?.focus();
   }
@@ -252,8 +265,22 @@ export function Combobox({
             // goes on the *input*, which is the field itself — the prop was
             // declared and never applied, so it silently did nothing until the
             // report's category cell needed to colour one.
-            className={cn("pr-9", className)}
+            className={cn(clearable ? "pr-14" : "pr-9", className)}
           />
+          {clearable && text !== "" ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              disabled={disabled}
+              aria-label={clearLabel}
+              title={clearLabel}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={clear}
+              className="absolute inset-y-0 right-8 flex items-center px-2 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+            >
+              <XIcon className="size-4" />
+            </button>
+          ) : null}
           <button
             type="button"
             tabIndex={-1}

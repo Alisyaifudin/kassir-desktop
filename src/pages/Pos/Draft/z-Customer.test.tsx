@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { render, screen } from "@testing-library/react";
-import { Stream } from "effect";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Effect, Stream } from "effect";
 import type { Draft } from "~/services/transaction";
 import { CustomerError } from "~/services/customer";
 import { offerServiceStub } from "~/integration/service-proxy";
@@ -21,9 +21,9 @@ offerServiceStub({
     },
     transaction: {
       set: {
-        customer: () => undefined,
-        customerName: () => undefined,
-        customerPhone: () => undefined,
+        customer: () => Effect.void,
+        customerName: () => Effect.void,
+        customerPhone: () => Effect.void,
       },
       reportError: () => undefined,
     },
@@ -62,5 +62,27 @@ describe("Customer field", () => {
     expect(alert.textContent).toContain("database is locked");
     // Not silently absent: the combobox is still there to type a new name into.
     expect(screen.getByPlaceholderText("Cari atau pelanggan baru")).toBeTruthy();
+  });
+
+  test("a typed customer name can be cleared with the x button", () => {
+    render(
+      <pageData.Provider
+        sources={{
+          drafts: Stream.never,
+          methods: Stream.never,
+          customers: Stream.make([]),
+          extras: Stream.never,
+        }}
+      >
+        <Customer draft={{ ...draft, customerName: "babay" }} />
+      </pageData.Provider>,
+    );
+
+    const field = screen.getByPlaceholderText("Cari atau pelanggan baru") as HTMLInputElement;
+    expect(field.value).toBe("babay");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus pelanggan" }));
+
+    expect(field.value).toBe("");
   });
 });

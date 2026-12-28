@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Kbd } from "~/components/ui/kdb";
 import {
   Select,
@@ -44,6 +44,7 @@ export function SelectCell({
   selectMinWidth?: number
 }) {
   const [open, setOpen] = useState(false);
+  const cellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (editing) setOpen(true);
   }, [editing]);
@@ -51,6 +52,7 @@ export function SelectCell({
   const display = options.find((option) => option.value === value)?.label ?? value;
   return (
     <div
+      ref={cellRef}
       id={id}
       onClick={(event) => {
         // The menu portals out of this cell, but React still bubbles its clicks
@@ -83,7 +85,18 @@ export function SelectCell({
         <SelectTrigger className="h-7 w-full border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0">
           <SelectValue>{display}</SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          onCloseAutoFocus={(event) => {
+            // Radix hands focus back to the trigger when the menu closes. In a
+            // grid that leaves the keyboard on the old cell: the arrows move the
+            // selection, but the next Enter opens the trigger that still has
+            // focus instead of editing the newly selected cell.
+            const grid = cellRef.current?.closest<HTMLElement>('[role="grid"]');
+            if (grid === null || grid === undefined) return;
+            event.preventDefault();
+            grid.focus();
+          }}
+        >
           <SelectGroup>
             {options.map((option) => (
               <SelectItem

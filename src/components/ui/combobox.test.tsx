@@ -128,6 +128,46 @@ describe("Enter in an adder field", () => {
   });
 });
 
+describe("clearable", () => {
+  test("the clear button empties the field and reports an empty value", () => {
+    const picked: string[] = [];
+    render(
+      <Combobox
+        value="c-minuman"
+        onValueChange={(value) => picked.push(value)}
+        options={options}
+        clearable
+        clearLabel="Hapus pilihan"
+        aria-label="Pilih kategori"
+      />,
+    );
+
+    const field = screen.getByRole("combobox", { name: "Pilih kategori" }) as HTMLInputElement;
+    expect(field.value).toBe("Minuman");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus pilihan" }));
+
+    expect(picked).toEqual([""]);
+    expect(field.value).toBe("");
+    expect(screen.queryByRole("button", { name: "Hapus pilihan" })).toBeNull();
+  });
+
+  test("no clear button when the field is empty", () => {
+    render(
+      <Combobox
+        value=""
+        onValueChange={() => {}}
+        options={options}
+        clearable
+        clearLabel="Hapus pilihan"
+        aria-label="Pilih kategori"
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Hapus pilihan" })).toBeNull();
+  });
+});
+
 describe("narrowing the list", () => {
   // The last keystroke of a known name is where an adder and a value field part
   // ways. A value field that resolves an exact hit is showing a choice it already
