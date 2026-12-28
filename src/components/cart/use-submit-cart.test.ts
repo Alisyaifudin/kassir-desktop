@@ -1,7 +1,7 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
-import { realModule } from "../../../test/real-modules";
+import { realModule, scopedModuleMock } from "../../../test/real-modules";
 import { offerServiceStub } from "~/integration/service-proxy";
 
 /**
@@ -14,14 +14,14 @@ const submitted: { id: string; cashier: string; credit: boolean | undefined }[] 
 const errors: string[] = [];
 let outcome: "ok" | "fail" = "ok";
 
-mock.module("~/hooks/use-user", () => ({ useUser: () => ({ name: "Kasir" }) }));
-// One export stubbed, the rest of the module kept: this registration outlives the
-// file (see `test/real-modules.ts`), and a two-key sonner would break the next
-// suite that calls another toast.
-mock.module("sonner", () => ({
-  ...realModule("sonner"),
-  toast: { ...realModule("sonner").toast, error: (message: string) => errors.push(message) },
-}));
+scopedModuleMock("~/hooks/use-user", { useUser: () => ({ name: "Kasir", role: "admin" }) });
+// One export spied, the rest of the live module kept: this spy is scoped to the
+// file instead of replacing `sonner` for every test that follows.
+const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation((message: unknown) => {
+  errors.push(String(message));
+  return "toast";
+});
+afterAll(() => toastError.mockRestore());
 offerServiceStub({
   service: {
     transaction: {

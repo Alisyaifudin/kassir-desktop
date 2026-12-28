@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import Decimal from "decimal.js";
 import type { Extra, ExtraPreset } from "./types";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * The "Tambahan" grid is the keyboard path every charge goes through, and its
@@ -21,7 +22,7 @@ const presets: ExtraPreset[] = [
   { id: "e3", name: "Ongkos Packing", kind: "number", value: 5_000, flag: 0 },
 ];
 
-mock.module("./use-extra-presets", () => ({ useExtraPresets: () => presets }));
+scopedModuleMock("~/components/cart/use-extra-presets", { useExtraPresets: () => presets });
 
 const { Extras } = await import("./z-Extras");
 

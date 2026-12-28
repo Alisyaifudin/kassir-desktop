@@ -1,7 +1,8 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { subscribeImageChanged } from "./image-events";
+import { scopedModuleMock } from "../../test/real-modules";
 
 /**
  * Product images on disk. Four rules the app depends on: every path is relative
@@ -25,7 +26,7 @@ function record(fn: string, args: unknown[]) {
   if (failing.has(fn)) throw new Error(`${fn} failed`);
 }
 
-mock.module("@tauri-apps/plugin-fs", () => ({
+scopedModuleMock("@tauri-apps/plugin-fs", {
   BaseDirectory: { AppData: 1 },
   exists: async (...args: unknown[]) => {
     record("exists", args);
@@ -44,29 +45,23 @@ mock.module("@tauri-apps/plugin-fs", () => ({
     record("stat", args);
     return { size: bytes.byteLength };
   },
-}));
+});
 
-mock.module("@tauri-apps/api/path", () => ({
+scopedModuleMock("@tauri-apps/api/path", {
   join: async (...parts: string[]) => parts.join("/"),
-}));
+});
 
 // The upload half runs in Rust (`image_adopt`): the webview writes the pick under
 // its draft name, and this answers with the content-addressed name to commit.
 let adopted: { name: string; mime: string } = { name: "abc-1.webp", mime: "image/webp" };
 
-// Same stub shape as `auth.test.ts` / `printer.test.ts`: the whole module, not just
-// the one function, because the plugin's event bridge imports the rest of it.
-mock.module("@tauri-apps/api/core", () => ({
-  transformCallback: () => 1,
-  Channel: class {},
-  convertFileSrc: (path: string) => path,
-  isTauri: () => false,
+scopedModuleMock("@tauri-apps/api/core", {
   invoke: async (command: string, args: unknown) => {
     record(`invoke:${command}`, [args]);
     if (failing.has(command)) throw new Error(`${command} failed`);
     return adopted;
   },
-}));
+});
 
 const created: Blob[] = [];
 const originalCreate = URL.createObjectURL;

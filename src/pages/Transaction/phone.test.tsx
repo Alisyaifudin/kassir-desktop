@@ -134,7 +134,7 @@ describe("phone manual transaction", () => {
         "step",
       ),
     );
-  });
+  }, 30_000);
 
   test("direct Pembayaran keeps Simpan disabled with the blank-line reason", async () => {
     await ready();

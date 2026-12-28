@@ -144,7 +144,7 @@ export function PhoneCheckoutFooter({
         )}
       />
     ) : (
-      <span className={cn("font-bold tabular-nums", compact ? "text-base" : "text-xl")}>
+      <span className={cn("font-bold tabular-nums", compact ? "text-base" : "text-2xl")}>
         {rupiah(total, fix)}
       </span>
     );
@@ -235,7 +235,7 @@ export function PhoneCheckoutFooter({
                 <span
                   className={cn(
                     "truncate font-bold tabular-nums",
-                    compact ? "text-base" : "text-xl",
+                    compact ? "text-base" : "text-2xl",
                   )}
                 >
                   {rupiah(total, fix)}

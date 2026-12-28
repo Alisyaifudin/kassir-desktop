@@ -409,7 +409,7 @@ describe("committing a sale", () => {
     fireEvent.change(screen.getByPlaceholderText("Cari biaya tambahan..."), {
       target: { value: "Ongkir" },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Ongkir/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Ongkir/ }));
 
     await waitFor(() => expect(grand()).toBe("Rp12.000"));
     await setTender("incoming", 12_000);
@@ -444,7 +444,7 @@ describe("committing a sale", () => {
     fireEvent.change(screen.getByPlaceholderText("Cari biaya tambahan..."), {
       target: { value: "Ongkir" },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Ongkir/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Ongkir/ }));
 
     // The total is the charge alone, and there is still no cart line.
     await waitFor(() => expect(grand()).toBe("Rp2.000"));
@@ -598,7 +598,7 @@ describe("carts and tabs", () => {
     fireEvent.change(screen.getByPlaceholderText("Cari biaya tambahan..."), {
       target: { value: "Service" },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /Service/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Service/ }));
     await waitFor(() => expect(grand()).toBe("Rp13.000"));
 
     await setTender("incoming", 13_000);

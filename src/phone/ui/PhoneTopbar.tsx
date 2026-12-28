@@ -78,7 +78,7 @@ export function PhoneTopbar() {
         )}
         <h1
           className={cn(
-            "min-w-0 truncate text-lg font-semibold tracking-tight",
+            "min-w-0 truncate text-base font-semibold tracking-tight",
             isHome && "px-2",
           )}
         >

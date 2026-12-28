@@ -168,7 +168,7 @@ export async function setTender(mode: DraftMode, amount: number, methodId = "100
 export async function typeInlineTender(amount: number) {
   const cell = document.getElementById("cell-payment-amount");
   if (cell === null) throw new Error("the inline amount cell is not on screen");
-  fireEvent.click(cell);
+  fireEvent.doubleClick(cell);
   const input = await waitFor(() => {
     const field = document.getElementById("payment-amount-0");
     if (field === null) throw new Error("the amount editor did not open");

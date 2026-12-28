@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { ImageService } from ".";
 import { makeTestDatabase } from "../db/test-support";
 import { ImageLive } from "./live";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * The release gate: a stored image may only be unlinked when no row names it.
@@ -22,14 +23,14 @@ import { ImageLive } from "./live";
  * stub, so a recorder in this file would fail on load order rather than on
  * behaviour. The unlink itself is covered where it lives, in `lib/image.test.ts`.
  */
-mock.module("@tauri-apps/plugin-fs", () => ({
+scopedModuleMock("@tauri-apps/plugin-fs", {
   BaseDirectory: { AppData: 1 },
   remove: async () => {},
-}));
+});
 
-mock.module("@tauri-apps/api/path", () => ({
+scopedModuleMock("@tauri-apps/api/path", {
   join: async (...parts: string[]) => parts.join("/"),
-}));
+});
 
 function run<A>(
   layer: Layer.Layer<ImageService>,

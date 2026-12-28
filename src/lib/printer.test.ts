@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { mockData } from "~/pages/Setting/Printer/mock-data";
+import { scopedModuleMock } from "../../test/real-modules";
 import type { ReceiptInput, ReceiptOption } from "./printer";
 
 /**
@@ -22,18 +23,12 @@ let outcome: { kind: "value"; value: unknown } | { kind: "error"; error: unknown
   value: [],
 };
 
-// The rest of the `core` surface is here because a module mock is process-wide:
-// another test file may still import the event bridge, which needs it.
-mock.module("@tauri-apps/api/core", () => ({
-  transformCallback: () => 1,
-  Channel: class {},
-  convertFileSrc: (path: string) => path,
-  isTauri: () => false,
+scopedModuleMock("@tauri-apps/api/core", {
   invoke: (cmd: string, args?: Record<string, unknown>) => {
     calls.push({ cmd, args: args ?? {} });
     return outcome.kind === "error" ? Promise.reject(outcome.error) : Promise.resolve(outcome.value);
   },
-}));
+});
 
 const { getPrinters, printReceipt } = await import("./printer");
 

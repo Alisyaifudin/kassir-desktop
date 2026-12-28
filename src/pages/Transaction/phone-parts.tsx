@@ -194,7 +194,7 @@ export function PhoneTransactionComplete({
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3 rounded-none border border-border bg-muted/30 px-3 py-4">
           <span className="text-sm text-muted-foreground">Total</span>
-          <span className="text-xl font-bold tabular-nums">{rupiah(total, 0)}</span>
+          <span className="text-2xl font-bold tabular-nums">{rupiah(total, 0)}</span>
         </div>
         {error === null ? null : <p className="text-sm text-destructive">{error}</p>}
       </div>

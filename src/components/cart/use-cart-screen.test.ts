@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import type { Draft } from "~/services/transaction";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../../test/real-modules";
 
 /**
  * `useCartScreen` is the single owner of the cart lifecycle on both screens —
@@ -34,7 +35,8 @@ function record(kind: string) {
   };
 }
 
-mock.module("sonner", () => ({ toast: { error: () => {} } }));
+const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation(() => "toast");
+afterAll(() => toastError.mockRestore());
 offerServiceStub({
   service: {
     store: {

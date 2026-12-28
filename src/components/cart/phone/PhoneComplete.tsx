@@ -172,7 +172,7 @@ export function PhoneCartComplete({
               <>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm text-muted-foreground">Pembayaran</span>
-                  <span className="text-lg font-bold tabular-nums">{rupiah(paid, fix)}</span>
+                  <span className="text-base font-bold tabular-nums">{rupiah(paid, fix)}</span>
                 </div>
                 {methods.map((method) => (
                   <div key={method.id} className="flex items-center justify-between gap-3 pl-3">
@@ -188,7 +188,7 @@ export function PhoneCartComplete({
                 <span className="text-sm text-muted-foreground">
                   {methods[0] === undefined ? "Pembayaran" : `Pembayaran ${methods[0].name}`}
                 </span>
-                <span className="text-lg font-bold tabular-nums">
+                <span className="text-base font-bold tabular-nums">
                   {rupiah(methods[0]?.value ?? total, fix)}
                 </span>
               </div>

@@ -1,5 +1,6 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Effect, Layer } from "effect";
+import { realModule } from "../../../test/real-modules";
 
 /**
  * Voiding a sale frees its pictures — the last member of the delete family, and
@@ -15,18 +16,12 @@ import { Effect, Layer } from "effect";
  * member of the mock is present and the registration is taken back on the way out.
  */
 const unlinked: string[] = [];
-
-mock.module("~/lib/image", () => ({
-  image: {
-    del: (name: string) => {
-      unlinked.push(name);
-      return Effect.succeed(undefined);
-    },
-    load: (name: string) => Effect.succeed(`blob:${name}`),
-    save: (_file: File, _fileKey: string, mime: string) => Effect.succeed({ name: "", mime }),
-    size: () => Effect.succeed(0),
-  },
-}));
+const image = realModule("~/lib/image").image;
+const imageDel = spyOn(image, "del").mockImplementation((name: string) => {
+  unlinked.push(name);
+  return Effect.succeed(undefined);
+});
+afterAll(() => imageDel.mockRestore());
 
 const { makeTestDatabase } = await import("../db/test-support");
 import { activityOver } from "../activity/test-support";
@@ -72,9 +67,6 @@ describe("the files a voided sale stops naming", () => {
     unlinked.length = 0;
   });
 
-  afterAll(() => {
-    mock.restore();
-  });
 
   test("a receipt photo nothing else names is freed", async () => {
     const { layer } = setup();

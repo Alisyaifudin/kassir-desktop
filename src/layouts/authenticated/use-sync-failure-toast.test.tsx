@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { Stream } from "effect";
 import { MemoryRouter, useLocation } from "react-router";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../../test/real-modules";
 import { SYNC_IDLE, type SyncState } from "~/services/sync";
 
 type CapturedToast = {
@@ -17,17 +18,22 @@ type CapturedToast = {
 const errors: CapturedToast[] = [];
 const dismissed: unknown[] = [];
 
-mock.module("sonner", () => ({
-  toast: {
-    error: (message: unknown, options: CapturedToast["options"]) => {
-      errors.push({ message, options });
-      return options.id ?? "toast";
-    },
-    dismiss: (id?: unknown) => {
-      dismissed.push(id);
-    },
+const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation(
+  (message: unknown, options) => {
+    errors.push({ message, options: options as CapturedToast["options"] });
+    return options?.id ?? "toast";
   },
-}));
+);
+const toastDismiss = spyOn(realModule("sonner").toast, "dismiss").mockImplementation(
+  (id?: string | number) => {
+    dismissed.push(id);
+    return id ?? "toast";
+  },
+);
+afterAll(() => {
+  toastError.mockRestore();
+  toastDismiss.mockRestore();
+});
 
 let sync: SyncState = SYNC_IDLE;
 let path = "/";

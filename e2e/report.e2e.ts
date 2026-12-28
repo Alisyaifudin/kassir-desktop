@@ -27,12 +27,17 @@ async function openReport(page: Page) {
 }
 
 const now = Date.now();
-const hour = 3_600_000;
+const dayStart = new Date(now);
+dayStart.setHours(0, 0, 0, 0);
+// Keep both records inside today even when the suite runs just after midnight.
+const elapsed = Math.max(0, now - dayStart.getTime());
+const saleAt = dayStart.getTime() + Math.floor(elapsed / 3);
+const purchaseAt = dayStart.getTime() + Math.floor((elapsed * 2) / 3);
 
 /** One sale (two goods lines and an Ongkir) and one purchase. */
 const DAY = [
   `INSERT INTO records (record_id, record_created_at, record_paid_at, record_rounding, record_credit_at, record_cashier, record_mode, record_pay, record_note, record_fix, record_customer_name, record_customer_phone, record_sub_total, record_total, record_updated_at, record_sync_at, record_deleted_at, record_flag)
-   VALUES ('r1', ${now - 2 * hour}, ${now - 2 * hour}, 0, NULL, 'Raisya', 'incoming', 45000, '', 0, 'Budi', '', 40000, 45000, ${now - 2 * hour}, NULL, NULL, 0)`,
+   VALUES ('r1', ${saleAt}, ${saleAt}, 0, NULL, 'Raisya', 'incoming', 45000, '', 0, 'Budi', '', 40000, 45000, ${saleAt}, NULL, NULL, 0)`,
   `INSERT INTO record_listings (record_listing_id, record_listing_group_id, record_id, product_event_id, product_id, record_listing_name, record_listing_kind, record_listing_unit, record_listing_price, record_listing_qty, record_listing_capital, record_listing_total)
    VALUES ('l1', 'g1', 'r1', NULL, NULL, 'Hanasui', 'retail', 1, 20000, 1, 12000, 20000)`,
   `INSERT INTO record_listings (record_listing_id, record_listing_group_id, record_id, product_event_id, product_id, record_listing_name, record_listing_kind, record_listing_unit, record_listing_price, record_listing_qty, record_listing_capital, record_listing_total)
@@ -40,7 +45,7 @@ const DAY = [
   `INSERT INTO record_extras (record_extra_id, record_extra_name, record_id, record_extra_value, record_extra_eff, record_extra_kind, record_extra_flag)
    VALUES ('e1', 'Ongkir', 'r1', 5000, 5000, 'number', 0)`,
   `INSERT INTO records (record_id, record_created_at, record_paid_at, record_rounding, record_credit_at, record_cashier, record_mode, record_pay, record_note, record_fix, record_customer_name, record_customer_phone, record_sub_total, record_total, record_updated_at, record_sync_at, record_deleted_at, record_flag)
-   VALUES ('r2', ${now - hour}, ${now - hour}, 0, NULL, 'Raisya', 'outcoming', 30000, '', 0, '', '', 30000, 30000, ${now - hour}, NULL, NULL, 0)`,
+   VALUES ('r2', ${purchaseAt}, ${purchaseAt}, 0, NULL, 'Raisya', 'outcoming', 30000, '', 0, '', '', 30000, 30000, ${purchaseAt}, NULL, NULL, 0)`,
   `INSERT INTO record_listings (record_listing_id, record_listing_group_id, record_id, product_event_id, product_id, record_listing_name, record_listing_kind, record_listing_unit, record_listing_price, record_listing_qty, record_listing_capital, record_listing_total)
    VALUES ('l3', 'g3', 'r2', NULL, NULL, 'Kardus', 'retail', 1, 30000, 1, 30000, 30000)`,
 ];

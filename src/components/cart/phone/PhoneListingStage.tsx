@@ -183,7 +183,7 @@ const ResultCard = memo(function ResultCard({
         {url !== null ? (
           <img src={url} alt="" className="size-full object-cover" />
         ) : (
-          <span className="text-xl font-semibold tracking-wide text-muted-foreground select-none">
+          <span className="text-2xl font-semibold tracking-wide text-muted-foreground select-none">
             {listingInitials(name)}
           </span>
         )}

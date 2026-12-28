@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -7,6 +7,7 @@ import type { Listing } from "~/services/listing";
 import type { ProductFull } from "~/services/product";
 import type { Line } from "./types";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../../test/real-modules";
 
 /**
  * The card's photo opens the product's gallery.
@@ -19,14 +20,10 @@ import { offerServiceStub } from "~/integration/service-proxy";
  * (see `listingInitials`) rather than a grey square, and there is no gallery to
  * open — a line whose product has no picture is not a line with a missing cell.
  */
-mock.module("~/lib/image", () => ({
-  image: {
-    load: (name: string) => Effect.succeed(`blob:${name}`),
-    save: () => Effect.succeed(new ArrayBuffer(0)),
-    del: () => Effect.succeed(undefined),
-    size: () => Effect.succeed(0),
-  },
-}));
+const imageLoad = spyOn(realModule("~/lib/image").image, "load").mockImplementation(
+  (name: string) => Effect.succeed(`blob:${name}`),
+);
+afterAll(() => imageLoad.mockRestore());
 
 const cover = { name: "kopi-1.png", mime: "image/png" as const };
 

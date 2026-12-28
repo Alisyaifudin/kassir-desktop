@@ -1,10 +1,11 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * When the results pane may cover the cards.
@@ -42,9 +43,9 @@ const catalogue: Listing[] = [
   },
 ];
 
-mock.module("~/components/cart/z-SearchResults", () => ({
+scopedModuleMock("~/components/cart/z-SearchResults", {
   SearchResults: () => <div data-testid="results-pane" />,
-}));
+});
 
 offerServiceStub({
   service: {

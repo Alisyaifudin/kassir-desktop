@@ -30,7 +30,7 @@ export function PhoneStat({
   return (
     <div className={cn("flex min-w-0 flex-col gap-1 rounded-2xl border bg-card p-3", className)}>
       <span className="truncate text-xs text-muted-foreground">{label}</span>
-      <span className={cn("min-w-0 break-words text-lg leading-tight font-semibold tabular-nums", tone)}>
+      <span className={cn("min-w-0 break-words text-base leading-tight font-semibold tabular-nums", tone)}>
         {value}
       </span>
       {hint === undefined ? null : (

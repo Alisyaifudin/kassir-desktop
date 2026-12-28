@@ -63,7 +63,7 @@ test("the goods come back after the completion dialog closes", async ({ page }) 
   await expect(page.getByRole("button", { name: "Bayar" })).toBeVisible();
 
   // Tendering from the amount cell; Enter pays the purchase.
-  await tender(page).click();
+  await tender(page).dblclick();
   await page.locator("#payment-amount-0").fill("10000");
   await page.locator("#payment-amount-0").press("Enter");
   await expect(page.getByRole("heading", { name: "Pembelian berhasil" })).toBeVisible();

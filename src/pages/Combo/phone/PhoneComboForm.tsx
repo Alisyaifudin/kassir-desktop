@@ -790,7 +790,7 @@ export function PhoneComboForm({
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-xs text-muted-foreground">Total</span>
-              <span className="truncate text-xl font-bold leading-tight tabular-nums">
+              <span className="truncate text-2xl font-bold leading-tight tabular-nums">
                 {grand === null ? "—" : rupiah(grand)}
               </span>
               <span className="truncate text-[11px] text-muted-foreground">

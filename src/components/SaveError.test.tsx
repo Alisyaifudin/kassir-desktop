@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
 import { Stream } from "effect";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../test/real-modules";
 
 /**
  * The cart writes to SQLite on a debounce, so a failed write used to be
@@ -24,9 +25,11 @@ offerServiceStub({
   },
 });
 
-mock.module("sonner", () => ({
-  toast: { error: (message: string) => toasted.push(message) },
-}));
+const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation((message: unknown) => {
+  toasted.push(String(message));
+  return "toast";
+});
+afterAll(() => toastError.mockRestore());
 
 const { SaveError } = await import("./SaveError");
 

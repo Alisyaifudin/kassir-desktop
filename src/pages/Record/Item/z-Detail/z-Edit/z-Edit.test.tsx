@@ -1,8 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { RecordFull, RecordMethod } from "~/services/record";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../../../../test/real-modules";
 
 /**
  * The dialog restates the note and nothing else: the payments are edited in the
@@ -25,9 +26,9 @@ offerServiceStub({
   },
 });
 
-mock.module("~/hooks/use-user", () => ({
+scopedModuleMock("~/hooks/use-user", {
   useUser: () => ({ id: "u1", name: "Kasir", role: "user" }),
-}));
+});
 
 const { EditDialog } = await import(".");
 

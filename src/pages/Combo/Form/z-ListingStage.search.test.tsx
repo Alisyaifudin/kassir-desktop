@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Listing } from "~/services/listing";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../../test/real-modules";
 
 const searchCalls: string[] = [];
 const catalogResult: Listing = {
@@ -19,7 +20,7 @@ const catalogResult: Listing = {
   altNames: ["coffee"],
 };
 
-mock.module("~/components/cart/z-SearchResults", () => ({
+scopedModuleMock("~/components/cart/z-SearchResults", {
   SearchResults: ({ res, onPick }: { res: { type: string; data?: { kind: "listing"; listing: Listing }[] }; onPick: (hit: { kind: "listing"; listing: Listing }) => void }) => (
     <div data-testid="search-grid">
       {res.type === "success" ? res.data?.map((hit) => (
@@ -29,7 +30,7 @@ mock.module("~/components/cart/z-SearchResults", () => ({
       )) : null}
     </div>
   ),
-}));
+});
 
 offerServiceStub({
   service: {

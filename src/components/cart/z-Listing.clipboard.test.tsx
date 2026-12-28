@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
@@ -6,6 +6,7 @@ import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
 import { DISCOUNT_CLIPBOARD_PREFIX, parseDiscounts } from "~/components/cart/discount-clipboard";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../../test/real-modules";
 
 /**
  * Copy and paste on the grid's cells.
@@ -33,13 +34,23 @@ const listing: Listing = {
 };
 
 const toasts: string[] = [];
-mock.module("sonner", () => ({
-  toast: {
-    success: (message: string) => toasts.push(message),
-    error: (message: string) => toasts.push(`error: ${message}`),
-    warning: (message: string) => toasts.push(message),
-  },
-}));
+const toastSuccess = spyOn(realModule("sonner").toast, "success").mockImplementation((message: unknown) => {
+  toasts.push(String(message));
+  return "toast";
+});
+const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation((message: unknown) => {
+  toasts.push(`error: ${String(message)}`);
+  return "toast";
+});
+const toastWarning = spyOn(realModule("sonner").toast, "warning").mockImplementation((message: unknown) => {
+  toasts.push(String(message));
+  return "toast";
+});
+afterAll(() => {
+  toastSuccess.mockRestore();
+  toastError.mockRestore();
+  toastWarning.mockRestore();
+});
 
 offerServiceStub({
   service: {

@@ -1,6 +1,7 @@
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
+import { realModule } from "../../test/real-modules";
 
 /**
  * A product's photos: the big frame follows the strip, and neither can get ahead
@@ -11,20 +12,13 @@ import { Effect } from "effect";
  * reliably scoped to the file that made it — see the longer note in
  * `~/hooks/use-image.test.tsx`.
  */
-mock.module("~/lib/image", () => ({
-  image: {
-    load: (name: string) => Effect.succeed(`blob:${name}`),
-    save: () => Effect.succeed(new ArrayBuffer(0)),
-    del: () => Effect.succeed(undefined),
-    size: () => Effect.succeed(0),
-  },
-}));
+const imageLoad = spyOn(realModule("~/lib/image").image, "load").mockImplementation(
+  (name: string) => Effect.succeed(`blob:${name}`),
+);
+afterAll(() => imageLoad.mockRestore());
 
 const { ImageViewer, swipeStep } = await import("./ImageViewer");
 
-afterAll(() => {
-  mock.restore();
-});
 
 const photos = [
   { name: "a.png", mime: "image/png" as const },

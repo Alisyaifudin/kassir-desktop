@@ -1,4 +1,5 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { scopedModuleMock } from "../../test/real-modules";
 
 /**
  * Logging must never break its caller. The Tauri log plugin is absent outside
@@ -6,14 +7,14 @@ import { describe, expect, mock, spyOn, test } from "bun:test";
  * rejected promise are swallowed — the app keeps selling, and the console line
  * is the record.
  */
-mock.module("@tauri-apps/plugin-log", () => ({
+scopedModuleMock("@tauri-apps/plugin-log", {
   error: () => {
     throw new Error("no plugin");
   },
   info: () => {
     throw new Error("no plugin");
   },
-}));
+});
 
 const { log } = await import("./log");
 

@@ -1,10 +1,11 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Effect } from "effect";
 import type { Listing } from "~/services/listing";
 import type { Line } from "./types";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * Enter on an alternative name, when more than one product answers to it.
@@ -65,7 +66,7 @@ type Hit =
   | { kind: "combo"; combo: { id: string; name: string } };
 
 /** A stand-in for the virtualized pane: it measures its container, which jsdom cannot. */
-mock.module("~/components/cart/z-SearchResults", () => ({
+scopedModuleMock("~/components/cart/z-SearchResults", {
   SearchResults: ({
     res,
     onPick,
@@ -83,7 +84,7 @@ mock.module("~/components/cart/z-SearchResults", () => ({
       )}
     </div>
   ),
-}));
+});
 
 offerServiceStub({
   service: {

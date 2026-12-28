@@ -1,5 +1,6 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Effect, Layer } from "effect";
+import { realModule } from "../../../test/real-modules";
 
 /**
  * A combo's cover is a file like any other, and dropping it must go through the
@@ -15,18 +16,12 @@ import { Effect, Layer } from "effect";
  * member of the mock is present and the registration is taken back on the way out.
  */
 const unlinked: string[] = [];
-
-mock.module("~/lib/image", () => ({
-  image: {
-    del: (name: string) => {
-      unlinked.push(name);
-      return Effect.succeed(undefined);
-    },
-    load: (name: string) => Effect.succeed(`blob:${name}`),
-    save: (_file: File, _fileKey: string, mime: string) => Effect.succeed({ name: "", mime }),
-    size: () => Effect.succeed(0),
-  },
-}));
+const image = realModule("~/lib/image").image;
+const imageDel = spyOn(image, "del").mockImplementation((name: string) => {
+  unlinked.push(name);
+  return Effect.succeed(undefined);
+});
+afterAll(() => imageDel.mockRestore());
 
 const { makeTestDatabase } = await import("../db/test-support");
 const { makeTestStore } = await import("../store/test-support");
@@ -71,9 +66,6 @@ describe("a combo cover that stops being named", () => {
     unlinked.length = 0;
   });
 
-  afterAll(() => {
-    mock.restore();
-  });
 
   test("replacing a cover other rows share leaves the file", async () => {
     const { layer } = setup();

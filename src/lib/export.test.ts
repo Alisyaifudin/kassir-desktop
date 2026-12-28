@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
+import { scopedModuleMock } from "../../test/real-modules";
 
 /**
  * The one "serialise → ask where → write" path. The write happens in Rust, so
@@ -15,22 +16,16 @@ let outcome: { kind: "value"; value: unknown } | { kind: "error"; error: unknown
   value: "/home/kasir/backup.json",
 };
 
-// The rest of the `core` surface is here because a module mock is process-wide:
-// another test file may still import the event bridge, which needs it.
-mock.module("@tauri-apps/api/core", () => ({
-  transformCallback: () => 1,
-  Channel: class {},
-  convertFileSrc: (path: string) => path,
-  isTauri: () => false,
+scopedModuleMock("@tauri-apps/api/core", {
   invoke: (cmd: string, args?: Record<string, unknown>) => {
     calls.push({ cmd, args: args ?? {} });
     return outcome.kind === "error" ? Promise.reject(outcome.error) : Promise.resolve(outcome.value);
   },
-}));
+});
 
 // `export.ts` reports a failed write through `log`; the plugin is not what is
 // under test here, and importing it would drag in the whole Tauri event bridge.
-mock.module("@tauri-apps/plugin-log", () => ({ error: () => {}, info: () => {} }));
+scopedModuleMock("@tauri-apps/plugin-log", { error: () => {}, info: () => {} });
 
 const { saveJson } = await import("./export");
 

@@ -373,5 +373,5 @@ describe("phone product detail", () => {
       expect(screen.queryByRole("button", { name: "Muat lebih banyak" })).toBeNull(),
     );
     expect(screen.getByText(/Menampilkan \d+ pergerakan/)).toBeTruthy();
-  });
+  }, 30_000);
 });

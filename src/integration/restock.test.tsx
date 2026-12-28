@@ -123,7 +123,7 @@ describe("the purchase screen on arrival", () => {
 async function tenderThenEnter(amount: number) {
   const cell = document.getElementById("cell-payment-amount");
   if (cell === null) throw new Error("the inline amount cell is not on screen");
-  fireEvent.click(cell);
+  fireEvent.doubleClick(cell);
 
   const input = await waitFor(() => {
     const field = document.getElementById("payment-amount-0");

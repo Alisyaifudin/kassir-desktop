@@ -71,7 +71,7 @@ export default function PhoneLoginPage() {
           <div className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-sm">
             <ReceiptText className="size-7" />
           </div>
-          <span className="text-xl font-bold tracking-tight">Kassir</span>
+          <span className="text-2xl font-bold tracking-tight">Kassir</span>
         </div>
 
         <LoginErrorBoundary fallback={PhoneLoginError}>
@@ -126,7 +126,7 @@ function PhoneLoginForm({ cashiers }: { cashiers: Cashier[] }) {
   return (
     <>
       <div className="mb-4 flex flex-col gap-1">
-        <h1 className="text-xl font-bold tracking-tight">Selamat datang 👋</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Selamat datang 👋</h1>
         <p className="text-sm text-muted-foreground">
           Pilih akun dan masukkan kata sandi untuk masuk.
         </p>
@@ -260,7 +260,7 @@ function PhoneFreshForm() {
         <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
           <Rocket className="size-6" />
         </span>
-        <h1 className="text-xl font-bold tracking-tight">Selamat datang di Kassir</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Selamat datang di Kassir</h1>
         <p className="text-sm text-muted-foreground">
           Buat akun admin pertama untuk mulai mengelola toko Anda. 😊
         </p>

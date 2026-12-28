@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Effect } from "effect";
 import type { RecordFull, RecordListing } from "~/services/record";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../../../test/real-modules";
 
 /**
  * The escape hatch for a wrong `modal`.
@@ -33,9 +34,9 @@ offerServiceStub({
   },
 });
 
-mock.module("~/hooks/use-user", () => ({
+scopedModuleMock("~/hooks/use-user", {
   useUser: () => ({ id: "u1", name: "Ali", role }),
-}));
+});
 
 const { LineCapital } = await import(".");
 

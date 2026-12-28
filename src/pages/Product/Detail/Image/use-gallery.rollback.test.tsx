@@ -1,7 +1,9 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Effect } from "effect";
+import type { Mime } from "~/services/product";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { realModule } from "../../../../../test/real-modules";
 
 /**
  * A rollback releases, it does not unlink.
@@ -25,23 +27,23 @@ import { offerServiceStub } from "~/integration/service-proxy";
 const deleted: string[] = [];
 const released: string[] = [];
 const written: string[] = [];
-
-mock.module("~/lib/image", () => ({
-  image: {
-    save: (_file: File, _fileKey: string, mime: string) => {
-      // What the optimizer answers for content it has already stored: the name is
-      // the hash of the bytes, so both drafts below land on one file.
-      written.push("sha-content.webp");
-      return Effect.succeed({ name: "sha-content.webp", mime });
-    },
-    del: (name: string) => {
-      deleted.push(name);
-      return Effect.succeed(undefined);
-    },
-    load: (name: string) => Effect.succeed(`blob:${name}`),
-    size: () => Effect.succeed(0),
+const image = realModule("~/lib/image").image;
+const imageSave = spyOn(image, "save").mockImplementation(
+  (_file: File, _fileKey: string, mime: Mime) => {
+    // What the optimizer answers for content it has already stored: the name is
+    // the hash of the bytes, so both drafts below land on one file.
+    written.push("sha-content.webp");
+    return Effect.succeed({ name: "sha-content.webp", mime });
   },
-}));
+);
+const imageDel = spyOn(image, "del").mockImplementation((name: string) => {
+  deleted.push(name);
+  return Effect.succeed(undefined);
+});
+afterAll(() => {
+  imageSave.mockRestore();
+  imageDel.mockRestore();
+});
 
 offerServiceStub({
   service: {

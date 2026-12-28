@@ -19,14 +19,37 @@
  * itself is safe — it installs the proxy and nothing else — and doing it here
  * means every file binds that proxy no matter which one loads first.
  */
+import { afterAll, mock } from "bun:test";
 import "~/integration/service-proxy";
 
 const image = await import("~/lib/image");
 const sonner = await import("sonner");
+const useUser = await import("~/hooks/use-user");
+const useDeviceId = await import("~/hooks/use-device-id");
+const searchResults = await import("~/components/cart/z-SearchResults");
+const extraPresets = await import("~/components/cart/use-extra-presets");
+const printReceipt = await import("~/pages/Record/Item/z-Receipt/program-print-receipt");
+const recordSource = await import("~/pages/Record/Search/source");
+const tauriCore = await import("@tauri-apps/api/core");
+const tauriLog = await import("@tauri-apps/plugin-log");
+const tauriFs = await import("@tauri-apps/plugin-fs");
+const tauriPath = await import("@tauri-apps/api/path");
+const tauriWebview = await import("@tauri-apps/api/webview");
 
 const modules = {
   "~/lib/image": image,
   sonner,
+  "~/hooks/use-user": useUser,
+  "~/hooks/use-device-id": useDeviceId,
+  "~/components/cart/z-SearchResults": searchResults,
+  "~/components/cart/use-extra-presets": extraPresets,
+  "~/pages/Record/Item/z-Receipt/program-print-receipt": printReceipt,
+  "~/pages/Record/Search/source": recordSource,
+  "@tauri-apps/api/core": tauriCore,
+  "@tauri-apps/plugin-log": tauriLog,
+  "@tauri-apps/plugin-fs": tauriFs,
+  "@tauri-apps/api/path": tauriPath,
+  "@tauri-apps/api/webview": tauriWebview,
 };
 
 export type StubbedModule = keyof typeof modules;
@@ -34,4 +57,42 @@ export type StubbedModule = keyof typeof modules;
 /** The real namespace, to spread into a stub or to spy on. */
 export function realModule<K extends StubbedModule>(specifier: K): (typeof modules)[K] {
   return modules[specifier];
+}
+
+type Namespace = Record<string, unknown>;
+
+type Overrides<K extends StubbedModule> = Partial<Record<keyof (typeof modules)[K], unknown>>;
+
+/**
+ * Replace a module for one file, then put the real one back when the file ends.
+ *
+ * Bun keeps `mock.module` registrations for the whole run and `mock.restore()`
+ * does not undo them (oven-sh/bun#31319), so a bare replacement leaks its stub
+ * into every later file. The merged exports wrap each overridden function so
+ * once the file's `afterAll` fires it delegates to the real export again.
+ */
+export function scopedModuleMock<K extends StubbedModule>(
+  specifier: K,
+  overrides: Overrides<K>,
+): void {
+  const real = modules[specifier] as Namespace;
+  const active = { on: true };
+  const merged: Namespace = { ...real };
+  for (const [key, value] of Object.entries(overrides as Namespace)) {
+    const original = real[key];
+    if (typeof value === "function" && typeof original === "function") {
+      const fake = value;
+      const truth = original;
+      merged[key] = function (this: unknown, ...args: unknown[]) {
+        if (!active.on) return truth.apply(this, args);
+        return fake.apply(this, args);
+      };
+    } else {
+      merged[key] = value;
+    }
+  }
+  mock.module(specifier, () => merged);
+  afterAll(() => {
+    active.on = false;
+  });
 }

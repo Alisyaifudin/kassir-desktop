@@ -1,9 +1,10 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Decimal from "decimal.js";
 import { Effect } from "effect";
 import { MemoryRouter } from "react-router";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * The completion dialog is the one dialog the till meets on every sale, and the
@@ -17,12 +18,12 @@ import { offerServiceStub } from "~/integration/service-proxy";
 let printResult: { ok: boolean; message?: string } = { ok: true };
 const printed: unknown[] = [];
 
-mock.module("~/pages/Record/Item/z-Receipt/program-print-receipt", () => ({
+scopedModuleMock("~/pages/Record/Item/z-Receipt/program-print-receipt", {
   programPrintReceipt: (record: unknown) => {
     printed.push(record);
     return Effect.succeed(printResult);
   },
-}));
+});
 
 offerServiceStub({
   service: {

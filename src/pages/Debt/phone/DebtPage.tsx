@@ -87,7 +87,7 @@ function DebtContent({ records }: { records: DebtRecord[] }) {
             </span>
           </div>
         </div>
-        <p className="shrink-0 text-right text-xl font-bold tabular-nums">
+        <p className="shrink-0 text-right text-2xl font-bold tabular-nums">
           Rp{total.toLocaleString("id-ID")}
         </p>
       </section>

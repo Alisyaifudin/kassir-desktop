@@ -100,6 +100,11 @@ export function Options({ draft, onStore }: { draft: Draft | null; onStore: () =
           }
         }}
       >
+        <DialogDescription className="sr-only">
+          {view === "main"
+            ? "Pengaturan tambahan untuk transaksi yang sedang disusun."
+            : "Pilih tanggal dan jam transaksi dicatat."}
+        </DialogDescription>
         {view === "main" ? (
           <MainView
             draft={draft}
@@ -142,9 +147,9 @@ function MainView({
           </span>
           <div className="flex min-w-0 flex-col gap-1">
             <DialogTitle className="text-2xl">Opsi transaksi</DialogTitle>
-            <DialogDescription className="text-sm">
+            <p className="text-sm text-muted-foreground">
               Pengaturan tambahan untuk transaksi yang sedang disusun.
-            </DialogDescription>
+            </p>
           </div>
         </div>
       </DialogHeader>
@@ -230,9 +235,9 @@ function TimeView({
           </span>
           <div className="flex min-w-0 flex-col gap-1">
             <DialogTitle className="text-base">Waktu pembayaran</DialogTitle>
-            <DialogDescription className="text-sm">
+            <p className="text-sm text-muted-foreground">
               Pilih tanggal dan jam transaksi dicatat.
-            </DialogDescription>
+            </p>
           </div>
         </div>
       </DialogHeader>

@@ -1,7 +1,8 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Option, Stream } from "effect";
 import { makeTestLocalStorage } from "../local-storage/test-support";
 import { DEFAULT_ZOOM, ZoomService } from ".";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * The interface scale lives in two places: localStorage, which is the preference
@@ -12,14 +13,14 @@ import { DEFAULT_ZOOM, ZoomService } from ".";
 const applied: number[] = [];
 let refused: string | null = null;
 
-mock.module("@tauri-apps/api/webview", () => ({
+scopedModuleMock("@tauri-apps/api/webview", {
   getCurrentWebview: () => ({
     setZoom: async (zoom: number) => {
       if (refused !== null) throw new Error(refused);
       applied.push(zoom);
     },
   }),
-}));
+});
 
 // Imported after the mock: a static import would load the real webview module.
 const { ZoomLive } = await import("./live");

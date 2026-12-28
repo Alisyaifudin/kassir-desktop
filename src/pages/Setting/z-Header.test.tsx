@@ -1,5 +1,6 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
+import { scopedModuleMock } from "../../../test/real-modules";
 
 /**
  * The session band at the top of Settings.
@@ -16,14 +17,13 @@ import { render, screen, waitFor } from "@testing-library/react";
  */
 const DEVICE = "4f1c9e2a-1111-4222-8333-444455556666";
 
-mock.module("~/hooks/use-user", () => ({
-  useUser: () => ({ id: "c1", name: "Ani", role: "user" }),
-}));
-
 let deviceId: string | null = DEVICE;
-mock.module("~/hooks/use-device-id", () => ({
+scopedModuleMock("~/hooks/use-user", {
+  useUser: () => ({ id: "c1", name: "Ani", role: "user" }),
+});
+scopedModuleMock("~/hooks/use-device-id", {
   useDeviceId: () => deviceId,
-}));
+});
 
 // `useLogout` is only wired to a click here, so the module is left real.
 const { Header } = await import("./z-Header");

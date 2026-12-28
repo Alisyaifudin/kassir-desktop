@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Stream } from "effect";
 import type { ListingHistoryPage } from "~/services/record";
+import { scopedModuleMock } from "../../../../test/real-modules";
 
 /**
  * `/records/search` is how a shopkeeper finds a past sale, so its result list
@@ -26,12 +27,12 @@ const limits: number[] = [];
 // The results are a page-data source now, so the mock replaces the source and the
 // registry reads it — the limit still travels into the query, which is what these
 // tests are about.
-mock.module("./source", () => ({
+scopedModuleMock("~/pages/Record/Search/source", {
   resultsSource: ({ limit }: { limit: number }) => {
     limits.push(limit);
     return Stream.make(page);
   },
-}));
+});
 
 const { Search } = await import("./z-Search");
 

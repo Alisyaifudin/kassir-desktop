@@ -93,7 +93,7 @@ function Content() {
             }
             return (
               <>
-                <h2 className="break-words text-lg font-semibold leading-snug">
+                <h2 className="break-words text-2xl font-semibold leading-snug">
                   {product.name}
                 </h2>
                 {role === "admin" ? (
