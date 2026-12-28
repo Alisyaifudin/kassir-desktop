@@ -28,9 +28,7 @@ export function Precision({
   return (
     <div
       className={cn(
-        layout === "stacked"
-          ? "flex flex-col gap-2"
-          : "flex items-center gap-2 pb-1 select-none",
+        layout === "stacked" ? "flex flex-col gap-2" : "flex flex-col gap-1.5 select-none",
         className,
       )}
     >
@@ -40,15 +38,12 @@ export function Precision({
       >
         Presisi
       </label>
-      <div className={cn("flex items-center gap-2", layout === "inline" && "contents")}>
+      <div className="flex items-center gap-2">
         <Select
           value={draft.fix.toString()}
           onValueChange={(value) => run(service.transaction.set.fix(draft.id, Number(value)))}
         >
-          <SelectTrigger
-            id="precision"
-            className={cn(layout === "stacked" ? "h-9 w-20 shrink-0" : "h-8 w-[80px]")}
-          >
+          <SelectTrigger id="precision" className="h-9 w-20 shrink-0">
             <SelectValue>{draft.fix}</SelectValue>
           </SelectTrigger>
           <SelectContent className="min-w-[50px]">

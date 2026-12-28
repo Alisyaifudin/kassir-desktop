@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Skeleton, SkeletonText } from "~/components/ui/skeleton";
 import type Decimal from "decimal.js";
 import {
@@ -21,6 +22,7 @@ import { FlipMode } from "~/components/cart/z-FlipMode";
 import { Supplier } from "./z-Supplier";
 import { Images } from "./z-Images";
 import { Kredit } from "./z-Kredit";
+import { TimeDialog } from "./z-TimeDialog";
 import { CashierName } from "../z-CashierName";
 
 /**
@@ -111,6 +113,7 @@ function Body({
   const catalog = methodsRes.type === "success" ? methodsRes.data : null;
   const suppliers = suppliersRes.type === "success" ? suppliersRes.data : null;
   const refresh = pageData.useRefresh();
+  const [timeOpen, setTimeOpen] = useState(false);
 
   const paid = roundMoney(paidTotal(draft.methods), draft.fix);
   const change = paid.minus(grand);
@@ -120,52 +123,68 @@ function Body({
       : (suppliers.find((supplier) => supplier.id === draft.supplierId)?.name ?? "—");
 
   return (
-    <div className="mx-auto flex w-full  flex-col">
-      <div className="flex items-start gap-2 border-b pr-2">
-        <Accordion type="single" collapsible className="min-w-0 flex-1">
-          <AccordionItem value="info" className="border-b-0">
-            <AccordionTrigger className="px-2 py-1 hover:no-underline">
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="font-medium">Info pembelian</span>
-                <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-                  <CashierName />
-                  <span className="flex min-w-0 items-center gap-1 truncate">
-                    Pemasok:{" "}
-                    {supplierName === null ? (
-                      <SkeletonText className="w-24" />
-                    ) : (
-                      <span className="truncate">{supplierName}</span>
-                    )}{" "}
-                    · Presisi {draft.fix}
+    <div className="mx-auto flex w-full flex-col">
+      <div className="border-b px-3 py-2">
+        <Accordion type="single" collapsible className="min-w-0">
+          <AccordionItem value="info" className="overflow-hidden rounded-lg border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-2 bg-muted/30 px-3 py-2">
+              <AccordionTrigger className="min-w-0 flex-1 gap-3 rounded-md px-1 py-1 hover:bg-muted/60 hover:no-underline">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="text-base font-semibold">Info pembelian</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5">
+                      <CashierName />
+                    </span>
+                    <span className="inline-flex max-w-[220px] items-center rounded-full border border-border bg-background px-2 py-0.5 text-sm text-muted-foreground">
+                      <span className="truncate">
+                        Pemasok:{" "}
+                        {supplierName === null ? (
+                          <SkeletonText className="w-20" />
+                        ) : (
+                          supplierName
+                        )}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-sm text-muted-foreground">
+                      Presisi {draft.fix}
+                    </span>
                     {/* A backdated pick must not hide behind a collapsed
                         accordion: the record is written with it, not with now. */}
-                    {draft.paidAt === null
-                      ? null
-                      : ` · ${formatDate(draft.paidAt, "short")} ${formatTime(draft.paidAt)}`}
+                    {draft.paidAt === null ? null : (
+                      <span className="inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-sm text-muted-foreground tabular-nums">
+                        {formatDate(draft.paidAt, "short")} {formatTime(draft.paidAt)}
+                      </span>
+                    )}
                   </span>
                 </span>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="px-2">
+              </AccordionTrigger>
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                <FlipMode draft={draft} />
+                <Kredit onCredit={onCredit} disabled={creditDisabled} />
+              </div>
+            </div>
+            <AccordionContent className="border-t px-3 pb-3 pt-3">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="flex flex-wrap items-end gap-4">
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
+                  <Field label="Catatan">
                     <Note draft={draft} />
+                  </Field>
+                  <Field label="Pemasok">
                     <Supplier draft={draft} />
-                  </div>
+                  </Field>
                   <Precision draft={draft} />
                 </div>
-                <div className="flex justify-between items-center">
-                  <PaymentTime draft={draft} />
-                  <div className="flex justify-end">
-                    <FlipMode draft={draft} className="items-end" />
-                  </div>
+                <div className="border-t pt-3">
+                  <PaymentTime
+                    draft={draft}
+                    variant="dialog"
+                    onEditTime={() => setTimeOpen(true)}
+                  />
                 </div>
               </div>
             </AccordionContent>
           </AccordionItem>
         </Accordion>
-        <Kredit onCredit={onCredit} disabled={creditDisabled} />
       </div>
 
       {methodsRes.type === "error" ? (
@@ -188,6 +207,8 @@ function Body({
       ) : null}
 
       <Images draft={draft} />
+
+      {timeOpen ? <TimeDialog draft={draft} onClose={() => setTimeOpen(false)} /> : null}
 
       <div className="mt-4 px-2 pb-4">
         <h3 className="mb-2 text-base font-bold select-none">Pembayaran</h3>
@@ -215,6 +236,15 @@ function Body({
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-medium text-muted-foreground select-none">{label}</span>
+      {children}
     </div>
   );
 }

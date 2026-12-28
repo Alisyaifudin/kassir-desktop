@@ -41,8 +41,8 @@ export function Images({ draft }: { draft: Draft }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b px-2 py-2">
-      <span className="text-base text-muted-foreground select-none">Gambar nota</span>
+    <div className="flex flex-wrap items-center gap-3 border-b px-3 py-3">
+      <span className="text-sm font-medium text-muted-foreground select-none">Gambar nota</span>
 
       {draft.images.map((image) => (
         <Thumb
@@ -56,6 +56,8 @@ export function Images({ draft }: { draft: Draft }) {
       <Button
         type="button"
         variant="outline"
+        size="sm"
+        className="h-9 border-dashed px-3 text-muted-foreground hover:text-foreground"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
       >

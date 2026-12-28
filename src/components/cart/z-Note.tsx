@@ -20,10 +20,12 @@ import { run } from "~/components/cart/run";
 export function Note({ draft }: { draft: Draft }) {
   return (
     <Dialog>
-      <Button asChild variant="secondary">
+      <Button asChild variant="outline" className="h-9 w-fit max-w-full justify-start px-3 font-normal">
         <DialogTrigger type="button" title="Catatan">
-          <NotepadText className="size-5" />
-          Catatan
+          <NotepadText className="size-5 shrink-0" />
+          <span className="min-w-0 truncate">
+            {draft.note.trim() === "" ? "Tambah catatan" : draft.note}
+          </span>
         </DialogTrigger>
       </Button>
       <DialogContent className="max-w-5xl">
