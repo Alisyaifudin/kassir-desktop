@@ -1,0 +1,18 @@
+import { Layer } from "effect";
+import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
+import { ActivityLive } from "./live";
+
+/**
+ * `ActivityLive` over an in-memory database + store, the pair it needs.
+ *
+ * Domain service tests that now write activity events provide this layer next
+ * to their own (`ServiceLive.pipe(Layer.provide(activity.layer))`). The raw
+ * `db` handle is exposed so a test can seed rows or assert what really landed.
+ */
+export function makeTestActivity(seed: Record<string, unknown> = {}) {
+  const db = makeTestDatabase();
+  const store = makeTestStore(seed);
+  const layer = ActivityLive.pipe(Layer.provide(Layer.mergeAll(db.layer, store.layer)));
+  return { db, store, layer };
+}

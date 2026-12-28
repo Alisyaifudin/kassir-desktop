@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
 import { CashierLive } from "../cashier/live";
 import { makeTestDatabase } from "../db/test-support";
 import { makeTestLocalStorage } from "../local-storage/test-support";
+import { makeTestStore } from "../store/test-support";
 import { AuthService, type User } from ".";
 import { AuthLive } from "./live";
 
@@ -24,12 +26,15 @@ function setup(seed: { cashiers?: Cashier[]; storage?: Record<string, unknown> }
   }
 
   const storage = makeTestLocalStorage(seed.storage);
-  const cashierLayer = CashierLive.pipe(Layer.provide(dbLayer));
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer, storage.layer);
+  const cashierLayer = CashierLive.pipe(Layer.provide(base));
   return {
     db,
     entries: storage.entries,
     state: storage.state,
-    layer: AuthLive.pipe(Layer.provide(Layer.mergeAll(cashierLayer, storage.layer))),
+    layer: AuthLive.pipe(Layer.provide(Layer.mergeAll(base, cashierLayer))),
   };
 }
 

@@ -1,6 +1,7 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { z } from "zod";
 import { AuthError, AuthService, type User } from ".";
+import { ActivityService } from "../activity";
 import { CashierService } from "../cashier";
 import { LocalStorageService } from "../local-storage";
 import { log } from "~/lib/log";
@@ -27,6 +28,9 @@ export const AuthLive = Layer.effect(
   Effect.gen(function* () {
     const storage = yield* LocalStorageService;
     const cashiers = yield* CashierService;
+    // Mirrors the session into the activity service so every domain write
+    // snapshots the right actor without threading it through each call.
+    const activity = yield* ActivityService;
 
     // Single source of truth for the session; the first get/subscribe hydrates.
     const userRef = yield* SubscriptionRef.make<User | null>(null);
@@ -78,6 +82,7 @@ export const AuthLive = Layer.effect(
           }
         }
 
+        yield* activity.setActor(user);
         yield* SubscriptionRef.set(userRef, user);
         loaded = true;
       });
@@ -99,6 +104,7 @@ export const AuthLive = Layer.effect(
           } else {
             yield* storage.set(USER_KEY, user).pipe(Effect.mapError(toAuthError));
           }
+          yield* activity.setActor(user);
           yield* SubscriptionRef.set(userRef, user);
           loaded = true;
         }),
