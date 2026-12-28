@@ -5,7 +5,7 @@ import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import type { ActivityCard as Card } from "./util-feed";
 import { ActivityAvatar } from "./z-ActivityAvatar";
-import { ActivityDetail } from "./z-ActivityDetail";
+import { ActivityExpanded } from "./z-ActivityExpanded";
 
 /** One feed card: a single row, or a coalesced burst that expands to its rows. */
 export function ActivityCard({
@@ -70,32 +70,7 @@ export function ActivityCard({
 
       {expanded ? (
         <div id={panelId} className="border-t bg-muted/20 px-4 py-3">
-          {card.count === 1 ? (
-            <ActivityDetail row={first} rendered={rendered} />
-          ) : (
-            <ol className="flex flex-col gap-3">
-              {card.rows.map((row) => {
-                const rowRendered = renderActivity(row);
-                return (
-                  <li
-                    key={row.id}
-                    className="flex flex-col gap-2 border-b pb-3 last:border-b-0 last:pb-0"
-                  >
-                    <div className="flex items-start gap-2">
-                      <time
-                        dateTime={new Date(row.at).toISOString()}
-                        className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground"
-                      >
-                        {formatTime(row.at, "short")}
-                      </time>
-                      <p className="min-w-0 text-sm break-words">{rowRendered.title}</p>
-                    </div>
-                    <ActivityDetail row={row} rendered={rowRendered} compact />
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+          <ActivityExpanded card={card} />
         </div>
       ) : null}
     </article>

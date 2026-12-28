@@ -239,6 +239,40 @@ describe("activity service", () => {
     expect(result.third.next).toBeNull();
   });
 
+  test("offset pagination serves numbered pages over the same filtered total", async () => {
+    const { program } = setup();
+    const result = await program((activity) =>
+      Effect.gen(function* () {
+        yield* activity.setActor(BUDI);
+        for (let i = 0; i < 7; i += 1) {
+          yield* activity.record({
+            action: "category.create",
+            entity: "category",
+            entityId: `c${i}`,
+            entityLabel: `Cat ${i}`,
+            at: 1000 + i,
+            detail: i % 2 === 0 ? { name: `Cat ${i}` } : { name: "odd" },
+          });
+        }
+        const first = yield* activity.query({}, { limit: 3, offset: 0 });
+        const second = yield* activity.query({}, { limit: 3, offset: 3 });
+        const third = yield* activity.query({}, { limit: 3, offset: 6 });
+        const beyond = yield* activity.query({}, { limit: 3, offset: 9 });
+        const filtered = yield* activity.query({ search: "odd" }, { limit: 2, offset: 2 });
+        return { first, second, third, beyond, filtered };
+      }),
+    );
+    expect(result.first.rows.map((row) => row.entityLabel)).toEqual(["Cat 6", "Cat 5", "Cat 4"]);
+    expect(result.second.rows.map((row) => row.entityLabel)).toEqual(["Cat 3", "Cat 2", "Cat 1"]);
+    expect(result.third.rows.map((row) => row.entityLabel)).toEqual(["Cat 0"]);
+    expect(result.third.next).toBeNull();
+    expect(result.beyond.rows).toEqual([]);
+    expect(result.beyond.total).toBe(7);
+    expect(result.filtered.total).toBe(3);
+    expect(result.filtered.rows.map((row) => row.entityLabel)).toEqual(["Cat 1"]);
+    expect(result.first.total).toBe(7);
+  });
+
   test("archiving with nothing in range is an empty result, not a dialog", async () => {
     const { program } = setup();
     const result = await program((activity) =>

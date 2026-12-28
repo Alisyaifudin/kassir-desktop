@@ -126,9 +126,15 @@ export class ActivityService extends Context.Tag("ActivityService")<
     record: (input: ActivityInput) => Effect.Effect<void, DbError>;
     /** Runs `effect` with event recording suppressed (batch imports). */
     suppress: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+    /**
+     * One page of rows, newest first. Either keyset (`cursor`) or numbered
+     * (`offset`) pagination: `offset` is only read when `cursor` is absent — the
+     * card feed appends by cursor, the desktop table pages by offset. `next` is
+     * always the keyset cursor after the last row on the page.
+     */
     query: (
       filter?: ActivityFilter,
-      options?: { cursor?: ActivityCursor | null; limit?: number },
+      options?: { cursor?: ActivityCursor | null; limit?: number; offset?: number },
     ) => Effect.Effect<ActivityPage, ActivityError>;
     archives: () => Effect.Effect<ActivityArchiveRow[], ActivityError>;
     /**

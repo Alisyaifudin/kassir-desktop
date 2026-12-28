@@ -29,7 +29,8 @@ export function FilterBar({
   onPreset,
   onReset,
   cashiers,
-  shown,
+  firstShown,
+  lastShown,
   total,
   loading,
   refetching,
@@ -41,7 +42,8 @@ export function FilterBar({
   onPreset: (preset: DatePreset) => void;
   onReset: () => void;
   cashiers: Cashier[];
-  shown: number;
+  firstShown: number;
+  lastShown: number;
   total: number;
   loading: boolean;
   refetching: boolean;
@@ -221,7 +223,9 @@ export function FilterBar({
         <span role="status" aria-live="polite">
           {loading
             ? "Memuat aktivitas…"
-            : `Menampilkan ${shown.toLocaleString("id-ID")} dari ${total.toLocaleString("id-ID")}`}
+            : total === 0
+              ? "Tidak ada aktivitas"
+              : `Menampilkan ${firstShown.toLocaleString("id-ID")}–${lastShown.toLocaleString("id-ID")} dari ${total.toLocaleString("id-ID")}`}
         </span>
         {refetching ? (
           <span className="flex items-center gap-1.5">

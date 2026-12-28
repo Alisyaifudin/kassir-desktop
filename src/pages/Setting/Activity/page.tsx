@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
 import { toast } from "sonner";
 import { SEARCH_DELAY } from "~/lib/constants";
@@ -20,10 +20,11 @@ import {
 } from "./util-filter";
 import { useActivityArchives, useArchiveAction } from "./use-activity-archives";
 import { useActivityCashiers } from "./use-activity-cashiers";
-import { useActivityFeed } from "./use-activity-feed";
+import { useActivityTable } from "./use-activity-table";
+import { clampPageIndex, DEFAULT_DESKTOP_PAGE_SIZE, pageRangeOf } from "./util-table";
 import { ArchiveDialog } from "./z-ArchiveDialog";
 import { ArchivePanel } from "./z-ArchivePanel";
-import { Feed } from "./z-Feed";
+import { ActivityTable } from "./z-ActivityTable";
 import { FilterBar } from "./z-FilterBar";
 
 const item = navItemOf("/setting/activity");
@@ -32,6 +33,7 @@ export default function Page() {
   const [filter, setFilter] = useState<ActivityFilterState>(DEFAULT_FILTER_STATE);
   const [searchInput, setSearchInput] = useState("");
   const [dialog, dispatch] = useReducer(archiveDialogReducer, Date.now(), initialArchiveDialog);
+  const [pageSize, setPageSize] = useState(DEFAULT_DESKTOP_PAGE_SIZE);
 
   const pushSearch = useDebouncedCallback((value: string) => {
     setFilter((current) => ({ ...current, search: value }));
@@ -39,10 +41,31 @@ export default function Page() {
 
   const now = Date.now();
   const activityFilter = toActivityFilter(filter, now);
+  const filterKey = JSON.stringify(activityFilter);
+  const [paging, setPaging] = useState<{ filterKey: string; pageIndex: number }>({
+    filterKey,
+    pageIndex: 0,
+  });
+  // A new filter opens on page one immediately — the old page index belonged to
+  // the previous answer and must not be sent with the new filter.
+  const requestedPage = paging.filterKey === filterKey ? paging.pageIndex : 0;
+
   const cashiers = useActivityCashiers();
-  const feed = useActivityFeed(activityFilter);
+  const table = useActivityTable(activityFilter, requestedPage, pageSize);
+  const currentPage = clampPageIndex(requestedPage, table.total, pageSize);
+  const range = pageRangeOf(table.total, currentPage, pageSize);
+
+  // An archive can shrink the list below the page the operator was on: follow
+  // the clamp back to a page that still exists instead of re-querying emptily.
+  useEffect(() => {
+    if (currentPage !== requestedPage) setPaging({ filterKey, pageIndex: currentPage });
+  }, [currentPage, requestedPage, filterKey]);
   const archives = useActivityArchives();
   const archiveAction = useArchiveAction();
+
+  function setPageIndex(index: number) {
+    setPaging({ filterKey, pageIndex: index });
+  }
 
   function handleSearchInput(value: string) {
     setSearchInput(value);
@@ -57,6 +80,7 @@ export default function Page() {
     pushSearch.cancel();
     setSearchInput("");
     setFilter(DEFAULT_FILTER_STATE);
+    setPaging({ filterKey, pageIndex: 0 });
   }
 
   async function handleConfirmArchive() {
@@ -104,14 +128,26 @@ export default function Page() {
         onPreset={handlePreset}
         onReset={handleReset}
         cashiers={cashiers}
-        shown={feed.rows.length}
-        total={feed.total}
-        loading={feed.initialLoading}
-        refetching={feed.refetching}
+        firstShown={range.from}
+        lastShown={range.to}
+        total={table.total}
+        loading={table.initialLoading}
+        refetching={table.refetching}
       />
 
-      <Panel title="Riwayat Aktivitas">
-        <Feed feed={feed} now={now} filtered={isFilterActive(filter)} />
+      <Panel title="Riwayat Aktivitas" bodyClassName="p-0 gap-0">
+        <ActivityTable
+          feed={table}
+          now={now}
+          filtered={isFilterActive(filter)}
+          pageIndex={currentPage}
+          pageSize={pageSize}
+          onPageIndexChange={setPageIndex}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          }}
+        />
       </Panel>
 
       <ArchivePanel

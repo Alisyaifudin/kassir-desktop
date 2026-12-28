@@ -242,7 +242,7 @@ export const ActivityLive = Layer.effect(
 
     function query(
       filter: ActivityFilter = {},
-      options: { cursor?: ActivityCursor | null; limit?: number } = {},
+      options: { cursor?: ActivityCursor | null; limit?: number; offset?: number } = {},
     ): Effect.Effect<ActivityPage, ActivityError> {
       return Effect.gen(function* () {
         const where = buildWhere(filter);
@@ -258,6 +258,7 @@ export const ActivityLive = Layer.effect(
           MAX_LIMIT,
           Math.max(1, Math.floor(options.limit ?? DEFAULT_LIMIT)),
         );
+        const offset = Math.max(0, Math.floor(options.offset ?? 0));
 
         const pageClauses = [...where.clauses];
         const pageBindings = [...where.bindings];
@@ -271,11 +272,13 @@ export const ActivityLive = Layer.effect(
         }
         const limitParam = `$${pageBindings.length + 1}`;
         pageBindings.push(limit + 1);
+        // Cursor wins when both are passed; offset only serves numbered pages.
+        const offsetSql = cursor === null && offset > 0 ? ` OFFSET ${offset}` : "";
         const wherePage = pageClauses.length === 0 ? "" : `WHERE ${pageClauses.join(" AND ")}`;
 
         const rows = yield* db
           .selectMany<ActivityDbRow>(
-            `SELECT ${COLUMNS} FROM activity ${wherePage} ORDER BY activity_at DESC, activity_id DESC LIMIT ${limitParam}`,
+            `SELECT ${COLUMNS} FROM activity ${wherePage} ORDER BY activity_at DESC, activity_id DESC LIMIT ${limitParam}${offsetSql}`,
             pageBindings,
           )
           .pipe(Effect.mapError(toActivityError));

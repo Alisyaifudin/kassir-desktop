@@ -775,3 +775,9 @@ export function renderActivity(row: ActivityRow): RenderedActivity {
     reason: activityReason(row.detail),
   };
 }
+
+/** The action part of the rendered sentence, without the leading actor name. */
+export function activityPhrase(rendered: Pick<RenderedActivity, "actor" | "title">): string {
+  const prefix = `${rendered.actor} `;
+  return rendered.title.startsWith(prefix) ? rendered.title.slice(prefix.length) : rendered.title;
+}

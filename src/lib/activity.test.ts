@@ -6,6 +6,7 @@ import {
   activityDetails,
   activityDiff,
   activityGroupLabel,
+  activityPhrase,
   formatActivityBytes,
   formatRupiah,
   renderActivity,
@@ -63,6 +64,17 @@ describe("renderActivity", () => {
     expect(activityActor({ actorName: null, source: "sync" })).toBe("Sinkronisasi");
     expect(activityActor({ actorName: "  ", source: "ui" })).toBe("Sistem");
     expect(activityActor({ actorName: "budi santoso", source: "ui" })).toBe("Budi Santoso");
+  });
+
+  test("activityPhrase drops the actor prefix and keeps the action phrase", () => {
+    const rendered = renderActivity(
+      row({ action: "category.create", detail: { name: "Minuman" } }),
+    );
+    expect(rendered.title).toBe("Budi menambahkan kategori Minuman");
+    expect(activityPhrase(rendered)).toBe("menambahkan kategori Minuman");
+    expect(activityPhrase({ actor: "Budi", title: "tanpa awalan aktor" })).toBe(
+      "tanpa awalan aktor",
+    );
   });
 
   test("failed login uses the attempted account name and reason", () => {
