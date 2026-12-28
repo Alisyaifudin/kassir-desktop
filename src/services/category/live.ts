@@ -6,6 +6,8 @@ import {
   type Category,
   type CategoryInput,
 } from ".";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields } from "../activity/diff";
 import { DatabaseService, type DbError } from "../db";
 import { generateId } from "~/lib/random";
 import { captureSyncTrigger } from "../sync/trigger";
@@ -69,6 +71,7 @@ export const CategoryLive = Layer.effect(
   CategoryService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
 
     // Seeded empty so layer construction stays synchronous; the first subscriber
@@ -135,12 +138,27 @@ export const CategoryLive = Layer.effect(
       );
     }
 
-    function commit(statements: { sql: string; bindings: (string | number | null)[] }[]) {
+    function readCategory(id: string): Effect.Effect<{ name: string } | null, CategoryError> {
+      return db
+        .selectMany<CategoryRow>(SELECT_CATEGORY_ONE, [id])
+        .pipe(
+          Effect.mapError(dbErrorToCategoryError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined ? null : { name: row.category_name };
+          }),
+        );
+    }
+
+    function commit(
+      statements: { sql: string; bindings: (string | number | null)[] }[],
+      event: ActivityInput,
+    ) {
       // Categories travel in the **product** group (they are part of the same
       // catalogue page), so a rename here is a product edit as far as sync is
       // concerned.
-      return db
-        .transaction(statements)
+      return activity
+        .tx(statements, event)
         .pipe(Effect.mapError(dbErrorToCategoryError), Effect.zipRight(notify("product")));
     }
 
@@ -158,15 +176,24 @@ export const CategoryLive = Layer.effect(
 
           const id = generateId();
           const now = Date.now();
-          yield* commit([
-            {
-              sql: `INSERT INTO categories (
+          yield* commit(
+            [
+              {
+                sql: `INSERT INTO categories (
                     category_id, category_name, category_updated_at, category_sync_at,
                     category_deleted_at
                   ) VALUES ($1, $2, $3, NULL, NULL)`,
-              bindings: [id, input.name, now],
+                bindings: [id, input.name, now],
+              },
+            ],
+            {
+              action: "category.create",
+              entity: "category",
+              entityId: id,
+              entityLabel: input.name,
+              detail: { name: input.name },
             },
-          ]);
+          );
           yield* refreshCategory(id);
           return id;
         });
@@ -177,17 +204,30 @@ export const CategoryLive = Layer.effect(
             const taken = yield* nameTaken(name, id);
             if (taken) return yield* Effect.fail(new CategoryDuplicateName({ value: name }));
 
+            const before = yield* readCategory(id);
+            if (before === null || before.name === name) return;
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE categories SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE categories SET
                       category_name = $1,
                       category_updated_at = max($2, category_updated_at + 1),
                       category_sync_at = NULL
                     WHERE category_id = $3`,
-                bindings: [name, now, id],
+                  bindings: [name, now, id],
+                },
+              ],
+              {
+                action: "category.update",
+                entity: "category",
+                entityId: id,
+                entityLabel: name,
+                detail: {
+                  changes: diffFields({ name: before.name }, { name }, ["name"]),
+                },
               },
-            ]);
+            );
             yield* refreshCategory(id);
           });
         },
@@ -195,17 +235,28 @@ export const CategoryLive = Layer.effect(
       delete: {
         byId(id) {
           return Effect.gen(function* () {
+            const before = yield* readCategory(id);
+            if (before === null) return;
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE categories SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE categories SET
                     category_deleted_at = max($1, category_updated_at + 1),
                     category_updated_at = max($1, category_updated_at + 1),
                     category_sync_at = NULL
                   WHERE category_id = $2`,
-                bindings: [now, id],
+                  bindings: [now, id],
+                },
+              ],
+              {
+                action: "category.delete",
+                entity: "category",
+                entityId: id,
+                entityLabel: before.name,
+                detail: { name: before.name },
               },
-            ]);
+            );
             yield* refreshCategory(id);
           });
         },

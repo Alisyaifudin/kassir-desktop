@@ -29,14 +29,16 @@ mock.module("~/lib/image", () => ({
 }));
 
 const { makeTestDatabase } = await import("../db/test-support");
+import { activityOver } from "../activity/test-support";
 const { ProductLive } = await import("../product/live");
 const { RecordService } = await import(".");
 const { RecordLive } = await import("./live");
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
 
   db.exec(`
     INSERT INTO products (product_id, product_name, product_note, product_updated_at)

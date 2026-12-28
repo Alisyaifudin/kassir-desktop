@@ -2,6 +2,7 @@ import type { RouteObject } from "react-router";
 import { shopRoute } from "./Shop";
 import { dataRoute } from "./Data";
 import { imageRoute } from "./Image";
+import { activityRoute } from "./Activity";
 import { profileRoute } from "./Profile";
 import { printerRoute } from "./Printer";
 import { syncRoute } from "./Sync";
@@ -33,6 +34,7 @@ export const settingRoute: RouteObject = {
     imageRoute,
     syncRoute,
     printerRoute,
+    activityRoute,
     { index: true, Component: withPhone(Page, PhoneSettingHubPage) },
   ],
   Component: withPhone(Layout, PhoneSettingLayout),

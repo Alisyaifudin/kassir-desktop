@@ -4,6 +4,7 @@ import { Context, Effect, Either, Layer } from "effect";
 import { recalcDiscounts } from "~/lib/purchase";
 import { DUAL_FLAG, METHOD_BASE_ID } from "~/lib/constants";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductError, ProductService } from "../product";
 import { ProductLive } from "../product/live";
 import { RecordLive } from "../record/live";
@@ -27,8 +28,9 @@ import { TransactionLive } from "./live";
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
   const transactionLayer = TransactionLive.pipe(
     Layer.provide(layer),
     Layer.provide(recordLayer),
@@ -182,8 +184,9 @@ async function submit(options: SaleOptions = {}) {
 describe("a purchase refreshes the product it stocked", () => {
   test("the new lot is in the product aggregate right after submit", async () => {
     const { db, layer } = makeTestDatabase();
-    const productLayer = ProductLive.pipe(Layer.provide(layer));
-    const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+    const base = Layer.mergeAll(layer, activityOver(layer));
+    const productLayer = ProductLive.pipe(Layer.provide(base));
+    const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
     const transactionLayer = TransactionLive.pipe(
       Layer.provide(layer),
       Layer.provide(recordLayer),
@@ -1603,7 +1606,10 @@ describe("TransactionService.submit — lifecycle", () => {
         refreshMany: () => Effect.fail(new ProductError({ message: "refresh failed" })),
       } as unknown as Context.Tag.Service<typeof ProductService>,
     );
-    const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(failingProduct));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(layer, activityOver(layer))),
+      Layer.provide(failingProduct),
+    );
     const transactionLayer = TransactionLive.pipe(
       Layer.provide(layer),
       Layer.provide(recordLayer),
@@ -1644,7 +1650,10 @@ describe("TransactionService.submit — lifecycle", () => {
           }),
       } as unknown as Context.Tag.Service<typeof ProductService>,
     );
-    const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(recordingProduct));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(layer, activityOver(layer))),
+      Layer.provide(recordingProduct),
+    );
     const transactionLayer = TransactionLive.pipe(
       Layer.provide(layer),
       Layer.provide(recordLayer),
@@ -1679,7 +1688,10 @@ describe("TransactionService.submit — lifecycle", () => {
           }),
       } as unknown as Context.Tag.Service<typeof ProductService>,
     );
-    const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(recordingProduct));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(layer, activityOver(layer))),
+      Layer.provide(recordingProduct),
+    );
     const transactionLayer = TransactionLive.pipe(
       Layer.provide(layer),
       Layer.provide(recordLayer),

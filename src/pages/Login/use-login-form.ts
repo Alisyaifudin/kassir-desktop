@@ -43,26 +43,50 @@ export function useLoginForm() {
   return { error, form };
 }
 
-function program(id: string, password: string) {
+export function program(id: string, password: string) {
   return Effect.gen(function* () {
-    const cashier = yield* service.cashier.get.byId(id);
-    yield* verify(password, cashier.hash);
-    yield* service.auth.set({ id: cashier.id, role: cashier.role, name: cashier.name });
-  }).pipe(
-    Effect.catchTag("CashierError", ({ message }) => {
-      log.error(message);
-      return Effect.fail("Gagal menyimpan di database");
-    }),
-    Effect.catchTag("InvokeError", ({ message }) => {
-      log.error(message);
-      return Effect.fail(message);
-    }),
-    Effect.catchTag("InvalidCredential", () => Effect.fail("Kata sandi salah")),
-    Effect.catchTag("NotFound", () => Effect.fail("Akun tidak ditemukan")),
-    Effect.catchTag("AuthError", ({ message }) => {
-      log.error(message);
-      return Effect.fail("Gagal menyimpan sesi");
-    }),
-    Effect.either,
-  );
+    let attemptedName = id;
+    const outcome = yield* Effect.gen(function* () {
+      const cashier = yield* service.cashier.get.byId(id);
+      attemptedName = cashier.name;
+      yield* verify(password, cashier.hash);
+      yield* service.auth.set({ id: cashier.id, role: cashier.role, name: cashier.name });
+    }).pipe(
+      Effect.catchTag("CashierError", ({ message }) => {
+        log.error(message);
+        return Effect.fail("Gagal menyimpan di database");
+      }),
+      Effect.catchTag("InvokeError", ({ message }) => {
+        log.error(message);
+        return Effect.fail(message);
+      }),
+      Effect.catchTag("InvalidCredential", () => Effect.fail("Kata sandi salah")),
+      Effect.catchTag("NotFound", () => Effect.fail("Akun tidak ditemukan")),
+      Effect.catchTag("AuthError", ({ message }) => {
+        log.error(message);
+        return Effect.fail("Gagal menyimpan sesi");
+      }),
+      Effect.either,
+    );
+    if (outcome._tag === "Left") {
+      // Best-effort: an audit failure must not change the error the form shows.
+      yield* service.activity
+        .record({
+          action: "auth.login_failed",
+          entity: "auth",
+          entityId: id,
+          entityLabel: attemptedName,
+          outcome: "failed",
+          actor: { id: null, name: attemptedName, role: null },
+          detail: { reason: outcome.left },
+        })
+        .pipe(
+          Effect.catchAll((error) =>
+            Effect.sync(() => log.error(`auth: gagal mencatat login gagal: ${error.message}`)),
+          ),
+        );
+      return yield* Effect.fail(outcome.left);
+    }
+    return outcome.right;
+  }).pipe(Effect.either);
 }

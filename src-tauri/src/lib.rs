@@ -1,6 +1,7 @@
 use log::LevelFilter;
 #[cfg(desktop)]
 use tauri::Manager;
+mod archive;
 mod auth;
 mod backup;
 mod database;
@@ -75,6 +76,9 @@ pub fn run() {
             // The same dialog and write, for bytes the webview already holds —
             // the report's PDF (`src/report/`). `kind` picks the filter.
             export::export_bytes,
+            // Activity archives: a fresh SQLite file of the rows up to a cutoff
+            // (`src/archive.rs`), written beside the target then renamed into place.
+            archive::export_activity_archive,
             // The financial report's PDF (`src/report/`): layout is pure, and the
             // bytes go back as a raw IPC body so the frontend can blob them.
             report::report_pdf,

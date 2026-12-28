@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { recalcDiscounts } from "~/lib/purchase";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ImageLive } from "../image/live";
 import { ProductLive } from "../product/live";
 import { TransactionLive } from "../transaction/live";
@@ -19,8 +20,9 @@ import { RecordService } from ".";
  */
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
   const transactionLayer = TransactionLive.pipe(
     Layer.provide(layer),
     Layer.provide(recordLayer),

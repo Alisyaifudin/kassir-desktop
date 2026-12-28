@@ -1,6 +1,8 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { ExtraError, ExtraService, type Extra, type ExtraInput } from ".";
 import type { ValueKind } from "~/lib/constants";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields } from "../activity/diff";
 import { DatabaseService, type DbError } from "../db";
 import { generateId } from "~/lib/random";
 import { captureSyncTrigger } from "../sync/trigger";
@@ -56,6 +58,7 @@ export const ExtraLive = Layer.effect(
   ExtraService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
 
     // Seeded empty so layer construction stays synchronous; the first
@@ -103,9 +106,33 @@ export const ExtraLive = Layer.effect(
       });
     }
 
-    function commit(statements: { sql: string; bindings: (string | number | null)[] }[]) {
+    type ExtraSnapshot = { name: string; value: number; kind: ValueKind; flag: number };
+
+    function readExtra(id: string): Effect.Effect<ExtraSnapshot | null, ExtraError> {
       return db
-        .transaction(statements)
+        .selectMany<ExtraRow>(SELECT_EXTRA_ONE, [id])
+        .pipe(
+          Effect.mapError(dbErrorToExtraError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined
+              ? null
+              : {
+                  name: row.extra_name,
+                  value: row.extra_value,
+                  kind: row.extra_kind,
+                  flag: row.extra_flag,
+                };
+          }),
+        );
+    }
+
+    function commit(
+      statements: { sql: string; bindings: (string | number | null)[] }[],
+      event: ActivityInput,
+    ) {
+      return activity
+        .tx(statements, event)
         .pipe(Effect.mapError(dbErrorToExtraError), Effect.zipRight(notify("extra")));
     }
 
@@ -120,15 +147,24 @@ export const ExtraLive = Layer.effect(
         return Effect.gen(function* () {
           const id = generateId();
           const now = Date.now();
-          yield* commit([
-            {
-              sql: `INSERT INTO extras (
+          yield* commit(
+            [
+              {
+                sql: `INSERT INTO extras (
                   extra_id, extra_name, extra_value, extra_kind, extra_flag,
                   extra_updated_at, extra_sync_at, extra_deleted_at
                 ) VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL)`,
-              bindings: [id, input.name, input.value, input.kind, input.flag, now],
+                bindings: [id, input.name, input.value, input.kind, input.flag, now],
+              },
+            ],
+            {
+              action: "extra.create",
+              entity: "extra",
+              entityId: id,
+              entityLabel: input.name,
+              detail: { name: input.name, value: input.value, kind: input.kind },
             },
-          ]);
+          );
           yield* refreshExtra(id);
           return id;
         });
@@ -136,16 +172,34 @@ export const ExtraLive = Layer.effect(
       set: {
         info(id, input) {
           return Effect.gen(function* () {
+            const before = yield* readExtra(id);
+            if (before === null) return;
+            const same =
+              before.name === input.name &&
+              before.value === input.value &&
+              before.kind === input.kind &&
+              before.flag === input.flag;
+            if (same) return;
+            const changes = diffFields(before, input, ["name", "value", "kind"]);
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE extras SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE extras SET
                     extra_name = $1, extra_value = $2, extra_kind = $3, extra_flag = $4,
                     extra_updated_at = max($5, extra_updated_at + 1), extra_sync_at = NULL
                   WHERE extra_id = $6`,
-                bindings: [input.name, input.value, input.kind, input.flag, now, id],
+                  bindings: [input.name, input.value, input.kind, input.flag, now, id],
+                },
+              ],
+              {
+                action: "extra.update",
+                entity: "extra",
+                entityId: id,
+                entityLabel: input.name,
+                detail: { changes },
               },
-            ]);
+            );
             yield* refreshExtra(id);
           });
         },
@@ -153,16 +207,27 @@ export const ExtraLive = Layer.effect(
       delete: {
         byId(id) {
           return Effect.gen(function* () {
+            const before = yield* readExtra(id);
+            if (before === null) return;
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE extras SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE extras SET
                     extra_deleted_at = max($1, extra_updated_at + 1),
                     extra_updated_at = max($1, extra_updated_at + 1), extra_sync_at = NULL
                   WHERE extra_id = $2`,
-                bindings: [now, id],
+                  bindings: [now, id],
+                },
+              ],
+              {
+                action: "extra.delete",
+                entity: "extra",
+                entityId: id,
+                entityLabel: before.name,
+                detail: { name: before.name, value: before.value, kind: before.kind },
               },
-            ]);
+            );
             yield* refreshExtra(id);
           });
         },

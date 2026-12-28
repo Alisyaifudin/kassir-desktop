@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
+import { makeTestDatabase } from "../db/test-support";
 import { makeTestStore } from "../store/test-support";
 import { PrinterService, type Printer } from ".";
 import { PrinterLive } from "./live";
@@ -10,8 +12,15 @@ import { PrinterLive } from "./live";
  * a layout step of 0 would fold every line at zero characters.
  */
 function setup(seed: Record<string, unknown> = {}) {
+  const { db, layer: dbLayer } = makeTestDatabase();
   const store = makeTestStore(seed);
-  return { entries: store.entries, layer: PrinterLive.pipe(Layer.provide(store.layer)) };
+  const hidden = Layer.mergeAll(dbLayer, store.layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  return {
+    db,
+    entries: store.entries,
+    layer: PrinterLive.pipe(Layer.provide(Layer.mergeAll(store.layer, activityLayer))),
+  };
 }
 
 function run<A>(
@@ -78,4 +87,34 @@ describe("PrinterService", () => {
     expect(head._tag).toBe("Some");
     if (head._tag === "Some") expect(head.value).toEqual(chosen);
   });
+
+  test("saving a changed printer logs setting.printer_update and a no-op save logs nothing", async () => {
+    const { db, layer } = setup();
+    const chosen: Printer = { name: "EPSON TM-T20", width: 58 };
+    await run(layer, (printer) =>
+      Effect.gen(function* () {
+        yield* printer.set(chosen);
+        yield* printer.set(chosen);
+        yield* printer.set({ name: "EPSON TM-T20", width: 80 });
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "setting.printer_update",
+      "setting.printer_update",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({
+      changes: {
+        name: { from: "", to: "EPSON TM-T20" },
+        width: { from: 80, to: 58 },
+      },
+    });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { width: { from: 58, to: 80 } },
+    });
+  });
+
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductLive } from "../product/live";
 import { RecordLive } from "./live";
 import { RecordService } from ".";
@@ -14,8 +15,9 @@ import { RecordService } from ".";
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
 
   db.exec(`
     INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)

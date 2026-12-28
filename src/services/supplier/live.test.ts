@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { SupplierService } from ".";
 import { SupplierLive } from "./live";
 
@@ -10,8 +12,11 @@ import { SupplierLive } from "./live";
  * and the edit path clearing `supplier_sync_at`.
  */
 function setup() {
-  const { db, layer } = makeTestDatabase();
-  return { db, layer: SupplierLive.pipe(Layer.provide(layer)) };
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: SupplierLive.pipe(Layer.provide(base)), activityLayer };
 }
 
 function run<A>(
@@ -115,4 +120,34 @@ describe("SupplierService", () => {
     expect(head._tag).toBe("Some");
     if (head._tag === "Some") expect(head.value.map((item) => item.name)).toEqual(["Andalas"]);
   });
+
+  test("create, edit, no-op and delete emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (supplier) =>
+      Effect.gen(function* () {
+        const id = yield* supplier.add("Andalas", "antar Senin");
+        yield* supplier.set.info(id, { name: "Zebra", note: "baru" });
+        yield* supplier.set.info(id, { name: "Zebra", note: "baru" });
+        yield* supplier.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "supplier.create",
+      "supplier.update",
+      "supplier.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Andalas", note: "antar Senin" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: {
+        name: { from: "Andalas", to: "Zebra" },
+        note: { from: "antar Senin", to: "baru" },
+      },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Zebra", note: "baru" });
+  });
+
 });

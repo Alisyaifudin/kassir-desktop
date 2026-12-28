@@ -106,6 +106,8 @@ export class ActivityService extends Context.Tag("ActivityService")<
   {
     /** Mirrors the auth session; AuthLive calls it on hydrate and on change. */
     setActor: (user: ActivityActor | null) => Effect.Effect<void>;
+    /** The session actor currently stamped on new events (null when signed out). */
+    getActor: () => Effect.Effect<ActivityActor | null>;
     /**
      * The INSERT statement(s) for one event, empty while suppressed. Hand it
      * to `db.transaction([...statements, ...activity.prepare(event)])` or use

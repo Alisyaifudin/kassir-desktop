@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Either, Layer } from "effect";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductLive } from "../product/live";
 import { RecordLive } from "./live";
 import { RecordError, RecordService, type RecordDraftInput } from ".";
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
 
   function seed() {
     db.exec(`
@@ -880,5 +881,49 @@ describe("RecordService.add.draft (catalogue write-back)", () => {
         listing_updated_at: number;
       }).listing_updated_at,
     ).toBe(1);
+  });
+});
+
+
+type ActivityWrite = {
+  action: string;
+  entity: string | null;
+  entity_id: string | null;
+  entity_label: string | null;
+  outcome: string;
+  detail: string | null;
+};
+
+function activityWrites(db: ReturnType<typeof setup>["db"]): ActivityWrite[] {
+  return db
+    .query(
+      `SELECT action, entity, entity_id, entity_label, outcome, detail
+         FROM activity ORDER BY rowid`,
+    )
+    .all() as ActivityWrite[];
+}
+
+describe("record activity events", () => {
+  test("a committed sale emits one record.sale with totals, method and items", async () => {
+    const { db, recordLayer, seed } = setup();
+    seed();
+    const id = await runDraft(recordLayer, input());
+
+    const rows = activityWrites(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: "record.sale",
+      entity: "record",
+      entity_id: id,
+      entity_label: "Penjualan Rp 40.000",
+      outcome: "ok",
+    });
+    expect(JSON.parse(rows[0]!.detail!)).toEqual({
+      total: 40000,
+      rounding: 0,
+      method: "Tunai",
+      lines: 1,
+      items: [{ name: "Kopi", qty: 4, price: 10000 }],
+    });
   });
 });

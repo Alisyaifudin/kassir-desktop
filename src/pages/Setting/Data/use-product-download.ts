@@ -6,6 +6,7 @@ import { service } from "~/services";
 import type { ProductFull } from "~/services/product";
 import type { ProductImport } from "./ProductUpload/util-validate-product";
 import { messageOf, saveJson } from "./util-file";
+import { recordActivity } from "../util-activity";
 
 /** A product as the upload accepts it: the same shape `product.add` takes. */
 function toProductImport(product: ProductFull): ProductImport {
@@ -49,6 +50,15 @@ function program() {
   return Effect.gen(function* () {
     const snapshot = yield* Stream.runHead(service.product.get.changesFull);
     const products = Option.getOrElse(snapshot, (): ProductFull[] => []);
-    return yield* saveJson(`${Date.now()}-products.json`, products.map(toProductImport));
+    const saved = yield* saveJson(`${Date.now()}-products.json`, products.map(toProductImport));
+    if (saved !== null) {
+      yield* recordActivity({
+        action: "data.export",
+        entity: "data",
+        entityLabel: "Produk",
+        detail: { kind: "product", count: products.length },
+      });
+    }
+    return saved;
   });
 }

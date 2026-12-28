@@ -6,6 +6,7 @@ import { saveBackup, type BackupProgress } from "~/lib/backup";
 import { log } from "~/lib/log";
 import { service } from "~/services";
 import { formatSize, messageOf } from "./util-file";
+import { recordActivity } from "../util-activity";
 
 export function useBackup() {
   const { pending, error, mutate } = useMutation(program);
@@ -42,6 +43,15 @@ export function useBackup() {
 function program(onProgress: (progress: BackupProgress) => void) {
   return Effect.gen(function* () {
     const store = yield* service.store.entries();
-    return yield* saveBackup(store, onProgress);
+    const saved = yield* saveBackup(store, onProgress);
+    if (saved !== null) {
+      yield* recordActivity({
+        action: "data.backup",
+        entity: "data",
+        entityLabel: "Cadangan",
+        detail: { bytes: saved.bytes },
+      });
+    }
+    return saved;
   });
 }

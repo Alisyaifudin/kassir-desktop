@@ -1,5 +1,7 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { type Cashier, type CashierFull, CashierError, CashierService, type Role } from ".";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields } from "../activity/diff";
 import { type Binding, type DbError, DatabaseService } from "../db";
 
 type CashierRow = {
@@ -52,6 +54,7 @@ export const CashierLive = Layer.effect(
   CashierService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
 
     // Single source of truth for the list. Seeded empty so layer construction
     // stays synchronous; the first subscriber/read hydrates it.
@@ -82,8 +85,24 @@ export const CashierLive = Layer.effect(
       });
     }
 
-    function mutate(query: string, bindings: Binding[]): Effect.Effect<void, CashierError> {
-      return db.execute(query, bindings).pipe(Effect.mapError(dbErrorToCashierError));
+    function readCashier(id: string): Effect.Effect<CashierRow | null, CashierError> {
+      return db
+        .selectMany<CashierRow>(
+          "SELECT cashier_id, cashier_name, cashier_role FROM cashiers WHERE cashier_id = $1",
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToCashierError),
+          Effect.map((rows) => rows[0] ?? null),
+        );
+    }
+
+    function write(
+      query: string,
+      bindings: Binding[],
+      event: ActivityInput,
+    ): Effect.Effect<void, CashierError> {
+      return activity.execute(query, bindings, event).pipe(Effect.mapError(dbErrorToCashierError));
     }
 
     return {
@@ -110,27 +129,70 @@ export const CashierLive = Layer.effect(
         name(id, name) {
           return Effect.gen(function* () {
             const next = normalizeName(name);
-            yield* mutate("UPDATE cashiers SET cashier_name = $1 WHERE cashier_id = $2", [
-              next,
-              id,
-            ]);
+            const before = yield* readCashier(id);
+            if (before === null || before.cashier_name === next) return;
+            yield* write(
+              "UPDATE cashiers SET cashier_name = $1 WHERE cashier_id = $2",
+              [next, id],
+              {
+                action: "cashier.update",
+                entity: "cashier",
+                entityId: id,
+                entityLabel: next,
+                detail: {
+                  changes: diffFields(
+                    { name: before.cashier_name },
+                    { name: next },
+                    ["name"],
+                  ),
+                },
+              },
+            );
             yield* SubscriptionRef.update(cashiersRef, (cashiers) =>
               sortByName(cashiers.map((c) => (c.id === id ? { ...c, name: next } : c))),
             );
           });
         },
         password(id, password) {
-          return mutate("UPDATE cashiers SET cashier_hash = $1 WHERE cashier_id = $2", [
-            password,
-            id,
-          ]);
+          return Effect.gen(function* () {
+            const before = yield* readCashier(id);
+            if (before === null) return;
+            const actor = yield* activity.getActor();
+            const self = actor !== null && actor.id === id;
+            yield* write(
+              "UPDATE cashiers SET cashier_hash = $1 WHERE cashier_id = $2",
+              [password, id],
+              {
+                action: "cashier.password_update",
+                entity: "cashier",
+                entityId: id,
+                entityLabel: before.cashier_name,
+                detail: { self },
+              },
+            );
+          });
         },
         role(id, role) {
           return Effect.gen(function* () {
-            yield* mutate("UPDATE cashiers SET cashier_role = $1 WHERE cashier_id = $2", [
-              role,
-              id,
-            ]);
+            const before = yield* readCashier(id);
+            if (before === null || before.cashier_role === role) return;
+            yield* write(
+              "UPDATE cashiers SET cashier_role = $1 WHERE cashier_id = $2",
+              [role, id],
+              {
+                action: "cashier.update",
+                entity: "cashier",
+                entityId: id,
+                entityLabel: before.cashier_name,
+                detail: {
+                  changes: diffFields(
+                    { role: before.cashier_role },
+                    { role },
+                    ["role"],
+                  ),
+                },
+              },
+            );
             yield* SubscriptionRef.update(cashiersRef, (cashiers) =>
               cashiers.map((c) => (c.id === id ? { ...c, role } : c)),
             );
@@ -139,7 +201,15 @@ export const CashierLive = Layer.effect(
       },
       delete(id) {
         return Effect.gen(function* () {
-          yield* mutate("DELETE FROM cashiers WHERE cashier_id = $1", [id]);
+          const before = yield* readCashier(id);
+          if (before === null) return;
+          yield* write("DELETE FROM cashiers WHERE cashier_id = $1", [id], {
+            action: "cashier.delete",
+            entity: "cashier",
+            entityId: id,
+            entityLabel: before.cashier_name,
+            detail: { name: before.cashier_name, role: before.cashier_role },
+          });
           yield* SubscriptionRef.update(cashiersRef, (cashiers) =>
             cashiers.filter((c) => c.id !== id),
           );
@@ -148,9 +218,16 @@ export const CashierLive = Layer.effect(
       add(cashier) {
         return Effect.gen(function* () {
           const name = normalizeName(cashier.name);
-          yield* mutate(
+          yield* write(
             "INSERT INTO cashiers (cashier_id, cashier_name, cashier_role, cashier_hash) VALUES ($1, $2, $3, $4)",
             [cashier.id, name, cashier.role, cashier.hash],
+            {
+              action: "cashier.create",
+              entity: "cashier",
+              entityId: cashier.id,
+              entityLabel: name,
+              detail: { name, role: cashier.role },
+            },
           );
           yield* SubscriptionRef.update(cashiersRef, (cashiers) =>
             sortByName([...cashiers, { id: cashier.id, name, role: cashier.role }]),

@@ -29,6 +29,8 @@ mock.module("~/lib/image", () => ({
 }));
 
 const { makeTestDatabase } = await import("../db/test-support");
+const { makeTestStore } = await import("../store/test-support");
+const { ActivityLive } = await import("../activity/live");
 const { ComboService } = await import(".");
 const { ComboLive } = await import("./live");
 
@@ -48,7 +50,10 @@ function setup() {
     ) VALUES ('c1', 'Paket', 1, 'shared.webp', 'image/webp', 1),
              ('c2', 'Hemat', 1, 'own.webp', 'image/webp', 1);
   `);
-  return { db, layer: ComboLive.pipe(Layer.provide(layer)) };
+  const hidden = Layer.mergeAll(layer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: ComboLive.pipe(Layer.provide(base)) };
 }
 
 function input(name: string, cover: { name: string; mime: "image/webp" } | null) {

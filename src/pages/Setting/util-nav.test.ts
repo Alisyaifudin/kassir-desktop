@@ -19,6 +19,7 @@ describe("navOf", () => {
       "Gambar",
       "Sinkronisasi",
       "Printer",
+      "Aktivitas",
     ]);
   });
 });
@@ -54,6 +55,7 @@ describe("navGroupsOf", () => {
       "Gambar",
       "Sinkronisasi",
       "Printer",
+      "Aktivitas",
     ]);
   });
 

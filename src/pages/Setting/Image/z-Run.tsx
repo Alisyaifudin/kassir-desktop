@@ -17,6 +17,7 @@ import { formatSize } from "../Data/util-file";
 import { Panel } from "../z-Panel";
 import { pageData } from "./data";
 import { STAGE_LABEL } from "./util-stage";
+import { recordActivity } from "../util-activity";
 
 /**
  * The action: one button, one bar, one sentence when it is done.
@@ -53,6 +54,18 @@ export function Run() {
       return;
     }
     setResult(outcome.right);
+    const shrunk = outcome.right.converted;
+    if (shrunk > 0) {
+      const savedBytes = Math.max(0, outcome.right.bytesBefore - outcome.right.bytesAfter);
+      await Effect.runPromise(
+        recordActivity({
+          action: "data.image_shrink",
+          entity: "data",
+          entityLabel: "Gambar",
+          detail: { count: shrunk, savedBytes },
+        }),
+      );
+    }
     const groups = optimizeChangedGroups(outcome.right);
     if (groups.length > 0) {
       await Effect.runPromise(service.sync.notify(groups)).catch((error: unknown) => {

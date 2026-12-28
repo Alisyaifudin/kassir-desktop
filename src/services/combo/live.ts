@@ -10,10 +10,12 @@ import {
   type ComboExtra,
   type ComboInput,
 } from ".";
+import Decimal from "decimal.js";
+import { ActivityService, type ActivityInput } from "../activity";
 import { DatabaseService, type DbError, type Statement } from "../db";
 import { generateId } from "~/lib/random";
 import { releaseWith } from "../image/live";
-import { discountsEatLine, recalcDiscounts } from "~/lib/purchase";
+import { discountsEatLine, lineGrandTotal, purchaseTotal, recalcDiscounts } from "~/lib/purchase";
 import { log } from "~/lib/log";
 import { captureSyncTrigger } from "../sync/trigger";
 
@@ -116,6 +118,7 @@ export const ComboLive = Layer.effect(
   ComboService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
     // A combo's cover is a file like any other; this service holds the database,
     // so it takes the gate directly rather than the tag.
@@ -214,9 +217,105 @@ export const ComboLive = Layer.effect(
       return loaded ? Effect.void : hydrate();
     }
 
-    function commit(statements: Statement[]) {
+    type ListingInfo = { name: string; price: number };
+    type ExtraInfo = { name: string; value: number; kind: "number" | "percent" };
+
+    function readListings(ids: readonly string[]): Effect.Effect<Map<string, ListingInfo>, ComboError> {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return Effect.succeed(new Map());
+      const marks = unique.map((_, index) => `$${index + 1}`).join(", ");
       return db
-        .transaction(statements)
+        .selectMany<{ listing_id: string; listing_name: string; listing_price: number }>(
+          `SELECT listing_id, listing_name, listing_price FROM listings WHERE listing_id IN (${marks})`,
+          unique,
+        )
+        .pipe(
+          Effect.mapError(dbError),
+          Effect.map(
+            (rows) =>
+              new Map(rows.map((row) => [row.listing_id, { name: row.listing_name, price: row.listing_price }])),
+          ),
+        );
+    }
+
+    function readExtras(ids: readonly string[]): Effect.Effect<Map<string, ExtraInfo>, ComboError> {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return Effect.succeed(new Map());
+      const marks = unique.map((_, index) => `$${index + 1}`).join(", ");
+      return db
+        .selectMany<{ extra_id: string; extra_name: string; extra_value: number; extra_kind: "number" | "percent" }>(
+          `SELECT extra_id, extra_name, extra_value, extra_kind FROM extras WHERE extra_id IN (${marks})`,
+          unique,
+        )
+        .pipe(
+          Effect.mapError(dbError),
+          Effect.map(
+            (rows) =>
+              new Map(
+                rows.map((row) => [
+                  row.extra_id,
+                  { name: row.extra_name, value: row.extra_value, kind: row.extra_kind },
+                ]),
+              ),
+          ),
+        );
+    }
+
+    function componentSnapshots(
+      components: readonly { listingId: string; quantity: number }[],
+      listings: ReadonlyMap<string, ListingInfo>,
+    ): { name: string; quantity: number }[] {
+      return components.map((component) => ({
+        name: listings.get(component.listingId)?.name ?? component.listingId,
+        quantity: component.quantity,
+      }));
+    }
+
+    function extraNames(
+      ids: readonly string[],
+      extras: ReadonlyMap<string, ExtraInfo>,
+    ): string[] {
+      return ids.map((id) => extras.get(id)?.name ?? id);
+    }
+
+    function comboPrice(
+      components: readonly ComboInput["components"][number][],
+      extraIds: readonly string[],
+      listings: ReadonlyMap<string, ListingInfo>,
+      extras: ReadonlyMap<string, ExtraInfo>,
+    ): number {
+      let subtotal = new Decimal(0);
+      for (const component of components) {
+        const listing = listings.get(component.listingId);
+        if (listing === undefined) continue;
+        const discounts = recalcDiscounts(
+          listing.price,
+          component.quantity,
+          component.discounts.map((discount) => ({ ...discount, eff: 0, total: 0 })),
+        );
+        subtotal = subtotal.plus(
+          lineGrandTotal({ price: listing.price, qty: component.quantity, discounts }),
+        );
+      }
+      const selected = extraIds.flatMap((id) => {
+        const extra = extras.get(id);
+        return extra === undefined ? [] : [extra];
+      });
+      return purchaseTotal(selected, subtotal).toNumber();
+    }
+
+    function diffValue(
+      before: unknown,
+      after: unknown,
+    ): { from: unknown; to: unknown } | null {
+      return JSON.stringify(before) === JSON.stringify(after)
+        ? null
+        : { from: before, to: after };
+    }
+
+    function commit(statements: Statement[], event: ActivityInput) {
+      return activity
+        .tx(statements, event)
         .pipe(Effect.mapError(dbError), Effect.zipRight(notify("combo")));
     }
 
@@ -344,6 +443,8 @@ export const ComboLive = Layer.effect(
           const name = yield* validate(input, null);
           const id = generateId();
           const now = Date.now();
+          const listings = yield* readListings(input.components.map((component) => component.listingId));
+          const extras = yield* readExtras(input.extraIds);
           const statements: Statement[] = [
             {
               sql: `INSERT INTO combos (
@@ -366,7 +467,19 @@ export const ComboLive = Layer.effect(
             ...componentStatement(id, input.components),
             ...extraStatement(id, input.extraIds),
           ];
-          yield* commit(statements);
+          yield* commit(statements, {
+            action: "combo.create",
+            entity: "combo",
+            entityId: id,
+            entityLabel: name,
+            detail: {
+              name,
+              active: input.active,
+              components: componentSnapshots(input.components, listings),
+              extras: extraNames(input.extraIds, extras),
+              price: comboPrice(input.components, input.extraIds, listings, extras),
+            },
+          });
           yield* hydrate();
           return id;
         });
@@ -403,7 +516,33 @@ export const ComboLive = Layer.effect(
                   ? `combo_cover_blob_version = $6`
                   : `combo_cover_blob_version = $6, combo_cover_blob_sha256 = NULL,
                      combo_cover_blob_sync_at = NULL`;
-            yield* commit([
+            const previousComponents = previous.components.map((component) => ({
+              listingId: component.listingId,
+              quantity: component.quantity,
+            }));
+            const previousExtraIds = previous.extras.map((extra) => extra.extraId);
+            const listings = yield* readListings([
+              ...previousComponents.map((component) => component.listingId),
+              ...input.components.map((component) => component.listingId),
+            ]);
+            const extras = yield* readExtras([...previousExtraIds, ...input.extraIds]);
+            const beforeComponents = componentSnapshots(previousComponents, listings);
+            const afterComponents = componentSnapshots(input.components, listings);
+            const beforeExtras = extraNames(previousExtraIds, extras);
+            const afterExtras = extraNames(input.extraIds, extras);
+            const changes: Record<string, { from: unknown; to: unknown }> = {};
+            const nameChange = diffValue(previous.name, name);
+            if (nameChange !== null) changes.name = nameChange;
+            const activeChange = diffValue(previous.active, input.active);
+            if (activeChange !== null) changes.active = activeChange;
+            const componentChange = diffValue(beforeComponents, afterComponents);
+            if (componentChange !== null) changes.components = componentChange;
+            const extraChange = diffValue(beforeExtras, afterExtras);
+            if (extraChange !== null) changes.extras = extraChange;
+            const coverChanged =
+              previous.cover?.name !== input.cover?.name ||
+              previous.cover?.mime !== input.cover?.mime;
+            const statements: Statement[] = [
               {
                 sql: `UPDATE combos SET
                     combo_name = $1, combo_active = $2, combo_cover_name = $3, combo_cover_mime = $4,
@@ -424,7 +563,15 @@ export const ComboLive = Layer.effect(
               ...componentStatement(id, input.components),
               { sql: `DELETE FROM combo_extras WHERE combo_id = $1`, bindings: [id] },
               ...extraStatement(id, input.extraIds),
-            ]);
+            ];
+            if (Object.keys(changes).length === 0 && !coverChanged) return;
+            yield* commit(statements, {
+              action: "combo.update",
+              entity: "combo",
+              entityId: id,
+              entityLabel: name,
+              detail: { name, changes },
+            });
             yield* hydrate();
             if (previous.cover !== null && previous.cover.name !== input.cover?.name) {
               // A *release*, never an unlink. This combo has just stopped naming the
@@ -455,18 +602,27 @@ export const ComboLive = Layer.effect(
               return yield* Effect.fail(new ComboError({ message: "Combo tidak ditemukan." }));
             }
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE combos SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE combos SET
                     combo_cover_name = NULL, combo_cover_mime = NULL,
                     combo_cover_blob_version = NULL, combo_cover_blob_sha256 = NULL,
                     combo_cover_blob_sync_at = NULL,
                     combo_deleted_at = max($1, combo_updated_at + 1),
                     combo_updated_at = max($1, combo_updated_at + 1), combo_sync_at = NULL
                   WHERE combo_id = $2 AND combo_deleted_at IS NULL`,
-                bindings: [now, id],
+                  bindings: [now, id],
+                },
+              ],
+              {
+                action: "combo.delete",
+                entity: "combo",
+                entityId: id,
+                entityLabel: previous.name,
+                detail: { name: previous.name },
               },
-            ]);
+            );
             yield* hydrate();
             if (previous.cover !== null) {
               // The combo is a tombstone now, so it no longer owns the file — but

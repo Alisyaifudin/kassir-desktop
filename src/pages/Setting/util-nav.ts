@@ -1,6 +1,7 @@
 import {
   Building2,
   Database,
+  History,
   ImageDown,
   Printer,
   RefreshCw,
@@ -86,6 +87,15 @@ const settingsNav: NavItem[] = [
     description: "Printer dan lebar kertas untuk cetak struk",
     icon: Printer,
     hue: 200,
+    section: "Sistem",
+    roles: ["admin"],
+  },
+  {
+    label: "Aktivitas",
+    path: "/setting/activity",
+    description: "Catat dan telusuri semua aktivitas pengguna",
+    icon: History,
+    hue: 320,
     section: "Sistem",
     roles: ["admin"],
   },

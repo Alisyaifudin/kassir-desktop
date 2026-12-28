@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
 import { makeTestStore } from "../store/test-support";
 import { MethodService, type Method } from ".";
@@ -15,10 +16,14 @@ import { MethodLive } from "./live";
 function setup(seed: Record<string, unknown> = {}) {
   const { db, layer: dbLayer } = makeTestDatabase();
   const store = makeTestStore(seed);
+  const hidden = Layer.mergeAll(dbLayer, store.layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
   return {
     db,
     entries: store.entries,
-    layer: MethodLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, store.layer))),
+    layer: MethodLive.pipe(Layer.provide(base)),
+    activityLayer,
   };
 }
 
@@ -180,5 +185,52 @@ describe("MethodService", () => {
     // methods must not see a new array because a default moved.
     expect(result.after.methods).toBe(result.before.methods);
     expect(result.after.defaults).not.toEqual(result.before.defaults);
+  });
+
+  test("create, rename and soft delete emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (method) =>
+      Effect.gen(function* () {
+        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        yield* method.set.name(id, "BCA Baru");
+        yield* method.set.name(id, "BCA Baru");
+        yield* method.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "method.create",
+      "method.update",
+      "method.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "BCA", kind: "transfer" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { name: { from: "BCA", to: "BCA Baru" } },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "BCA Baru", kind: "transfer" });
+  });
+
+  test("changing the default method emits method.default_update with names, once per change", async () => {
+    const { db, layer } = setup();
+    await run(layer, (method) =>
+      Effect.gen(function* () {
+        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        yield* method.set.default("transfer", id);
+        yield* method.set.default("transfer", id);
+        yield* method.set.default("transfer", null);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, entity, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; entity: string; detail: string }>;
+    const defaults = rows.filter((row) => row.action === "method.default_update");
+    expect(defaults).toHaveLength(2);
+    expect(defaults.every((row) => row.entity === "method")).toBe(true);
+    expect(JSON.parse(defaults[0]!.detail)).toEqual({ kind: "transfer", from: null, to: "BCA" });
+    expect(JSON.parse(defaults[1]!.detail)).toEqual({ kind: "transfer", from: "BCA", to: null });
   });
 });

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { CategoryService } from ".";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { CategoryLive } from "./live";
 
 /**
@@ -26,9 +28,16 @@ function run<A>(
   );
 }
 
+function makeSetup() {
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: CategoryLive.pipe(Layer.provide(base)), activityLayer };
+}
+
 function setup() {
-  const { layer } = makeTestDatabase();
-  return CategoryLive.pipe(Layer.provide(layer));
+  return makeSetup().layer;
 }
 
 describe("category catalogue after a narrow refresh", () => {
@@ -86,4 +95,31 @@ describe("category catalogue after a narrow refresh", () => {
     );
     expect(names).toEqual(["Minuman"]);
   });
+
+  test("create, rename, no-op and delete emit the documented activity payloads", async () => {
+    const { db, layer } = makeSetup();
+    await run(layer, (category) =>
+      Effect.gen(function* () {
+        const id = yield* category.add({ name: "Minuman" });
+        yield* category.set.name(id, "Rokok");
+        yield* category.set.name(id, "Rokok");
+        yield* category.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "category.create",
+      "category.update",
+      "category.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Minuman" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { name: { from: "Minuman", to: "Rokok" } },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Rokok" });
+  });
+
 });

@@ -40,6 +40,7 @@
 import { Effect, Fiber, Layer, Ref, Stream, SubscriptionRef } from "effect";
 import { log } from "~/lib/log";
 import { DatabaseService } from "../db";
+import { ActivityService, type ActivityInput } from "../activity";
 import type { Statement } from "../db";
 import { CategoryService } from "../category";
 import { ComboService } from "../combo";
@@ -342,6 +343,8 @@ type QueuedRun = {
   full: boolean;
   /** Per-group hint target (`s`); `null` means only pull until no more pages. */
   targets: Map<SyncGroup, number | null>;
+  /** True only for an explicit user action (the Sync page), never auto/live. */
+  manual: boolean;
 };
 
 type SyncGate = { running: boolean; queued: QueuedRun | null };
@@ -355,21 +358,22 @@ function maxSeq(left: number | null, right: number | null): number | null {
 
 function mergeQueued(current: QueuedRun | null, next: QueuedRun): QueuedRun {
   if (current === null) return next;
-  if (current.full) return current;
+  if (current.full) return next.manual ? { ...current, manual: true } : current;
   if (next.full) return next;
   const targets = new Map(current.targets);
   for (const [group, seq] of next.targets) {
     targets.set(group, maxSeq(targets.get(group) ?? null, seq));
   }
-  return { mode: "sync", full: false, targets };
+  return { mode: "sync", full: false, targets, manual: current.manual || next.manual };
 }
 
 function requestOf(
   mode: SyncMode,
   groups?: ReadonlyMap<SyncGroup, number | null>,
+  manual = false,
 ): QueuedRun {
   if (mode === "reset" || groups === undefined) {
-    return { mode, full: true, targets: new Map() };
+    return { mode, full: true, targets: new Map(), manual };
   }
   const targets = new Map<SyncGroup, number | null>();
   // Canonical order matters for cross-group dependencies (product before combo,
@@ -377,7 +381,7 @@ function requestOf(
   for (const group of SYNC_GROUPS) {
     if (groups.has(group)) targets.set(group, groups.get(group) ?? null);
   }
-  return { mode: "sync", full: false, targets };
+  return { mode: "sync", full: false, targets, manual };
 }
 
 export const SyncLive = Layer.effect(
@@ -406,6 +410,7 @@ export const SyncLive = Layer.effect(
     const report = yield* ReportService;
     const trigger = yield* SyncTriggerService;
     const liveTransport = yield* SyncLiveTransportService;
+    const activity = yield* ActivityService;
 
     const stateRef = yield* SubscriptionRef.make<SyncState>(SYNC_IDLE);
     /**
@@ -552,6 +557,15 @@ export const SyncLive = Layer.effect(
       return store
         .set(key, value)
         .pipe(Effect.mapError((error) => new SyncError({ message: error.message })));
+    }
+
+    /** Best-effort audit row: a logging failure must not undo the write it describes. */
+    function recordActivity(input: ActivityInput): Effect.Effect<void> {
+      return activity.record(input).pipe(
+        Effect.catchAll((error) =>
+          Effect.sync(() => log.error(`sync: gagal mencatat aktivitas: ${error.message}`)),
+        ),
+      );
     }
 
     /**
@@ -1042,7 +1056,7 @@ export const SyncLive = Layer.effect(
       });
     }
 
-    function setConfig(patch: SyncConfigPatch): Effect.Effect<SyncConfig, SyncError> {
+    function applyConfigPatch(patch: SyncConfigPatch): Effect.Effect<SyncConfig, SyncError> {
       return configLock.withPermits(1)(
         Effect.gen(function* () {
           let snap = yield* reconcileVault();
@@ -1299,6 +1313,69 @@ export const SyncLive = Layer.effect(
           return currentConfig(snap, yield* readBaseUrl());
         }),
       );
+    }
+
+    function setConfig(patch: SyncConfigPatch): Effect.Effect<SyncConfig, SyncError> {
+      return Effect.gen(function* () {
+        const kind: "connect" | "disconnect" | null =
+          patch.clearToken === true
+            ? "disconnect"
+            : patch.baseUrl !== undefined ||
+                (patch.token !== undefined && patch.token.trim() !== "")
+              ? "connect"
+              : null;
+        if (kind === null) return yield* applyConfigPatch(patch);
+        const attemptedBaseUrl =
+          patch.baseUrl !== undefined && patch.baseUrl.trim() !== ""
+            ? patch.baseUrl.trim()
+            : yield* readBaseUrl().pipe(Effect.orElseSucceed(() => SYNC_CONFIG_DEFAULT.baseUrl));
+        const outcome = yield* applyConfigPatch(patch).pipe(Effect.either);
+        if (outcome._tag === "Left") {
+          const error = outcome.left;
+          if (kind === "connect") {
+            yield* recordActivity({
+              action: "sync.connect",
+              entity: "sync",
+              entityId: null,
+              entityLabel: attemptedBaseUrl,
+              outcome: "failed",
+              detail: { baseUrl: attemptedBaseUrl, message: error.message },
+            });
+          } else {
+            yield* recordActivity({
+              action: "sync.disconnect",
+              entity: "sync",
+              entityId: null,
+              entityLabel: attemptedBaseUrl,
+              outcome: "failed",
+              detail: {},
+            });
+          }
+          return yield* Effect.fail(error);
+        }
+        const config = outcome.right;
+        if (kind === "connect") {
+          yield* recordActivity({
+            action: "sync.connect",
+            entity: "sync",
+            entityId: null,
+            entityLabel: config.baseUrl,
+            detail: {
+              baseUrl: config.baseUrl,
+              ...(config.message === null ? {} : { message: config.message }),
+            },
+          });
+        } else {
+          yield* recordActivity({
+            action: "sync.disconnect",
+            entity: "sync",
+            entityId: null,
+            entityLabel: config.baseUrl,
+            detail: {},
+          });
+        }
+        return config;
+      });
     }
 
     function migrateToken(): Effect.Effect<SyncConfig, SyncError> {
@@ -2273,8 +2350,12 @@ export const SyncLive = Layer.effect(
     function execute(
       mode: SyncMode,
       targets: ReadonlyMap<SyncGroup, number | null> | null = null,
+      manual = false,
     ): Effect.Effect<SyncReport, SyncError> {
       const startedAt = Date.now();
+      let pulled = 0;
+      let pushed = 0;
+      let rejected = 0;
       const state = (status: SyncStatus, fields: Partial<SyncState> = {}): SyncState => ({
         status,
         // A fresh counter pair per group per run: the byte totals are mutable state
@@ -2352,6 +2433,9 @@ export const SyncLive = Layer.effect(
           const report = outcome.report;
           if (report === null) continue;
           reports[group] = report;
+          pulled += report.pulled;
+          pushed += report.pushed;
+          rejected += report.rejected;
           // The one line a finished bar shows. Image counts only appear when the
           // product group actually moved bytes, so a money-only till is not told
           // about pictures it does not have.
@@ -2449,6 +2533,32 @@ export const SyncLive = Layer.effect(
             finishedAt: Date.now(),
           }),
         );
+        if (manual) {
+          yield* recordActivity({
+            action: "sync.run",
+            entity: "sync",
+            entityId: null,
+            entityLabel: "Sinkronisasi",
+            source: "ui",
+            detail: {
+              pulled: totals.pulled,
+              pushed: totals.pushed,
+              rejected: totals.rejected,
+              durationMs: Date.now() - startedAt,
+              source: "ui",
+            },
+          });
+          if (mode === "reset") {
+            yield* recordActivity({
+              action: "sync.reset",
+              entity: "sync",
+              entityId: null,
+              entityLabel: "Sinkronisasi ulang",
+              source: "ui",
+              detail: { groups: [...SYNC_GROUPS] },
+            });
+          }
+        }
         return report;
       }).pipe(
         // The terminal states belong to the run, not to whoever is watching: a
@@ -2469,6 +2579,34 @@ export const SyncLive = Layer.effect(
             // The run is forked as a daemon, so this re-fail would otherwise
             // die unobserved — the app log is the only durable record of it.
             log.error(new Error(`sync: run gagal: ${error.message}`));
+            if (manual) {
+              yield* recordActivity({
+                action: "sync.run",
+                entity: "sync",
+                entityId: null,
+                entityLabel: "Sinkronisasi",
+                outcome: "failed",
+                source: "ui",
+                detail: {
+                  pulled,
+                  pushed,
+                  rejected,
+                  durationMs: Date.now() - startedAt,
+                  source: "ui",
+                },
+              });
+              if (mode === "reset") {
+                yield* recordActivity({
+                  action: "sync.reset",
+                  entity: "sync",
+                  entityId: null,
+                  entityLabel: "Sinkronisasi ulang",
+                  outcome: "failed",
+                  source: "ui",
+                  detail: { groups: [...SYNC_GROUPS] },
+                });
+              }
+            }
             return yield* Effect.fail(error);
           }),
         ),
@@ -2506,7 +2644,11 @@ export const SyncLive = Layer.effect(
             let report: SyncReport | null = null;
             while (current !== null) {
               const request = current;
-              report = yield* execute(request.mode, request.full ? null : request.targets);
+              report = yield* execute(
+                request.mode,
+                request.full ? null : request.targets,
+                request.manual,
+              );
               const next = yield* Ref.modify(gate, (state): readonly [QueuedRun | null, SyncGate] => {
                 if (state.queued !== null) {
                   return [state.queued, { running: true, queued: null }];
@@ -2611,8 +2753,8 @@ export const SyncLive = Layer.effect(
     }
 
     /** Full run from the button or a live catch-up. */
-    function startRun(mode: SyncMode): Effect.Effect<SyncStart> {
-      return startRequest(requestOf(mode));
+    function startRun(mode: SyncMode, manual = false): Effect.Effect<SyncStart> {
+      return startRequest(requestOf(mode, undefined, manual));
     }
 
     /** Targeted live cycle for one or more hinted/edited groups, in canonical order. */
@@ -2909,8 +3051,8 @@ export const SyncLive = Layer.effect(
       },
       check: (input) => configLock.withPermits(1)(checkHealth(input)),
       cursor: (group: SyncGroup = "money") => readBookmark(group),
-      run: (mode) => loop(requestOf(mode)),
-      start: startRun,
+      run: (mode) => loop(requestOf(mode, undefined, true)),
+      start: (mode) => startRun(mode, true),
       notify: (groups) =>
         Effect.forEach(
           new Set(groups),

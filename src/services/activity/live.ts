@@ -413,6 +413,7 @@ export const ActivityLive = Layer.effect(
 
     return {
       setActor: (user) => Effect.asVoid(SubscriptionRef.set(actorRef, user)),
+      getActor: () => SubscriptionRef.get(actorRef),
       prepare,
       tx,
       execute: (querySql, bindings, input) => tx([{ sql: querySql, bindings }], input),

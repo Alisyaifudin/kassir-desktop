@@ -31,6 +31,7 @@ mock.module("~/lib/image", () => ({
 const { makeTestDatabase } = await import("../db/test-support");
 const { ProductService } = await import(".");
 const { ProductLive } = await import("./live");
+const { activityOver } = await import("../activity/test-support");
 
 function setup() {
   const { db, layer } = makeTestDatabase();
@@ -43,7 +44,10 @@ function setup() {
              ('i2', 1, 'shared.webp', 'image/webp', 'p1', 1),
              ('i3', 0, 'shared.webp', 'image/webp', 'p2', 1);
   `);
-  return { db, layer: ProductLive.pipe(Layer.provide(layer)) };
+  return {
+    db,
+    layer: ProductLive.pipe(Layer.provide(Layer.mergeAll(layer, activityOver(layer)))),
+  };
 }
 
 function deleteProduct(layer: ReturnType<typeof setup>["layer"], ids: string[]) {

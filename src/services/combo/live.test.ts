@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { ComboService, type ComboInput } from ".";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { ComboLive } from "./live";
 
 function run<A>(
@@ -31,7 +33,10 @@ function setup() {
     `INSERT INTO extras (extra_id, extra_name, extra_value, extra_kind, extra_flag, extra_updated_at, extra_sync_at, extra_deleted_at)
      VALUES ('e1', 'Diskon combo', -1000, 'number', 0, 1, NULL, NULL)`,
   ).run();
-  return { db, layer: ComboLive.pipe(Layer.provide(layer)) };
+  const hidden = Layer.mergeAll(layer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: ComboLive.pipe(Layer.provide(base)), activityLayer };
 }
 
 const input: ComboInput = {
@@ -187,4 +192,57 @@ describe("combo catalog", () => {
     expect(cleared.combo_cover_blob_sha256).toBeNull();
     expect(cleared.combo_cover_blob_sync_at).toBeNull();
   });
+
+  test("create, update and delete emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (service) =>
+      Effect.gen(function* () {
+        const id = yield* service.add(input);
+        yield* service.set.info(id, {
+          ...input,
+          name: "Paket sisir",
+          active: false,
+          components: [{ listingId: "l2", quantity: 3, discounts: [{ value: 250, kind: "number" }] }],
+          extraIds: [],
+        });
+        yield* service.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "combo.create",
+      "combo.update",
+      "combo.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({
+      name: "Paket hemat",
+      active: true,
+      components: [
+        { name: "Mangkok 1 pcs", quantity: 1 },
+        { name: "Sisir 1 pcs", quantity: 2 },
+      ],
+      extras: ["Diskon combo"],
+      price: 4200,
+    });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      name: "Paket sisir",
+      changes: {
+        name: { from: "Paket hemat", to: "Paket sisir" },
+        active: { from: true, to: false },
+        components: {
+          from: [
+            { name: "Mangkok 1 pcs", quantity: 1 },
+            { name: "Sisir 1 pcs", quantity: 2 },
+          ],
+          to: [{ name: "Sisir 1 pcs", quantity: 3 }],
+        },
+        extras: { from: ["Diskon combo"], to: [] },
+      },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Paket sisir" });
+  });
+
 });

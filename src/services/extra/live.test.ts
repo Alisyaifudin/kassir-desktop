@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { ExtraService } from ".";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { ExtraLive } from "./live";
 
 /**
@@ -23,9 +25,16 @@ function run<A>(
   );
 }
 
+function makeSetup() {
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: ExtraLive.pipe(Layer.provide(base)), activityLayer };
+}
+
 function setup() {
-  const { layer } = makeTestDatabase();
-  return ExtraLive.pipe(Layer.provide(layer));
+  return makeSetup().layer;
 }
 
 const charge = (name: string) => ({ name, value: 1000, kind: "number" as const, flag: 0 });
@@ -59,4 +68,34 @@ describe("extra catalog after a narrow refresh", () => {
     );
     expect(names).toEqual(["Zakat"]);
   });
+
+  test("create, update, no-op and delete emit the documented activity payloads", async () => {
+    const { db, layer } = makeSetup();
+    await run(layer, (extra) =>
+      Effect.gen(function* () {
+        const id = yield* extra.add(charge("Ongkir"));
+        yield* extra.set.info(id, { ...charge("Ongkir Baru"), value: 2000 });
+        yield* extra.set.info(id, { ...charge("Ongkir Baru"), value: 2000 });
+        yield* extra.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "extra.create",
+      "extra.update",
+      "extra.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Ongkir", value: 1000, kind: "number" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: {
+        name: { from: "Ongkir", to: "Ongkir Baru" },
+        value: { from: 1000, to: 2000 },
+      },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Ongkir Baru", value: 2000, kind: "number" });
+  });
+
 });

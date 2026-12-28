@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { MoneyService } from ".";
 import { MoneyLive } from "./live";
 
@@ -10,8 +12,11 @@ import { MoneyLive } from "./live";
  * number in the ledger, not a display nit.
  */
 function setup() {
-  const { db, layer } = makeTestDatabase();
-  return { db, layer: MoneyLive.pipe(Layer.provide(layer)) };
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: MoneyLive.pipe(Layer.provide(base)), activityLayer };
 }
 
 function run<A>(
@@ -162,4 +167,65 @@ describe("MoneyService", () => {
     expect(mine.map((item) => item.pocket.name)).toEqual(["Bank", "Kas"]);
     expect(mine[1].latest).toEqual({ timestamp: 100, value: 10_000 });
   });
+
+  test("pocket and entry writes emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (money) =>
+      Effect.gen(function* () {
+        const pocketId = yield* money.pockets.add({ name: "Kas", type: "absolute" });
+        yield* money.pockets.set.name(pocketId, "Kas Besar");
+        yield* money.pockets.set.name(pocketId, "Kas Besar");
+        yield* money.pockets.set.type(pocketId, "change");
+        const entryId = yield* money.entries.add.one({
+          pocketId,
+          timestamp: 100,
+          value: 10_000,
+          note: "awal",
+        });
+        yield* money.entries.delete.byId(entryId);
+        yield* money.pockets.delete.byId(pocketId);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, entity_label, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; entity_label: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "money_pocket.create",
+      "money_pocket.update",
+      "money_pocket.update",
+      "money_entry.create",
+      "money_entry.delete",
+      "money_pocket.delete",
+    ]);
+    expect(rows.map((row) => row.entity_label)).toEqual([
+      "Kas",
+      "Kas Besar",
+      "Kas Besar",
+      "Kas Besar",
+      "Kas Besar",
+      "Kas Besar",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Kas", type: "absolute" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { name: { from: "Kas", to: "Kas Besar" } },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({
+      changes: { type: { from: "absolute", to: "change" } },
+    });
+    expect(JSON.parse(rows[3]!.detail)).toEqual({
+      pocket: "Kas Besar",
+      value: 10_000,
+      note: "awal",
+      timestamp: 100,
+    });
+    expect(JSON.parse(rows[4]!.detail)).toEqual({
+      pocket: "Kas Besar",
+      value: 10_000,
+      note: "awal",
+      timestamp: 100,
+    });
+    expect(JSON.parse(rows[5]!.detail)).toEqual({ name: "Kas Besar", type: "change" });
+  });
+
 });

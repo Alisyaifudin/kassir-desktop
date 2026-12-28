@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductService, type ListingInput } from "../product";
 import { ProductLive } from "../product/live";
 import { ListingService } from ".";
@@ -8,8 +9,9 @@ import { ListingLive } from "./live";
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const listingLayer = ListingLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const listingLayer = ListingLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
   return { db, layer: Layer.mergeAll(productLayer, listingLayer) };
 }
 

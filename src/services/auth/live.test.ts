@@ -109,6 +109,49 @@ describe("AuthService", () => {
     expect(await run(layer, (auth) => auth.get())).toBeNull();
   });
 
+
+  test("a restored session on hydrate does not emit auth.login", async () => {
+    const { db, layer } = setup({
+      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+      storage: { user: ANI },
+    });
+
+    expect(await run(layer, (auth) => auth.get())).toEqual(ANI);
+    const rows = db.query("SELECT action FROM activity").all() as { action: string }[];
+    expect(rows).toEqual([]);
+  });
+
+  test("signing in emits auth.login and signing out emits auth.logout with the old actor", async () => {
+    const { db, layer } = setup({
+      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+    });
+
+    await run(layer, (auth) => auth.set(ANI));
+    await run(layer, (auth) => auth.set(ANI));
+    await run(layer, (auth) => auth.set(null));
+
+    const rows = db
+      .query(
+        "SELECT action, actor_id, actor_name, actor_role, outcome, detail FROM activity ORDER BY rowid ASC",
+      )
+      .all() as Array<Record<string, unknown>>;
+    expect(rows.map((row) => row.action)).toEqual(["auth.login", "auth.logout"]);
+    expect(rows[0]).toMatchObject({
+      actor_id: "c1",
+      actor_name: "Ani",
+      actor_role: "admin",
+      outcome: "ok",
+    });
+    expect(JSON.parse(String(rows[0]?.detail))).toEqual({ role: "admin" });
+    expect(rows[1]).toMatchObject({
+      actor_id: "c1",
+      actor_name: "Ani",
+      actor_role: "admin",
+      outcome: "ok",
+    });
+    expect(JSON.parse(String(rows[1]?.detail))).toEqual({ role: "admin" });
+  });
+
   test("`changes` hydrates on first subscribe, so the router waits for the check", async () => {
     const { layer } = setup({
       cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],

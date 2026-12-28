@@ -1,6 +1,9 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { PrinterError, PrinterService, type Printer } from ".";
+import { ActivityService } from "../activity";
+import { diffFields, hasChanges } from "../activity/diff";
 import { StoreService } from "../store";
+import { log } from "~/lib/log";
 
 const KEY = {
   name: "printer_name",
@@ -24,6 +27,7 @@ export const PrinterLive = Layer.effect(
   PrinterService,
   Effect.gen(function* () {
     const store = yield* StoreService;
+    const activity = yield* ActivityService;
 
     // Single source of truth; the first read/subscribe hydrates from the store.
     const printerRef = yield* SubscriptionRef.make<Printer>(DEFAULT_PRINTER);
@@ -70,12 +74,37 @@ export const PrinterLive = Layer.effect(
       get: () => ensureLoaded().pipe(Effect.zipRight(SubscriptionRef.get(printerRef))),
       set: (printer) =>
         Effect.gen(function* () {
+          yield* ensureLoaded();
+          const previous = yield* SubscriptionRef.get(printerRef);
+          const changes = diffFields(
+            { name: previous.name, width: previous.width },
+            { name: printer.name, width: printer.width },
+            ["name", "width"],
+          );
+          if (!hasChanges(changes)) return;
           yield* Effect.all([
             writeField(KEY.name, printer.name),
             writeField(KEY.width, printer.width),
           ]);
           yield* SubscriptionRef.set(printerRef, printer);
           loaded = true;
+          // Store writes are not a SQL transaction; the audit row is best-effort
+          // and must not fail the save that already succeeded.
+          yield* activity
+            .record({
+              action: "setting.printer_update",
+              entity: "setting",
+              entityId: "printer",
+              entityLabel: printer.name === "" ? "Printer" : printer.name,
+              detail: { changes },
+            })
+            .pipe(
+              Effect.catchAll((error) =>
+                Effect.sync(() =>
+                  log.error(`printer: gagal mencatat perubahan pengaturan: ${error.message}`),
+                ),
+              ),
+            );
         }),
       changes: Stream.unwrap(ensureLoaded().pipe(Effect.as(printerRef.changes))),
     };

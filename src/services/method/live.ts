@@ -7,7 +7,15 @@ import {
   type MethodDefaults,
   type MethodInput,
 } from ".";
-import { DEFAULTABLE_KINDS, type DefaultableKind, type MethodKind } from "~/lib/constants";
+import {
+  DEFAULTABLE_KINDS,
+  METHOD_NAMES,
+  type DefaultableKind,
+  type MethodKind,
+} from "~/lib/constants";
+import { log } from "~/lib/log";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields } from "../activity/diff";
 import { DatabaseService } from "../db";
 import { StoreService } from "../store";
 import { generateId } from "~/lib/random";
@@ -46,6 +54,7 @@ export const MethodLive = Layer.effect(
   MethodService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
     const store = yield* StoreService;
 
@@ -119,11 +128,31 @@ export const MethodLive = Layer.effect(
       });
     }
 
-    function commit(statements: { sql: string; bindings: (string | number | null)[] }[]) {
+    function readMethod(
+      id: string,
+    ): Effect.Effect<{ name: string | null; kind: MethodKind } | null, MethodError> {
+      return db
+        .selectMany<{ method_name: string | null; method_kind: MethodKind }>(
+          "SELECT method_name, method_kind FROM methods WHERE method_id = $1 AND method_deleted_at IS NULL",
+          [id],
+        )
+        .pipe(
+          Effect.mapError(toMethodError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined ? null : { name: row.method_name, kind: row.method_kind };
+          }),
+        );
+    }
+
+    function commit(
+      statements: { sql: string; bindings: (string | number | null)[] }[],
+      event: ActivityInput,
+    ) {
       // The one place a local method write passes — see `notifySync` in
       // `../sync/trigger` for why the announcement lives here.
-      return db
-        .transaction(statements)
+      return activity
+        .tx(statements, event)
         .pipe(Effect.mapError(toMethodError), Effect.zipRight(notify("method")));
     }
 
@@ -143,15 +172,24 @@ export const MethodLive = Layer.effect(
         return Effect.gen(function* () {
           const id = generateId();
           const now = Date.now();
-          yield* commit([
-            {
-              sql: `INSERT INTO methods (
+          yield* commit(
+            [
+              {
+                sql: `INSERT INTO methods (
                   method_id, method_name, method_kind,
                   method_deleted_at, method_updated_at, method_sync_at
                 ) VALUES ($1, $2, $3, NULL, $4, NULL)`,
-              bindings: [id, input.name, input.kind, now],
+                bindings: [id, input.name, input.kind, now],
+              },
+            ],
+            {
+              action: "method.create",
+              entity: "method",
+              entityId: id,
+              entityLabel: input.name,
+              detail: { name: input.name, kind: input.kind },
             },
-          ]);
+          );
           yield* refreshMethods();
           return id;
         });
@@ -159,20 +197,44 @@ export const MethodLive = Layer.effect(
       set: {
         name(id, name) {
           return Effect.gen(function* () {
+            const before = yield* readMethod(id);
+            if (before === null || before.name === name) return;
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE methods SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE methods SET
                     method_name = $1, method_updated_at = max($2, method_updated_at + 1), method_sync_at = NULL
                   WHERE method_id = $3`,
-                bindings: [name, now, id],
+                  bindings: [name, now, id],
+                },
+              ],
+              {
+                action: "method.update",
+                entity: "method",
+                entityId: id,
+                entityLabel: name,
+                detail: {
+                  changes: diffFields({ name: before.name }, { name }, ["name"]),
+                },
               },
-            ]);
+            );
             yield* refreshMethods();
           });
         },
         default(kind, id) {
           return Effect.gen(function* () {
+            const catalog = yield* SubscriptionRef.get(ref);
+            const previousId = catalog.defaults[kind] ?? null;
+            if (previousId === id) return;
+            const labelOf = (methodId: string | null) => {
+              if (methodId === null) return null;
+              const method = catalog.methods.find((entry) => entry.id === methodId);
+              if (method === undefined) return null;
+              return method.name ?? METHOD_NAMES[method.kind];
+            };
+            const from = labelOf(previousId);
+            const to = labelOf(id);
             yield* (
               id === null ? store.remove(DEFAULT_KEY(kind)) : store.set(DEFAULT_KEY(kind), id)
             ).pipe(Effect.mapError(toMethodError));
@@ -182,23 +244,51 @@ export const MethodLive = Layer.effect(
               else defaults[kind] = id;
               return { ...catalog, defaults };
             });
+            // The default lives in store.json, not SQL; the write above already
+            // happened, so the event is best-effort and never fails the save.
+            yield* activity
+              .record({
+                action: "method.default_update",
+                entity: "method",
+                entityId: id,
+                entityLabel: to ?? METHOD_NAMES[kind],
+                detail: { kind, from, to },
+              })
+              .pipe(
+                Effect.catchAll((error) =>
+                  Effect.sync(() =>
+                    log.error(`method: gagal mencatat perubahan default: ${error.message}`),
+                  ),
+                ),
+              );
           });
         },
       },
       delete: {
         byId(id) {
           return Effect.gen(function* () {
+            const before = yield* readMethod(id);
+            if (before === null) return;
             const now = Date.now();
             // Soft delete: `record_methods` has a foreign key onto this row.
-            yield* commit([
-              {
-                sql: `UPDATE methods SET
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE methods SET
                     method_deleted_at = max($1, method_updated_at + 1),
                     method_updated_at = max($1, method_updated_at + 1), method_sync_at = NULL
                   WHERE method_id = $2`,
-                bindings: [now, id],
+                  bindings: [now, id],
+                },
+              ],
+              {
+                action: "method.delete",
+                entity: "method",
+                entityId: id,
+                entityLabel: before.name ?? before.kind,
+                detail: { name: before.name, kind: before.kind },
               },
-            ]);
+            );
             yield* refreshMethods();
           });
         },

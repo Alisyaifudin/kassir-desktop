@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Effect, Fiber } from "effect";
+import { Effect, Either, Fiber } from "effect";
 import { toast } from "sonner";
 import { describeUpload, notifyUpload } from "~/lib/upload";
 import { service } from "~/services";
@@ -9,6 +9,7 @@ import { Show } from "~/components/Show";
 import { formatDate, formatTime } from "~/lib/date";
 import { SkippedItems, type Skipped } from "../z-Skipped";
 import { RecordImport } from "./util-validate-record";
+import { recordActivity } from "../../util-activity";
 
 export function Selected({
   onRemove,
@@ -55,24 +56,47 @@ export function Selected({
       // the file still goes in, one transaction per record. The skips are
       // collected locally so the final message can count them.
       const skippedRows: Skipped[] = [];
-      for (const [index, record] of data.records.entries()) {
-        yield* service.record.add.external(record).pipe(
-          Effect.catchTag("RecordError", ({ message }) =>
-            Effect.sync(() => {
+      let imported = 0;
+      let failed = 0;
+      yield* service.activity.suppress(
+        Effect.gen(function* () {
+          for (const [index, record] of data.records.entries()) {
+            const result = yield* service.record.add.external(record).pipe(Effect.either);
+            if (Either.isRight(result)) {
+              imported += 1;
+            } else {
+              failed += 1;
               skippedRows.push({
                 key: `${index}`,
                 name: `${formatDate(record.paidAt, "long")}, ${formatTime(record.paidAt, "long")}`,
-                reason: message,
+                reason: result.left.message,
               });
-            }),
-          ),
-        );
-        setProgress(index + 1);
-      }
+            }
+            setProgress(index + 1);
+          }
+        }),
+      );
+      const paidAt = data.records.map((record) => record.paidAt);
+      const from = paidAt.length > 0 ? Math.min(...paidAt) : undefined;
+      const to = paidAt.length > 0 ? Math.max(...paidAt) : undefined;
+      yield* recordActivity({
+        action: "data.import",
+        entity: "data",
+        entityLabel: "Riwayat",
+        detail: {
+          kind: "record",
+          imported,
+          skipped: 0,
+          failed,
+          file: data.name,
+          ...(from === undefined ? {} : { from }),
+          ...(to === undefined ? {} : { to }),
+        },
+      });
       setSkipped(skippedRows);
       notifyUpload(
         describeUpload({
-          written: data.records.length - skippedRows.length,
+          written: imported,
           skipped: skippedRows.length,
           noun: "catatan",
         }),

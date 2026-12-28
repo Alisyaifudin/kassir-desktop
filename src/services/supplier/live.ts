@@ -1,5 +1,7 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { SupplierError, SupplierService, type Supplier, type SupplierInput } from ".";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields, hasChanges } from "../activity/diff";
 import { type Binding, type DbError, DatabaseService } from "../db";
 import { generateId } from "~/lib/random";
 import { captureSyncTrigger } from "../sync/trigger";
@@ -45,6 +47,7 @@ export const SupplierLive = Layer.effect(
   SupplierService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
 
     // Single source of truth for the list. Seeded empty so layer construction
@@ -74,11 +77,34 @@ export const SupplierLive = Layer.effect(
       });
     }
 
-    function mutate(query: string, bindings: Binding[]): Effect.Effect<void, SupplierError> {
-      // Every supplier write goes through here — the one place the live sync
-      // triggers can hear about it (`notifySync`).
+    function readSupplier(
+      id: string,
+    ): Effect.Effect<{ name: string; note: string } | null, SupplierError> {
       return db
-        .execute(query, bindings)
+        .selectMany<SupplierRow>(
+          `SELECT supplier_id, supplier_name, supplier_note, supplier_updated_at, supplier_sync_at
+           FROM suppliers WHERE supplier_id = $1 AND supplier_deleted_at IS NULL`,
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToSupplierError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined ? null : { name: row.supplier_name, note: row.supplier_note };
+          }),
+        );
+    }
+
+    function mutate(
+      query: string,
+      bindings: Binding[],
+      event: ActivityInput,
+    ): Effect.Effect<void, SupplierError> {
+      // Every supplier write goes through here — the one place the live sync
+      // triggers can hear about it (`notifySync`), and the event rides in the
+      // same SQLite transaction as the row.
+      return activity
+        .execute(query, bindings, event)
         .pipe(Effect.mapError(dbErrorToSupplierError), Effect.zipRight(notify("supplier")));
     }
 
@@ -114,6 +140,13 @@ export const SupplierLive = Layer.effect(
             `INSERT INTO suppliers (supplier_id, supplier_name, supplier_note, supplier_updated_at, supplier_sync_at, supplier_deleted_at)
              VALUES ($1, $2, $3, $4, null, null)`,
             [id, name, note, now],
+            {
+              action: "supplier.create",
+              entity: "supplier",
+              entityId: id,
+              entityLabel: name,
+              detail: { name, note },
+            },
           );
           yield* SubscriptionRef.update(suppliersRef, (suppliers) =>
             sortByName([...suppliers, { id, name, note, updatedAt: now, syncAt: null }]),
@@ -124,12 +157,23 @@ export const SupplierLive = Layer.effect(
       set: {
         info(id, info: SupplierInput) {
           return Effect.gen(function* () {
+            const before = yield* readSupplier(id);
+            if (before === null) return;
+            const changes = diffFields(before, info, ["name", "note"]);
+            if (!hasChanges(changes)) return;
             const now = Date.now();
             yield* mutate(
               `UPDATE suppliers SET supplier_name = $1, supplier_note = $2,
                supplier_sync_at = null, supplier_updated_at = max($3, supplier_updated_at + 1)
                WHERE supplier_id = $4`,
               [info.name, info.note, now, id],
+              {
+                action: "supplier.update",
+                entity: "supplier",
+                entityId: id,
+                entityLabel: info.name,
+                detail: { changes },
+              },
             );
             yield* SubscriptionRef.update(suppliersRef, (suppliers) =>
               sortByName(
@@ -146,6 +190,8 @@ export const SupplierLive = Layer.effect(
       delete: {
         byId(id) {
           return Effect.gen(function* () {
+            const before = yield* readSupplier(id);
+            if (before === null) return;
             const now = Date.now();
             // Soft delete, per migration-43: a tombstone rather than a row drop.
             yield* mutate(
@@ -153,6 +199,13 @@ export const SupplierLive = Layer.effect(
                supplier_updated_at = max($1, supplier_updated_at + 1), supplier_sync_at = null
                WHERE supplier_id = $2`,
               [now, id],
+              {
+                action: "supplier.delete",
+                entity: "supplier",
+                entityId: id,
+                entityLabel: before.name,
+                detail: { name: before.name, note: before.note },
+              },
             );
             yield* SubscriptionRef.update(suppliersRef, (suppliers) =>
               suppliers.filter((s) => s.id !== id),

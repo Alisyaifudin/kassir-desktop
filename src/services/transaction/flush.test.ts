@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Context, Effect, Either, Layer, Stream } from "effect";
 import { DatabaseService, DbError, type Binding, type Statement } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductLive } from "../product/live";
 import { RecordLive } from "../record/live";
 import { TransactionService } from ".";
@@ -42,8 +43,11 @@ function setup() {
     }),
   ).pipe(Layer.provide(dbLayer));
 
-  const productLayer = ProductLive.pipe(Layer.provide(flaky));
-  const recordLayer = RecordLive.pipe(Layer.provide(flaky), Layer.provide(productLayer));
+  const serviceBase = Layer.mergeAll(flaky, activityOver(flaky));
+  const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+  const recordLayer = RecordLive.pipe(
+    Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+  );
   const transactionLayer = TransactionLive.pipe(
     Layer.provide(flaky),
     Layer.provide(recordLayer),
@@ -260,8 +264,11 @@ describe("cart flush", () => {
 
     // A second set of refs over the same database: the flag has to come back
     // through the hydrate query, not just sit in the row.
-    const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-    const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
+    const serviceBase = Layer.mergeAll(dbLayer, activityOver(dbLayer));
+    const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+    );
     const second = TransactionLive.pipe(
       Layer.provide(dbLayer),
       Layer.provide(recordLayer),
@@ -305,8 +312,11 @@ describe("cart flush", () => {
       }),
     );
 
-    const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-    const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
+    const serviceBase = Layer.mergeAll(dbLayer, activityOver(dbLayer));
+    const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+    );
     const second = TransactionLive.pipe(
       Layer.provide(dbLayer),
       Layer.provide(recordLayer),
@@ -339,8 +349,11 @@ describe("cart flush", () => {
       }),
     );
 
-    const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-    const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
+    const serviceBase = Layer.mergeAll(dbLayer, activityOver(dbLayer));
+    const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+    );
     const second = TransactionLive.pipe(
       Layer.provide(dbLayer),
       Layer.provide(recordLayer),
@@ -369,8 +382,11 @@ describe("cart flush", () => {
       }),
     );
 
-    const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-    const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
+    const serviceBase = Layer.mergeAll(dbLayer, activityOver(dbLayer));
+    const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+    );
     const second = TransactionLive.pipe(
       Layer.provide(dbLayer),
       Layer.provide(recordLayer),
@@ -600,8 +616,11 @@ describe("cart payment time", () => {
 
   test("the pick survives a reload of the cart", async () => {
     const { dbLayer } = setup();
-    const productLayer = ProductLive.pipe(Layer.provide(dbLayer));
-    const recordLayer = RecordLive.pipe(Layer.provide(dbLayer), Layer.provide(productLayer));
+    const serviceBase = Layer.mergeAll(dbLayer, activityOver(dbLayer));
+    const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
+    const recordLayer = RecordLive.pipe(
+      Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
+    );
 
     const first = TransactionLive.pipe(
       Layer.provide(dbLayer),

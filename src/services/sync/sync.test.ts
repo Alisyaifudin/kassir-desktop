@@ -10,6 +10,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Fiber, Layer, Option, PubSub, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
 import { CustomerService } from "../customer";
 import { CustomerLive } from "../customer/live";
@@ -577,20 +578,19 @@ function setup(
     changes: Stream.fromPubSub(bus),
   });
 
-  const moneyLayer = MoneyLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const customerLayer = CustomerLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const supplierLayer = SupplierLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const methodLayer = MethodLive.pipe(
-    Layer.provide(Layer.mergeAll(dbLayer, storeLayer, triggerLayer)),
-  );
-  const socialLayer = SocialLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const extraLayer = ExtraLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const categoryLayer = CategoryLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const comboLayer = ComboLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
-  const productLayer = ProductLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
+  const activityLayer = ActivityLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, storeLayer)));
+  const serviceBase = Layer.mergeAll(dbLayer, storeLayer, triggerLayer, activityLayer);
+  const moneyLayer = MoneyLive.pipe(Layer.provide(serviceBase));
+  const customerLayer = CustomerLive.pipe(Layer.provide(serviceBase));
+  const supplierLayer = SupplierLive.pipe(Layer.provide(serviceBase));
+  const methodLayer = MethodLive.pipe(Layer.provide(serviceBase));
+  const socialLayer = SocialLive.pipe(Layer.provide(serviceBase));
+  const extraLayer = ExtraLive.pipe(Layer.provide(serviceBase));
+  const categoryLayer = CategoryLive.pipe(Layer.provide(serviceBase));
+  const comboLayer = ComboLive.pipe(Layer.provide(serviceBase));
+  const productLayer = ProductLive.pipe(Layer.provide(serviceBase));
   const recordLayer = RecordLive.pipe(
-    Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)),
-    Layer.provide(productLayer),
+    Layer.provide(Layer.mergeAll(serviceBase, productLayer)),
   );
   // The report group is merged by SyncLive and refreshed through this layer.
   const reportLayer = ReportLive.pipe(Layer.provide(Layer.mergeAll(dbLayer, triggerLayer)));
@@ -639,6 +639,7 @@ function setup(
         transportLayer,
         triggerLayer,
         liveTransportLayer,
+        activityLayer,
         moneyLayer,
         customerLayer,
         supplierLayer,
@@ -673,6 +674,7 @@ function setup(
     blobManifestCalls: () => blobManifestCalls,
     productLayer,
     recordLayer,
+    serviceBase,
     layer: appLayer,
   };
 }
@@ -2280,7 +2282,7 @@ describe("local state", () => {
       syncAt: 1,
     });
 
-    const customerLayer = CustomerLive.pipe(Layer.provide(device.dbLayer));
+    const customerLayer = CustomerLive.pipe(Layer.provide(device.serviceBase));
     await Effect.runPromise(
       Effect.gen(function* () {
         const customers = yield* CustomerService;
@@ -3980,5 +3982,54 @@ describe("sync token vault policy", () => {
     expect(outcome.health[1]?.token).toBeUndefined();
     expect(device.entries.has("sync.token")).toBe(false);
     expect(JSON.stringify(outcome.rotated)).not.toContain("kst_rotated");
+  });
+});
+
+describe("sync activity events", () => {
+  const rowsOf = (device: ReturnType<typeof setup>) =>
+    device.db
+      .query("SELECT action, outcome, detail, source FROM activity WHERE action LIKE 'sync.%' ORDER BY rowid ASC")
+      .all() as Array<{ action: string; outcome: string; detail: string; source: string }>;
+
+  test("connect success/failure and disconnect log events and never the token", async () => {
+    const device = setup(new FakeServer(), { "sync.token": "kst_initial" });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sync = yield* SyncService;
+        yield* sync.config.set({ baseUrl: "https://sync.test", token: "kst_new_secret" });
+        yield* Effect.either(sync.config.set({ baseUrl: "http://insecure.example" }));
+        yield* sync.config.set({ clearToken: true });
+      }).pipe(Effect.provide(device.layer)),
+    );
+
+    const rows = rowsOf(device);
+    expect(rows.map((row) => [row.action, row.outcome])).toEqual([
+      ["sync.connect", "ok"],
+      ["sync.connect", "failed"],
+      ["sync.disconnect", "ok"],
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ baseUrl: "https://sync.test" });
+    expect(JSON.parse(rows[1]!.detail)).toMatchObject({
+      baseUrl: "http://insecure.example",
+      message: expect.any(String),
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({});
+    expect(rows.every((row) => !row.detail.includes("kst_new_secret"))).toBe(true);
+    expect(rows.every((row) => !row.detail.includes("kst_initial"))).toBe(true);
+  });
+
+  test("manual sync and reset log sync.run/sync.reset; auto catches stay silent", async () => {
+    const device = setup(new FakeServer());
+    await runSync(device.layer, "sync");
+    await runSync(device.layer, "reset");
+
+    const rows = rowsOf(device);
+    expect(rows.map((row) => row.action)).toEqual(["sync.run", "sync.run", "sync.reset"]);
+    expect(rows.every((row) => row.outcome === "ok" && row.source === "ui")).toBe(true);
+    const first = JSON.parse(rows[0]!.detail) as Record<string, unknown>;
+    expect(first).toMatchObject({ pulled: 0, pushed: 0, rejected: 0, source: "ui" });
+    expect(typeof first.durationMs).toBe("number");
+    const groups = (JSON.parse(rows[2]!.detail) as { groups: string[] }).groups;
+    expect(groups).toEqual([...SYNC_GROUPS]);
   });
 });

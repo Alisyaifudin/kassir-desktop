@@ -252,6 +252,11 @@ export const ACTIVITY_ACTION_DEFS = [
     group: "method",
     detail: "{ changes: { name?: { from, to }, kind?: { from, to } } }",
   },
+  {
+    key: "method.default_update",
+    group: "method",
+    detail: "{ kind, from, to } — method display names, null when unset",
+  },
   { key: "method.delete", group: "method", detail: "{ name, kind }" },
 
   // ── Biaya Tambahan ────────────────────────────────────────────────────────
@@ -277,7 +282,7 @@ export const ACTIVITY_ACTION_DEFS = [
   {
     key: "money_pocket.update",
     group: "money",
-    detail: "{ changes: { name?: { from, to }, type?: { from, to } } }",
+    detail: "{ changes: { name?: { from, to }, type?: { from, to }, ordering?: { from, to } } }",
   },
   { key: "money_pocket.delete", group: "money", detail: "{ name, type }" },
   {

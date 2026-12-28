@@ -99,14 +99,51 @@ export const AuthLive = Layer.effect(
       get: () => ensureLoaded().pipe(Effect.zipRight(SubscriptionRef.get(userRef))),
       set: (user) =>
         Effect.gen(function* () {
+          yield* ensureLoaded();
+          const previous = yield* SubscriptionRef.get(userRef);
           if (user === null) {
             yield* storage.remove(USER_KEY).pipe(Effect.mapError(toAuthError));
           } else {
             yield* storage.set(USER_KEY, user).pipe(Effect.mapError(toAuthError));
           }
+          // The logout event carries the user being signed out: clear the
+          // session actor only after reading it, then pass it explicitly.
           yield* activity.setActor(user);
           yield* SubscriptionRef.set(userRef, user);
           loaded = true;
+
+          if (user !== null && previous === null) {
+            yield* activity
+              .record({
+                action: "auth.login",
+                entity: "auth",
+                entityId: user.id,
+                entityLabel: user.name,
+                actor: { id: user.id, name: user.name, role: user.role },
+                detail: { role: user.role },
+              })
+              .pipe(
+                Effect.catchAll((error) =>
+                  Effect.sync(() => log.error(`auth: gagal mencatat login: ${error.message}`)),
+                ),
+              );
+          } else if (user === null && previous !== null) {
+            const actor = { id: previous.id, name: previous.name, role: previous.role };
+            yield* activity
+              .record({
+                action: "auth.logout",
+                entity: "auth",
+                entityId: actor.id,
+                entityLabel: actor.name,
+                actor,
+                detail: { role: actor.role },
+              })
+              .pipe(
+                Effect.catchAll((error) =>
+                  Effect.sync(() => log.error(`auth: gagal mencatat logout: ${error.message}`)),
+                ),
+              );
+          }
         }),
       // Hydrates on first subscribe so `useStream` stays `init` until the
       // session is verified, then replays the current user and every change.

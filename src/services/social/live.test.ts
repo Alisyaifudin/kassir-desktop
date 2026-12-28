@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { SocialService } from ".";
 import { SocialLive } from "./live";
 
@@ -10,8 +12,11 @@ import { SocialLive } from "./live";
  * in the order the lines were added.
  */
 function setup() {
-  const { db, layer } = makeTestDatabase();
-  return { db, layer: SocialLive.pipe(Layer.provide(layer)) };
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: SocialLive.pipe(Layer.provide(base)), activityLayer };
 }
 
 function run<A>(
@@ -132,4 +137,31 @@ describe("SocialService", () => {
       "WhatsApp",
     ]);
   });
+
+  test("create, edit, no-op and delete emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (social) =>
+      Effect.gen(function* () {
+        const id = yield* social.add({ name: "Instagram", value: "@warung" });
+        yield* social.set.info(id, { name: "Instagram", value: "@baru" });
+        yield* social.set.info(id, { name: "Instagram", value: "@baru" });
+        yield* social.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "social.create",
+      "social.update",
+      "social.delete",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Instagram", value: "@warung" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { value: { from: "@warung", to: "@baru" } },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Instagram", value: "@baru" });
+  });
+
 });

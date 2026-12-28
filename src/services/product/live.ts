@@ -1,5 +1,6 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import {
+  isPublished,
   PRODUCT_FLAG_UNPUBLISHED,
   ProductDuplicateCode,
   ProductError,
@@ -26,8 +27,15 @@ import { log } from "~/lib/log";
 import { generateId } from "~/lib/random";
 import { validateProductInput } from "./validate-input";
 import { captureSyncTrigger } from "../sync/trigger";
-import { rebuildStockStatements } from "../sync/sql";
-import { adjustStatements, consumeStatements, receiveStatements, type StockLot } from "./stock-sql";
+import { journalCapitalSql, rebuildStockStatements } from "../sync/sql";
+import { ActivityService, type ActivityInput } from "../activity";
+import {
+  adjustStatements,
+  consumeStatements,
+  receivePortion,
+  receiveStatements,
+  type StockLot,
+} from "./stock-sql";
 
 type ProductRow = {
   product_id: string;
@@ -36,6 +44,18 @@ type ProductRow = {
   product_flag: number;
   product_updated_at: number;
   product_sync_at: number | null;
+};
+
+type ProductHeaderRow = {
+  product_name: string;
+  product_note: string;
+  product_flag: number;
+};
+
+type ImageNameRow = {
+  image_id: string;
+  image_name: string;
+  image_order: number;
 };
 
 type ListingRow = {
@@ -501,9 +521,161 @@ export const ProductLive = Layer.effect(
     // The same gate `ImageService` exposes, taken directly: this service already
     // holds the database, and a gallery row going away has to free its file.
     const images = releaseWith(db);
+    const activity = yield* ActivityService;
 
     const productsRef = yield* SubscriptionRef.make<ProductState[]>([]);
     let loaded = false;
+
+    function productHeader(id: string): Effect.Effect<ProductHeaderRow | null, ProductError> {
+      return db
+        .selectMany<ProductHeaderRow>(
+          `SELECT product_name, product_note, product_flag FROM products
+           WHERE product_id = $1 AND product_deleted_at IS NULL`,
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows[0] ?? null),
+        );
+    }
+
+    function productLabel(id: string): Effect.Effect<string, ProductError> {
+      return productHeader(id).pipe(Effect.map((header) => header?.product_name ?? id));
+    }
+
+    /** Resolve ids to category names; unknown ids fall back to the id itself. */
+    function categoryNames(ids: readonly string[]): Effect.Effect<string[], ProductError> {
+      return Effect.gen(function* () {
+        const wanted = [...new Set(ids)];
+        if (wanted.length === 0) return [];
+        const placeholders = wanted.map((_, index) => `$${index + 1}`).join(", ");
+        const rows = yield* db
+          .selectMany<{ category_id: string; category_name: string }>(
+            `SELECT category_id, category_name FROM categories WHERE category_id IN (${placeholders})`,
+            wanted,
+          )
+          .pipe(Effect.mapError(dbErrorToProductError));
+        const names = new Map(rows.map((row) => [row.category_id, row.category_name]));
+        return wanted.map((id) => names.get(id) ?? id);
+      });
+    }
+
+    function liveImages(productId: string): Effect.Effect<ImageNameRow[], ProductError> {
+      return db
+        .selectMany<ImageNameRow>(
+          `SELECT image_id, image_name, image_order FROM images
+           WHERE product_id = $1 AND image_deleted_at IS NULL
+           ORDER BY image_order ASC, rowid ASC`,
+          [productId],
+        )
+        .pipe(Effect.mapError(dbErrorToProductError));
+    }
+
+    function latestStockNote(stockId: string): Effect.Effect<string, ProductError> {
+      return db
+        .selectMany<{ product_event_note: string }>(
+          `SELECT product_event_note FROM product_events
+           WHERE stock_id = $1 AND product_event_deleted_at IS NULL
+           ORDER BY product_event_created_at DESC, rowid DESC LIMIT 1`,
+          [stockId],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows[0]?.product_event_note ?? ""),
+        );
+    }
+
+    function readListingRow(
+      productId: string,
+      listingId: string,
+    ): Effect.Effect<ListingRow | null, ProductError> {
+      return db
+        .selectMany<ListingRow>(
+          `SELECT listing_id, product_id, listing_name, listing_price, listing_unit,
+                  listing_kind, listing_code, listing_updated_at, listing_sync_at
+             FROM listings
+            WHERE product_id = $1 AND listing_id = $2 AND listing_deleted_at IS NULL`,
+          [productId, listingId],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows[0] ?? null),
+        );
+    }
+
+    function readPropertyRow(
+      productId: string,
+      propertyId: string,
+    ): Effect.Effect<PropertyRow | null, ProductError> {
+      return db
+        .selectMany<PropertyRow>(
+          `SELECT property_id, product_id, property_key, property_value,
+                  property_updated_at, property_sync_at
+             FROM properties
+            WHERE product_id = $1 AND property_id = $2 AND property_deleted_at IS NULL`,
+          [productId, propertyId],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows[0] ?? null),
+        );
+    }
+
+    function readProductNameRow(
+      productId: string,
+      productNameId: string,
+    ): Effect.Effect<ProductNameRow | null, ProductError> {
+      return db
+        .selectMany<ProductNameRow>(
+          `SELECT product_name_id, product_id, product_name_value,
+                  product_name_updated_at, product_name_sync_at
+             FROM product_names
+            WHERE product_id = $1 AND product_name_id = $2 AND product_name_deleted_at IS NULL`,
+          [productId, productNameId],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows[0] ?? null),
+        );
+    }
+
+    /** The journal fold's projection for one product, read without writing it. */
+    function projectedStocks(productId: string): Effect.Effect<Stock[], ProductError> {
+      return db
+        .selectMany<StockRow>(
+          `SELECT
+              e.stock_id, e.product_id,
+              (SELECT SUM(v.product_event_value) FROM product_events v
+                WHERE v.stock_id = e.stock_id AND v.product_event_deleted_at IS NULL) AS stock_value,
+              ${journalCapitalSql("e.stock_id", "e.product_event_capital")} AS stock_capital,
+              (SELECT MIN(m.product_event_created_at) FROM product_events m WHERE m.stock_id = e.stock_id) AS stock_created_at,
+              (SELECT MAX(m.product_event_created_at) FROM product_events m WHERE m.stock_id = e.stock_id) AS stock_updated_at
+            FROM product_events e
+            WHERE e.stock_id IS NOT NULL
+              AND e.product_id = $1
+              AND e.product_event_deleted_at IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM stocks retired
+                WHERE retired.stock_id = e.stock_id AND retired.stock_deleted_at IS NOT NULL
+              )
+              AND EXISTS (SELECT 1 FROM products p WHERE p.product_id = e.product_id)
+              AND NOT EXISTS (
+                SELECT 1 FROM product_events n
+                WHERE n.stock_id = e.stock_id
+                  AND n.product_event_deleted_at IS NULL
+                  AND (
+                    n.product_event_created_at > e.product_event_created_at
+                    OR (n.product_event_created_at = e.product_event_created_at
+                        AND n.product_event_id > e.product_event_id)
+                  )
+              )`,
+          [productId],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToProductError),
+          Effect.map((rows) => rows.map(rowToStock)),
+        );
+    }
 
     function loadAll(): Effect.Effect<ProductState[], ProductError> {
       return Effect.gen(function* () {
@@ -832,14 +1004,24 @@ export const ProductLive = Layer.effect(
       });
     }
 
-    function commit(statements: Statement[]): Effect.Effect<void, ProductError> {
+    function commit(
+      statements: Statement[],
+      activityInput?: ActivityInput,
+    ): Effect.Effect<void, ProductError> {
       // Every mutation of this service goes through here, so this is also the one
       // place the live sync triggers can hear about it (`notifySync`) — a screen
       // added later cannot forget to announce its write. The announcement waits
       // for the commit: a failed write must not start a cycle about itself.
-      return db
-        .transaction(statements)
-        .pipe(Effect.mapError(dbErrorToProductError), Effect.zipRight(notify("product")));
+      return Effect.gen(function* () {
+        if (activityInput === undefined) {
+          yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToProductError));
+        } else {
+          yield* activity
+            .tx(statements, activityInput)
+            .pipe(Effect.mapError(dbErrorToProductError));
+        }
+        yield* notify("product");
+      });
     }
 
     /**
@@ -987,6 +1169,7 @@ export const ProductLive = Layer.effect(
 
           const productId = generateId();
           const now = Date.now();
+          const categories = yield* categoryNames(input.categoryIds ?? []);
 
           // A code this device already uses on another product is refused here,
           // before the write: `migration-56` dropped the unique index so a pull
@@ -1024,7 +1207,32 @@ export const ProductLive = Layer.effect(
             statements.push(categoryLinkInsert(productId, categoryId, now));
           }
 
-          yield* commit(statements);
+          const totalStock = input.stocks.reduce((sum, stock) => sum + stock.value, 0);
+          const capitalValue = input.stocks.reduce(
+            (sum, stock) => sum + stock.value * stock.capital,
+            0,
+          );
+          const stock =
+            totalStock > 0
+              ? { value: totalStock, capital: capitalValue / totalStock }
+              : { value: 0, capital: input.stocks[0]?.capital ?? 0 };
+          yield* commit(statements, {
+            action: "product.create",
+            entity: "product",
+            entityId: productId,
+            entityLabel: input.name,
+            detail: {
+              name: input.name,
+              note: input.note,
+              listings: input.listings.map((listing) => ({
+                name: listing.name,
+                price: listing.price,
+                unit: listing.unit,
+              })),
+              stock,
+              categories,
+            },
+          });
           yield* hydrateMany([productId]);
           return productId;
         });
@@ -1032,36 +1240,73 @@ export const ProductLive = Layer.effect(
       set: {
         info(id, info) {
           return Effect.gen(function* () {
+            yield* ensureLoaded();
+            const states = yield* SubscriptionRef.get(productsRef);
+            const before = states.find((state) => state.id === id);
+            const changes: Record<string, { from: string; to: string }> = {};
+            if (before !== undefined && before.name !== info.name) {
+              changes.name = { from: before.name, to: info.name };
+            }
+            if (before !== undefined && before.note !== info.note) {
+              changes.note = { from: before.note, to: info.note };
+            }
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE products SET
-                    product_name = $1, product_note = $2,
-                    product_updated_at = max($3, product_updated_at + 1), product_sync_at = NULL
-                  WHERE product_id = $4`,
-                bindings: [info.name, info.note, now, id],
-              },
-            ]);
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE products SET
+                      product_name = $1, product_note = $2,
+                      product_updated_at = max($3, product_updated_at + 1), product_sync_at = NULL
+                    WHERE product_id = $4`,
+                  bindings: [info.name, info.note, now, id],
+                },
+              ],
+              before !== undefined && Object.keys(changes).length > 0
+                ? {
+                    action: "product.update",
+                    entity: "product",
+                    entityId: id,
+                    entityLabel: before.name,
+                    detail: { changes },
+                  }
+                : undefined,
+            );
             yield* hydrateMany([id]);
           });
         },
         publish(id, published) {
           return Effect.gen(function* () {
+            yield* ensureLoaded();
+            const states = yield* SubscriptionRef.get(productsRef);
+            const before = states.find((state) => state.id === id);
             const now = Date.now();
             // Masked, not assigned: another meaning may share `product_flag`
             // later, and publishing must not clear its bits.
             const next = published
               ? `product_flag & ~${PRODUCT_FLAG_UNPUBLISHED}`
               : `product_flag | ${PRODUCT_FLAG_UNPUBLISHED}`;
-            yield* commit([
-              {
-                sql: `UPDATE products SET
-                    product_flag = ${next},
-                    product_updated_at = max($1, product_updated_at + 1), product_sync_at = NULL
-                  WHERE product_id = $2`,
-                bindings: [now, id],
-              },
-            ]);
+            const changed =
+              before !== undefined && isPublished({ flag: before.flag }) !== published;
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE products SET
+                      product_flag = ${next},
+                      product_updated_at = max($1, product_updated_at + 1), product_sync_at = NULL
+                    WHERE product_id = $2`,
+                  bindings: [now, id],
+                },
+              ],
+              changed && before !== undefined
+                ? {
+                    action: "product.publish",
+                    entity: "product",
+                    entityId: id,
+                    entityLabel: before.name,
+                    detail: { published },
+                  }
+                : undefined,
+            );
             yield* hydrateMany([id]);
           });
         },
@@ -1100,7 +1345,15 @@ export const ProductLive = Layer.effect(
             }
             if (statements.length === 0) return;
 
-            yield* commit(statements);
+            const fromNames = yield* categoryNames(state.links.map((link) => link.categoryId));
+            const toNames = yield* categoryNames([...desired]);
+            yield* commit(statements, {
+              action: "product.categories_update",
+              entity: "product",
+              entityId: id,
+              entityLabel: state.name,
+              detail: { from: fromNames, to: toNames },
+            });
             yield* hydrateMany([id]);
           });
         },
@@ -1112,9 +1365,23 @@ export const ProductLive = Layer.effect(
                 return yield* Effect.fail(new ProductDuplicateCode({ value: code }));
               }
 
+              const label = yield* productLabel(productId);
               const listingId = generateId();
               const now = Date.now();
-              yield* commit([listingInsert(productId, listingId, input, now)]);
+              yield* commit([listingInsert(productId, listingId, input, now)], {
+                action: "product.listing_add",
+                entity: "product",
+                entityId: productId,
+                entityLabel: label,
+                detail: {
+                  listingId,
+                  name: input.name,
+                  price: input.price,
+                  unit: input.unit,
+                  kind: input.kind,
+                  code,
+                },
+              });
               yield* hydrateMany([productId]);
               return listingId;
             });
@@ -1126,23 +1393,71 @@ export const ProductLive = Layer.effect(
                 return yield* Effect.fail(new ProductDuplicateCode({ value: code }));
               }
 
+              const before = yield* readListingRow(productId, listingId);
+              const changes: Record<string, { from: unknown; to: unknown }> = {};
+              if (before !== null) {
+                if (before.listing_name !== input.name) {
+                  changes.name = { from: before.listing_name, to: input.name };
+                }
+                if (before.listing_price !== input.price) {
+                  changes.price = { from: before.listing_price, to: input.price };
+                }
+                if (before.listing_unit !== input.unit) {
+                  changes.unit = { from: before.listing_unit, to: input.unit };
+                }
+                if (before.listing_kind !== input.kind) {
+                  changes.kind = { from: before.listing_kind, to: input.kind };
+                }
+                if (before.listing_code !== code) {
+                  changes.code = { from: before.listing_code, to: code };
+                }
+              }
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([listingUpdate(input, listingId, now)]);
+              yield* commit(
+                [listingUpdate(input, listingId, now)],
+                before !== null && Object.keys(changes).length > 0
+                  ? {
+                      action: "product.listing_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: { listingId, name: input.name, changes },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
           remove(productId, listingId) {
             return Effect.gen(function* () {
+              const before = yield* readListingRow(productId, listingId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE listings SET
-                      listing_deleted_at = max($1, listing_updated_at + 1),
-                      listing_updated_at = max($1, listing_updated_at + 1), listing_sync_at = NULL
-                    WHERE listing_id = $2`,
-                  bindings: [now, listingId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE listings SET
+                        listing_deleted_at = max($1, listing_updated_at + 1),
+                        listing_updated_at = max($1, listing_updated_at + 1), listing_sync_at = NULL
+                      WHERE listing_id = $2`,
+                    bindings: [now, listingId],
+                  },
+                ],
+                before !== null
+                  ? {
+                      action: "product.listing_remove",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        listingId,
+                        name: before.listing_name,
+                        price: before.listing_price,
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
@@ -1156,9 +1471,16 @@ export const ProductLive = Layer.effect(
                 );
               }
 
+              const label = yield* productLabel(productId);
               const propertyId = generateId();
               const now = Date.now();
-              yield* commit([propertyInsert(productId, propertyId, input, now)]);
+              yield* commit([propertyInsert(productId, propertyId, input, now)], {
+                action: "product.property_add",
+                entity: "product",
+                entityId: productId,
+                entityLabel: label,
+                detail: { propertyId, key: input.key, value: input.value },
+              });
               yield* hydrateMany([productId]);
               return propertyId;
             });
@@ -1171,31 +1493,70 @@ export const ProductLive = Layer.effect(
                 );
               }
 
+              const before = yield* readPropertyRow(productId, propertyId);
+              const changes: Record<string, { from: unknown; to: unknown }> = {};
+              if (before !== null) {
+                if (before.property_key !== input.key) {
+                  changes.key = { from: before.property_key, to: input.key };
+                }
+                if (before.property_value !== input.value) {
+                  changes.value = { from: before.property_value, to: input.value };
+                }
+              }
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE properties SET
-                      property_key = $1, property_value = $2,
-                      property_updated_at = max($3, property_updated_at + 1), property_sync_at = NULL
-                    WHERE property_id = $4`,
-                  bindings: [input.key, input.value, now, propertyId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE properties SET
+                        property_key = $1, property_value = $2,
+                        property_updated_at = max($3, property_updated_at + 1), property_sync_at = NULL
+                      WHERE property_id = $4`,
+                    bindings: [input.key, input.value, now, propertyId],
+                  },
+                ],
+                before !== null && Object.keys(changes).length > 0
+                  ? {
+                      action: "product.property_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: { propertyId, changes },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
           remove(productId, propertyId) {
             return Effect.gen(function* () {
+              const before = yield* readPropertyRow(productId, propertyId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE properties SET
-                      property_deleted_at = max($1, property_updated_at + 1),
-                      property_updated_at = max($1, property_updated_at + 1), property_sync_at = NULL
-                    WHERE property_id = $2`,
-                  bindings: [now, propertyId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE properties SET
+                        property_deleted_at = max($1, property_updated_at + 1),
+                        property_updated_at = max($1, property_updated_at + 1), property_sync_at = NULL
+                      WHERE property_id = $2`,
+                    bindings: [now, propertyId],
+                  },
+                ],
+                before !== null
+                  ? {
+                      action: "product.property_remove",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        propertyId,
+                        key: before.property_key,
+                        value: before.property_value,
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
@@ -1209,9 +1570,16 @@ export const ProductLive = Layer.effect(
                 );
               }
 
+              const label = yield* productLabel(productId);
               const productNameId = generateId();
               const now = Date.now();
-              yield* commit([productNameInsert(productId, productNameId, input, now)]);
+              yield* commit([productNameInsert(productId, productNameId, input, now)], {
+                action: "product.alias_add",
+                entity: "product",
+                entityId: productId,
+                entityLabel: label,
+                detail: { productNameId, value: input.value },
+              });
               yield* hydrateMany([productId]);
               return productNameId;
             });
@@ -1224,31 +1592,62 @@ export const ProductLive = Layer.effect(
                 );
               }
 
+              const before = yield* readProductNameRow(productId, productNameId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE product_names SET
-                      product_name_value = $1,
-                      product_name_updated_at = max($2, product_name_updated_at + 1), product_name_sync_at = NULL
-                    WHERE product_name_id = $3`,
-                  bindings: [input.value, now, productNameId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE product_names SET
+                        product_name_value = $1,
+                        product_name_updated_at = max($2, product_name_updated_at + 1), product_name_sync_at = NULL
+                      WHERE product_name_id = $3`,
+                    bindings: [input.value, now, productNameId],
+                  },
+                ],
+                before !== null && before.product_name_value !== input.value
+                  ? {
+                      action: "product.alias_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        productNameId,
+                        changes: {
+                          value: { from: before.product_name_value, to: input.value },
+                        },
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
           remove(productId, productNameId) {
             return Effect.gen(function* () {
+              const before = yield* readProductNameRow(productId, productNameId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE product_names SET
-                      product_name_deleted_at = max($1, product_name_updated_at + 1),
-                      product_name_updated_at = max($1, product_name_updated_at + 1), product_name_sync_at = NULL
-                    WHERE product_name_id = $2`,
-                  bindings: [now, productNameId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE product_names SET
+                        product_name_deleted_at = max($1, product_name_updated_at + 1),
+                        product_name_updated_at = max($1, product_name_updated_at + 1), product_name_sync_at = NULL
+                      WHERE product_name_id = $2`,
+                    bindings: [now, productNameId],
+                  },
+                ],
+                before !== null
+                  ? {
+                      action: "product.alias_remove",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: { productNameId, value: before.product_name_value },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
@@ -1256,34 +1655,51 @@ export const ProductLive = Layer.effect(
         image: {
           add(productId, input: ImageInput) {
             return Effect.gen(function* () {
+              const before = yield* liveImages(productId);
+              const label = yield* productLabel(productId);
               const imageId = generateId();
               const now = Date.now();
-              yield* commit([
+              yield* commit(
+                [
+                  {
+                    // The row's clock and `image_blob_version` are the same `now`:
+                    // this write is what produces the bytes, so the file the caller
+                    // saves next belongs to this version (§8.7.1). `image_blob_sha256`
+                    // stays NULL until the server answers an upload with the digest it
+                    // computed, and `image_blob_sync_at` stays NULL until then too.
+                    sql: `INSERT INTO images (
+                        image_id, image_order, image_name, image_mime, product_id,
+                        image_updated_at, image_sync_at, image_deleted_at,
+                        image_blob_version, image_blob_sha256, image_blob_sync_at
+                      ) VALUES (
+                        $1,
+                        (SELECT COALESCE(MAX(image_order), -1) + 1 FROM images
+                          WHERE product_id = $2 AND image_deleted_at IS NULL),
+                        $3, $4, $2, $5, NULL, NULL, $5, NULL, NULL
+                      )`,
+                    bindings: [imageId, productId, input.name, input.mime, now],
+                  },
+                ],
                 {
-                  // The row's clock and `image_blob_version` are the same `now`:
-                  // this write is what produces the bytes, so the file the caller
-                  // saves next belongs to this version (§8.7.1). `image_blob_sha256`
-                  // stays NULL until the server answers an upload with the digest it
-                  // computed, and `image_blob_sync_at` stays NULL until then too.
-                  sql: `INSERT INTO images (
-                      image_id, image_order, image_name, image_mime, product_id,
-                      image_updated_at, image_sync_at, image_deleted_at,
-                      image_blob_version, image_blob_sha256, image_blob_sync_at
-                    ) VALUES (
-                      $1,
-                      (SELECT COALESCE(MAX(image_order), -1) + 1 FROM images
-                        WHERE product_id = $2 AND image_deleted_at IS NULL),
-                      $3, $4, $2, $5, NULL, NULL, $5, NULL, NULL
-                    )`,
-                  bindings: [imageId, productId, input.name, input.mime, now],
+                  action: "product.image_update",
+                  entity: "product",
+                  entityId: productId,
+                  entityLabel: label,
+                  detail: {
+                    added: [input.name],
+                    removed: [],
+                    count: before.length + 1,
+                  },
                 },
-              ]);
+              );
               yield* hydrateMany([productId]);
               return imageId;
             });
           },
           commit(productId, order, drafts) {
             return Effect.gen(function* () {
+              const before = yield* liveImages(productId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
               const pending = new Map(drafts.map((draft) => [draft.id, draft]));
               const statements: Statement[] = order.map((imageId, index) => {
@@ -1316,30 +1732,74 @@ export const ProductLive = Layer.effect(
                   bindings: [index, now, imageId, productId],
                 };
               });
-              yield* commit(statements);
+              const added = order
+                .map((imageId) => pending.get(imageId))
+                .filter((draft): draft is NonNullable<typeof draft> => draft !== undefined)
+                .map((draft) => draft.name);
+              const beforeIds = before.map((row) => row.image_id);
+              const orderChanged =
+                beforeIds.length !== order.length ||
+                beforeIds.some((id, index) => id !== order[index]);
+              yield* commit(
+                statements,
+                added.length > 0 || orderChanged
+                  ? {
+                      action: "product.image_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        added,
+                        removed: [],
+                        order,
+                        count: before.length + added.length,
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
           remove(productId, imageId) {
             return Effect.gen(function* () {
+              const before = yield* liveImages(productId);
+              const target = before.find((row) => row.image_id === imageId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
               // The blob columns are left alone: a deleted row is neither uploaded
               // nor downloaded (§8.7.1), and the file stays on disk so a restored
               // row brings its picture back with it.
-              yield* commit([
-                {
-                  sql: `UPDATE images SET
-                      image_deleted_at = max($1, image_updated_at + 1),
-                      image_updated_at = max($1, image_updated_at + 1), image_sync_at = NULL
-                    WHERE image_id = $2`,
-                  bindings: [now, imageId],
-                },
-              ]);
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE images SET
+                        image_deleted_at = max($1, image_updated_at + 1),
+                        image_updated_at = max($1, image_updated_at + 1), image_sync_at = NULL
+                      WHERE image_id = $2`,
+                    bindings: [now, imageId],
+                  },
+                ],
+                target !== undefined
+                  ? {
+                      action: "product.image_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        added: [],
+                        removed: [target.image_name],
+                        count: Math.max(0, before.length - 1),
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
           reorder(productId, imageIds) {
             return Effect.gen(function* () {
+              const before = yield* liveImages(productId);
+              const label = yield* productLabel(productId);
               const now = Date.now();
               const statements: Statement[] = imageIds.map((imageId, index) => ({
                 // Same rule as `commit`'s renumbering above: the picture did not
@@ -1354,7 +1814,27 @@ export const ProductLive = Layer.effect(
                   WHERE image_id = $3`,
                 bindings: [index, now, imageId],
               }));
-              yield* commit(statements);
+              const beforeIds = before.map((row) => row.image_id);
+              const orderChanged =
+                beforeIds.length !== imageIds.length ||
+                beforeIds.some((id, index) => id !== imageIds[index]);
+              yield* commit(
+                statements,
+                orderChanged
+                  ? {
+                      action: "product.image_update",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: label,
+                      detail: {
+                        added: [],
+                        removed: [],
+                        order: imageIds,
+                        count: before.length,
+                      },
+                    }
+                  : undefined,
+              );
               yield* hydrateMany([productId]);
             });
           },
@@ -1363,7 +1843,22 @@ export const ProductLive = Layer.effect(
       stock: {
         receive(productId, input) {
           return Effect.gen(function* () {
-            yield* commit(receiveStatements(productId, input, Date.now()));
+            yield* ensureLoaded();
+            const states = yield* SubscriptionRef.get(productsRef);
+            const label = states.find((state) => state.id === productId)?.name ?? productId;
+            const now = Date.now();
+            const received = receivePortion(productId, input, now);
+            yield* commit(received.statements, {
+              action: "product.stock_receive",
+              entity: "product",
+              entityId: productId,
+              entityLabel: label,
+              detail: {
+                stockId: received.stockId,
+                value: input.value,
+                capital: input.capital,
+              },
+            });
             yield* hydrateMany([productId]);
           });
         },
@@ -1380,17 +1875,27 @@ export const ProductLive = Layer.effect(
               value: lot.value,
               capital: lot.capital,
             }));
-            const { statements, shortage } = consumeStatements(
-              productId,
-              lots,
-              input.value,
-              Date.now(),
-              input.note ?? "",
-            );
-            if (shortage > 0) {
+            const note = input.note ?? "";
+            const consumed = consumeStatements(productId, lots, input.value, Date.now(), note);
+            if (consumed.shortage > 0) {
               return yield* Effect.fail(new ProductError({ message: "Stok tidak mencukupi" }));
             }
-            yield* commit(statements);
+            yield* commit(
+              consumed.statements,
+              consumed.statements.length > 0
+                ? {
+                    action: "product.stock_consume",
+                    entity: "product",
+                    entityId: productId,
+                    entityLabel: state.name,
+                    detail: {
+                      stockId: consumed.portions[0]?.stockId ?? null,
+                      value: input.value,
+                      note,
+                    },
+                  }
+                : undefined,
+            );
             yield* hydrateMany([productId]);
           });
         },
@@ -1406,14 +1911,37 @@ export const ProductLive = Layer.effect(
             if (lot === undefined) {
               return yield* Effect.fail(new ProductError({ message: "Lot tidak ditemukan" }));
             }
+            const changes: Record<string, unknown> = {};
+            if (lot.value !== input.value) {
+              changes.value = { from: lot.value, to: input.value };
+            }
+            if (lot.capital !== input.capital) {
+              changes.capital = { from: lot.capital, to: input.capital };
+            }
+            const note = input.note ?? "";
+            if (note !== "") {
+              const previousNote = yield* latestStockNote(stockId);
+              if (previousNote !== note) {
+                changes.note = { from: previousNote, to: note };
+              }
+            }
             yield* commit(
               adjustStatements(
                 productId,
                 { id: lot.id, value: lot.value, capital: lot.capital },
                 input,
                 Date.now(),
-                input.note ?? "",
+                note,
               ),
+              Object.keys(changes).length > 0
+                ? {
+                    action: "product.stock_adjust",
+                    entity: "product",
+                    entityId: productId,
+                    entityLabel: state.name,
+                    detail: { stockId, changes },
+                  }
+                : undefined,
             );
             yield* hydrateMany([productId]);
           });
@@ -1441,18 +1969,23 @@ export const ProductLive = Layer.effect(
               );
             }
             const now = Date.now();
-            yield* db
-              .transaction([
+            yield* activity
+              .execute(
+                `UPDATE stocks SET
+                    stock_deleted_at = $1,
+                    stock_updated_at = max($1, stock_updated_at + 1)
+                  WHERE stock_id = $2 AND product_id = $3
+                    AND stock_deleted_at IS NULL AND stock_value = 0`,
+                [now, stockId, productId],
                 {
-                  sql: `UPDATE stocks SET
-                      stock_deleted_at = $1,
-                      stock_updated_at = max($1, stock_updated_at + 1)
-                    WHERE stock_id = $2 AND product_id = $3
-                      AND stock_deleted_at IS NULL AND stock_value = 0`,
-                  bindings: [now, stockId, productId],
+                  action: "product.stock_remove",
+                  entity: "product",
+                  entityId: productId,
+                  entityLabel: state.name,
+                  detail: { stockId, value: lot.value, capital: lot.capital },
                 },
-              ])
-              .pipe(Effect.mapError(dbErrorToProductError));
+              )
+              .pipe(Effect.mapError(dbErrorToProductError), Effect.zipRight(notify("product")));
             yield* hydrateMany([productId]);
           });
         },
@@ -1474,8 +2007,30 @@ export const ProductLive = Layer.effect(
             const before = beforeRows.map(rowToStock);
 
             const statements = rebuildStockStatements([productId]);
+            const projected = yield* projectedStocks(productId);
+            const changedBefore = countStockDrift(before, projected);
+            const journalLots = yield* db
+              .selectMany<{ stock_id: string }>(
+                `SELECT DISTINCT stock_id FROM product_events
+                 WHERE product_id = $1 AND stock_id IS NOT NULL`,
+                [productId],
+              )
+              .pipe(Effect.mapError(dbErrorToProductError));
+            const journalIds = new Set(journalLots.map((row) => row.stock_id));
+            const untouched = before.filter((lot) => !journalIds.has(lot.id)).length;
             if (statements.length > 0) {
-              yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToProductError));
+              yield* commit(
+                statements,
+                changedBefore > 0
+                  ? {
+                      action: "product.stock_recalc",
+                      entity: "product",
+                      entityId: productId,
+                      entityLabel: current.name,
+                      detail: { changed: changedBefore, total: projected.length + untouched },
+                    }
+                  : undefined,
+              );
             }
             yield* hydrateMany([productId]);
 
@@ -1545,18 +2100,36 @@ export const ProductLive = Layer.effect(
               [id],
             )
             .pipe(Effect.mapError(dbErrorToProductError));
-          yield* commit([
-            {
-              sql: `UPDATE products SET
-                  product_deleted_at = max($1, product_updated_at + 1),
-                  product_updated_at = max($1, product_updated_at + 1), product_sync_at = NULL
-                WHERE product_id = $2`,
-              bindings: [now, id],
-            },
-            // §6.2: the server has no cascade, so the deleting device sends the
-            // child tombstones in the same push batch.
-            ...childTombstones(id, now),
-          ]);
+          yield* ensureLoaded();
+          const currentStates = yield* SubscriptionRef.get(productsRef);
+          const header = currentStates.find((state) => state.id === id);
+          yield* commit(
+            [
+              {
+                sql: `UPDATE products SET
+                    product_deleted_at = max($1, product_updated_at + 1),
+                    product_updated_at = max($1, product_updated_at + 1), product_sync_at = NULL
+                  WHERE product_id = $2`,
+                bindings: [now, id],
+              },
+              // §6.2: the server has no cascade, so the deleting device sends the
+              // child tombstones in the same push batch.
+              ...childTombstones(id, now),
+            ],
+            header !== undefined
+              ? {
+                  action: "product.delete",
+                  entity: "product",
+                  entityId: id,
+                  entityLabel: header.name,
+                  detail: {
+                    name: header.name,
+                    listings: header.listings.length,
+                    lots: header.stocks.length,
+                  },
+                }
+              : undefined,
+          );
           // A name another row still shows — a picture copied into a cart or kept
           // by a record — survives: `release` is a count, not an unlink.
           yield* Effect.forEach(

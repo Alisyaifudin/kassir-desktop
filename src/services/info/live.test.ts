@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
+import { makeTestDatabase } from "../db/test-support";
 import { makeTestStore } from "../store/test-support";
 import { InfoService, type Info } from ".";
 import { InfoLive } from "./live";
@@ -11,8 +13,15 @@ import { InfoLive } from "./live";
  * edited by hand) must still produce a printable header.
  */
 function setup(seed: Record<string, unknown> = {}) {
+  const { db, layer: dbLayer } = makeTestDatabase();
   const store = makeTestStore(seed);
-  return { entries: store.entries, layer: InfoLive.pipe(Layer.provide(store.layer)) };
+  const hidden = Layer.mergeAll(dbLayer, store.layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  return {
+    db,
+    entries: store.entries,
+    layer: InfoLive.pipe(Layer.provide(Layer.mergeAll(store.layer, activityLayer))),
+  };
 }
 
 function run<A>(
@@ -112,4 +121,41 @@ describe("InfoService", () => {
     expect(head._tag).toBe("Some");
     if (head._tag === "Some") expect(head.value.name).toBe("Warung Bu Tini");
   });
+
+  test("saving a changed shop logs setting.shop_update and a no-op save logs nothing", async () => {
+    const { db, layer } = setup();
+    const saved: Info = {
+      name: "Warung Bu Tini",
+      owner: "Bu Tini",
+      address: "",
+      footer: "",
+      header: "",
+      showCashier: false,
+    };
+    await run(layer, (info) =>
+      Effect.gen(function* () {
+        yield* info.set(saved);
+        yield* info.set(saved);
+        yield* info.set({ ...saved, address: "Jl. Merdeka 1" });
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "setting.shop_update",
+      "setting.shop_update",
+    ]);
+    expect(JSON.parse(rows[0]!.detail)).toMatchObject({
+      changes: {
+        name: { from: "Toko", to: "Warung Bu Tini" },
+        owner: { from: "", to: "Bu Tini" },
+      },
+    });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: { address: { from: "", to: "Jl. Merdeka 1" } },
+    });
+  });
+
 });

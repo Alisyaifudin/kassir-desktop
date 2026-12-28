@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProductImport } from "./util-validate-product";
-import { Effect, Fiber } from "effect";
+import { Effect, Either, Fiber } from "effect";
 import { toast } from "sonner";
 import { describeUpload, notifyUpload } from "~/lib/upload";
 import { service } from "~/services";
@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { X } from "lucide-react";
 import { Show } from "~/components/Show";
 import { SkippedItems, type Skipped } from "../z-Skipped";
+import { recordActivity } from "../../util-activity";
 
 export function Selected({
   onRemove,
@@ -54,29 +55,44 @@ export function Selected({
       // the rest of the file. The skips are collected locally so the final
       // message can count them without waiting for a state flush.
       const skippedRows: Skipped[] = [];
-      for (const [index, product] of data.products.entries()) {
-        yield* service.product.add(product).pipe(
-          Effect.catchTags({
-            ProductDuplicateCode: ({ value }) =>
-              Effect.sync(() => {
-                skippedRows.push({
-                  key: `${index}`,
-                  name: product.name,
-                  reason: `kode ${value} sudah dipakai`,
-                });
-              }),
-            ProductError: ({ message }) =>
-              Effect.sync(() => {
-                skippedRows.push({ key: `${index}`, name: product.name, reason: message });
-              }),
-          }),
-        );
-        setProgress(index + 1);
-      }
+      let imported = 0;
+      let skipped = 0;
+      let failed = 0;
+      yield* service.activity.suppress(
+        Effect.gen(function* () {
+          for (const [index, product] of data.products.entries()) {
+            const result = yield* service.product.add(product).pipe(Effect.either);
+            if (Either.isRight(result)) {
+              imported += 1;
+            } else if (result.left._tag === "ProductDuplicateCode") {
+              skipped += 1;
+              skippedRows.push({
+                key: `${index}`,
+                name: product.name,
+                reason: `kode ${result.left.value} sudah dipakai`,
+              });
+            } else {
+              failed += 1;
+              skippedRows.push({
+                key: `${index}`,
+                name: product.name,
+                reason: result.left.message,
+              });
+            }
+            setProgress(index + 1);
+          }
+        }),
+      );
+      yield* recordActivity({
+        action: "data.import",
+        entity: "data",
+        entityLabel: "Produk",
+        detail: { kind: "product", imported, skipped, failed, file: data.name },
+      });
       setSkipped(skippedRows);
       notifyUpload(
         describeUpload({
-          written: data.products.length - skippedRows.length,
+          written: imported,
           skipped: skippedRows.length,
           noun: "produk",
         }),

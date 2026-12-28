@@ -7,6 +7,7 @@ import { service } from "~/services";
 import { getDefaultInterval } from "./util-default-date-interval";
 import { messageOf, saveJson } from "./util-file";
 import { toRecordImport } from "./util-record-export";
+import { recordActivity } from "../util-activity";
 
 export function useRecord() {
   const defaultInterval = useMemo(() => getDefaultInterval(), []);
@@ -50,6 +51,15 @@ function program({ start, end }: { start: number; end: number }) {
     const full = yield* Effect.forEach(records, (record) => service.record.get.byId(record.id), {
       concurrency: 8,
     });
-    return yield* saveJson(`record_${start}_${end}.json`, full.map(toRecordImport));
+    const saved = yield* saveJson(`record_${start}_${end}.json`, full.map(toRecordImport));
+    if (saved !== null) {
+      yield* recordActivity({
+        action: "data.export",
+        entity: "data",
+        entityLabel: "Riwayat",
+        detail: { kind: "record", count: full.length, from: start, to: end },
+      });
+    }
+    return saved;
   });
 }

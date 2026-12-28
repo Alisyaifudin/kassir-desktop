@@ -24,6 +24,7 @@ import type { DbError, Statement } from "../db";
 import { DatabaseService } from "../db";
 import { NotFound } from "~/lib/effect-error";
 import { ProductService } from "../product";
+import { ActivityService, type ActivityInput } from "../activity";
 import { releaseWith } from "../image/live";
 import { roundToFix } from "./round";
 import { insertDiscounts, insertMethod, insertPortion, insertRecordStatement } from "./sql/insert";
@@ -45,6 +46,7 @@ import { allocateCapital } from "./capital";
 import { validateRecordLine, validateRecordPortion } from "./validate-line";
 import { captureSyncTrigger } from "../sync/trigger";
 import { log } from "~/lib/log";
+import { rupiah } from "~/lib/record-money";
 
 type SummaryRow = {
   mode: RecordMode;
@@ -342,6 +344,30 @@ const SELECT_LISTING_HISTORY = `
 
 function dbErrorToRecordError(error: DbError): RecordError {
   return new RecordError({ message: error.message });
+}
+
+/**
+ * The readable snapshot the activity log shows for a record. Convention:
+ * `Penjualan Rp 45.000` (incoming), `Pembelian Rp 45.000` (outcoming), or
+ * `Penyesuaian Rp 5.000` for a flagged adjustment. Total is rounded with the
+ * record's own `fix`, so the label agrees with the receipt and the detail pane.
+ */
+function recordLabel(
+  mode: RecordMode,
+  total: number,
+  fix: number,
+  adjustment = false,
+): string {
+  const kind = adjustment ? "Penyesuaian" : mode === "incoming" ? "Penjualan" : "Pembelian";
+  return `${kind} ${rupiah(total, fix).replace(/^(-?)Rp/, "$1Rp ")}`;
+}
+
+function recordGrandTotal(row: {
+  record_total: number;
+  record_rounding: number;
+  record_fix: number;
+}): number {
+  return roundToFix(row.record_total + row.record_rounding, row.record_fix);
 }
 
 function rowToMethod(row: MethodRow): RecordMethod {
@@ -659,6 +685,7 @@ export const RecordLive = Layer.effect(
     // requiring the tag would thread an image dependency through every test.
     const images = releaseWith(db);
     const product = yield* ProductService;
+    const activity = yield* ActivityService;
 
     // Bumped after every write so queried pages re-read. Seeded at 0 so a page
     // has a stable key before the first write.
@@ -684,6 +711,30 @@ export const RecordLive = Layer.effect(
           return grouped;
         }),
       );
+    }
+
+    /** Method id → name for the methods a write is about to reference. */
+    function methodNames(
+      ids: readonly string[],
+    ): Effect.Effect<Map<string, string>, RecordError> {
+      return Effect.gen(function* () {
+        const wanted = [...new Set(ids)].filter((id) => id !== "");
+        if (wanted.length === 0) return new Map<string, string>();
+        const placeholders = wanted.map((_, index) => `$${index + 1}`).join(", ");
+        const rows = yield* db
+          .selectMany<{ method_id: string; method_name: string }>(
+            `SELECT method_id, method_name FROM methods WHERE method_id IN (${placeholders})`,
+            wanted,
+          )
+          .pipe(Effect.mapError(dbErrorToRecordError));
+        return new Map(rows.map((row) => [row.method_id, row.method_name]));
+      });
+    }
+
+    function methodsOfRecord(id: string): Effect.Effect<MethodRow[], RecordError> {
+      return db
+        .selectMany<MethodRow>(SELECT_METHODS_FOR("$1"), [id])
+        .pipe(Effect.mapError(dbErrorToRecordError));
     }
 
     function debt(): Effect.Effect<DebtRecord[], RecordError> {
@@ -1048,6 +1099,8 @@ export const RecordLive = Layer.effect(
       product?: boolean;
       customer?: boolean;
       supplier?: boolean;
+      /** When set, the event is written in the same transaction as the statements. */
+      activity?: ActivityInput;
     };
 
     function commit(
@@ -1059,7 +1112,13 @@ export const RecordLive = Layer.effect(
       // `suppliers` row for a typed party. Announce only the groups whose tables
       // this commit actually changed; record itself is always included.
       return Effect.gen(function* () {
-        yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToRecordError));
+        if (extra.activity === undefined) {
+          yield* db.transaction(statements).pipe(Effect.mapError(dbErrorToRecordError));
+        } else {
+          yield* activity
+            .tx(statements, extra.activity)
+            .pipe(Effect.mapError(dbErrorToRecordError));
+        }
         yield* notify("record");
         if (extra.product === true) yield* notify("product");
         if (extra.customer === true) yield* notify("customer");
@@ -1184,7 +1243,18 @@ export const RecordLive = Layer.effect(
 
             statements.push(insertMethod(recordId, input.methodId, total));
 
-            yield* commit(statements);
+            yield* commit(statements, {
+              activity: {
+                action: "record.adjustment",
+                entity: "record",
+                entityId: recordId,
+                entityLabel: recordLabel(input.mode, total, 0, true),
+                detail: {
+                  total,
+                  extras: extras.map((extra) => ({ name: extra.name, value: extra.value })),
+                },
+              },
+            });
             yield* bumpRevision();
             // Nothing moved stock, so the product aggregate stays valid.
             return recordId;
@@ -1992,6 +2062,45 @@ export const RecordLive = Layer.effect(
               });
             }
 
+            const methodNamesById = yield* methodNames(
+              input.methods.map((method) => method.methodId),
+            );
+            const methodLabel = input.methods
+              .map((method) => methodNamesById.get(method.methodId) ?? method.methodId)
+              .filter((name, index, all) => all.indexOf(name) === index)
+              .join(", ");
+            const items = lines.map((line) => ({
+              name: line.name,
+              qty: line.qty,
+              price: line.price,
+            }));
+            const draftActivity: ActivityInput =
+              input.mode === "incoming"
+                ? {
+                    action: "record.sale",
+                    entity: "record",
+                    entityId: recordId,
+                    entityLabel: recordLabel("incoming", input.total, input.fix),
+                    detail: {
+                      total: input.total,
+                      rounding: input.rounding,
+                      method: methodLabel,
+                      lines: lines.length,
+                      items,
+                    },
+                  }
+                : {
+                    action: "record.purchase",
+                    entity: "record",
+                    entityId: recordId,
+                    entityLabel: recordLabel("outcoming", input.total, input.fix),
+                    detail: {
+                      total: input.total,
+                      lines: lines.length,
+                      items,
+                    },
+                  };
+
             // A `dual` charge books twice: the sale carries it, and the twin
             // books the same money from the paying-out side. Its statements go
             // into this same list, so neither half can be stored without the
@@ -2009,6 +2118,7 @@ export const RecordLive = Layer.effect(
               product: productTouched,
               customer: customerInserted,
               supplier: supplierInserted,
+              activity: draftActivity,
             });
             yield* bumpRevision();
             // Stock moved, so the product aggregate is stale. A failure here must
@@ -2042,43 +2152,99 @@ export const RecordLive = Layer.effect(
       set: {
         paidAt(id, paidAt) {
           return Effect.gen(function* () {
+            const record = yield* readRecord(id);
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE records SET
+            const activityInput: ActivityInput | undefined =
+              record.record_paid_at === paidAt
+                ? undefined
+                : {
+                    action: "record.date_update",
+                    entity: "record",
+                    entityId: id,
+                    entityLabel: recordLabel(
+                      record.record_mode,
+                      recordGrandTotal(record),
+                      record.record_fix,
+                    ),
+                    detail: { changes: { paidAt: { from: record.record_paid_at, to: paidAt } } },
+                  };
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE records SET
                     record_paid_at = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
                   WHERE record_id = $3`,
-                bindings: [paidAt, now, id],
-              },
-            ]);
+                  bindings: [paidAt, now, id],
+                },
+              ],
+              { activity: activityInput },
+            );
             yield* bumpRevision();
           });
         },
         creditAt(id, creditAt) {
           return Effect.gen(function* () {
+            const record = yield* readRecord(id);
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE records SET
+            const activityInput: ActivityInput | undefined =
+              record.record_credit_at === creditAt
+                ? undefined
+                : {
+                    action: "record.date_update",
+                    entity: "record",
+                    entityId: id,
+                    entityLabel: recordLabel(
+                      record.record_mode,
+                      recordGrandTotal(record),
+                      record.record_fix,
+                    ),
+                    detail: {
+                      changes: { creditAt: { from: record.record_credit_at, to: creditAt } },
+                    },
+                  };
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE records SET
                     record_credit_at = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
                   WHERE record_id = $3`,
-                bindings: [creditAt, now, id],
-              },
-            ]);
+                  bindings: [creditAt, now, id],
+                },
+              ],
+              { activity: activityInput },
+            );
             yield* bumpRevision();
           });
         },
         note(id, note) {
           return Effect.gen(function* () {
+            const record = yield* readRecord(id);
             const now = Date.now();
-            yield* commit([
-              {
-                sql: `UPDATE records SET
+            const activityInput: ActivityInput | undefined =
+              record.record_note === note
+                ? undefined
+                : {
+                    action: "record.note_update",
+                    entity: "record",
+                    entityId: id,
+                    entityLabel: recordLabel(
+                      record.record_mode,
+                      recordGrandTotal(record),
+                      record.record_fix,
+                    ),
+                    detail: { changes: { note: { from: record.record_note, to: note } } },
+                  };
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE records SET
                     record_note = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
                   WHERE record_id = $3`,
-                bindings: [note, now, id],
-              },
-            ]);
+                  bindings: [note, now, id],
+                },
+              ],
+              { activity: activityInput },
+            );
             yield* bumpRevision();
           });
         },
@@ -2135,19 +2301,40 @@ export const RecordLive = Layer.effect(
                 ? entry
                 : `${record.record_note.trimEnd()}\n${entry}`;
             const now = Date.now();
-            yield* commit([
+            yield* commit(
+              [
+                {
+                  sql: `UPDATE record_listings SET record_listing_capital = $1
+                        WHERE record_listing_group_id = $2 AND record_id = $3`,
+                  bindings: [input.capital, listingId, id],
+                },
+                {
+                  sql: `UPDATE records SET
+                      record_note = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
+                    WHERE record_id = $3`,
+                  bindings: [note, now, id],
+                },
+              ],
               {
-                sql: `UPDATE record_listings SET record_listing_capital = $1
-                      WHERE record_listing_group_id = $2 AND record_id = $3`,
-                bindings: [input.capital, listingId, id],
+                activity: {
+                  action: "record.cost_update",
+                  entity: "record",
+                  entityId: id,
+                  entityLabel: recordLabel(
+                    record.record_mode,
+                    recordGrandTotal(record),
+                    record.record_fix,
+                  ),
+                  detail: {
+                    listing: first.name,
+                    lineId: listingId,
+                    from,
+                    to: input.capital,
+                    reason,
+                  },
+                },
               },
-              {
-                sql: `UPDATE records SET
-                    record_note = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
-                  WHERE record_id = $3`,
-                bindings: [note, now, id],
-              },
-            ]);
+            );
             yield* bumpRevision();
           });
         },
@@ -2196,19 +2383,55 @@ export const RecordLive = Layer.effect(
               return yield* Effect.fail(new RecordError({ message: "Metode tidak ditemukan" }));
             }
 
+            const oldMethods = yield* methodsOfRecord(id);
+            const newNames = yield* methodNames(payments.map((payment) => payment.methodId));
+            const fromPayments = oldMethods.map((method) => ({
+              method: method.method_name ?? method.method_id,
+              pay: method.record_method_pay,
+            }));
+            const toPayments = payments.map((payment) => ({
+              method: newNames.get(payment.methodId) ?? payment.methodId,
+              pay: payment.pay,
+            }));
+            const paymentChanged =
+              fromPayments.length !== toPayments.length ||
+              fromPayments.some(
+                (payment, index) =>
+                  payment.method !== toPayments[index]?.method ||
+                  payment.pay !== toPayments[index]?.pay,
+              );
             const now = Date.now();
-            yield* commit([
-              // The split is replaced, not patched: a removed method has no row to
-              // update, and a re-ordered one keeps its position in the new list.
-              { sql: "DELETE FROM record_methods WHERE record_id = $1", bindings: [id] },
-              ...payments.map((payment) => insertMethod(id, payment.methodId, payment.pay)),
+            yield* commit(
+              [
+                // The split is replaced, not patched: a removed method has no row to
+                // update, and a re-ordered one keeps its position in the new list.
+                { sql: "DELETE FROM record_methods WHERE record_id = $1", bindings: [id] },
+                ...payments.map((payment) => insertMethod(id, payment.methodId, payment.pay)),
+                {
+                  sql: `UPDATE records SET
+                      record_pay = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
+                    WHERE record_id = $3`,
+                  bindings: [paid, now, id],
+                },
+              ],
               {
-                sql: `UPDATE records SET
-                    record_pay = $1, record_updated_at = max($2, record_updated_at + 1), record_sync_at = NULL
-                  WHERE record_id = $3`,
-                bindings: [paid, now, id],
+                activity: paymentChanged
+                  ? {
+                      action: "record.payment_update",
+                      entity: "record",
+                      entityId: id,
+                      entityLabel: recordLabel(
+                        record.record_mode,
+                        recordGrandTotal(record),
+                        record.record_fix,
+                      ),
+                      detail: {
+                        changes: { payment: { from: fromPayments, to: toPayments } },
+                      },
+                    }
+                  : undefined,
               },
-            ]);
+            );
             yield* bumpRevision();
           });
         },
@@ -2216,22 +2439,37 @@ export const RecordLive = Layer.effect(
           // A credit carries no tendered money, but keep its method rows at zero:
           // that preserves the split the user chose if the credit is settled later.
           return Effect.gen(function* () {
+            const record = yield* readRecord(id);
             const now = Date.now();
-            const current = yield* db
-              .selectMany<MethodRow>(SELECT_METHODS_FOR("$1"), [id])
-              .pipe(Effect.mapError(dbErrorToRecordError));
-            yield* commit([
-              { sql: "DELETE FROM record_methods WHERE record_id = $1", bindings: [id] },
-              ...current.map((method) => insertMethod(id, method.method_id, 0)),
+            const current = yield* methodsOfRecord(id);
+            const total = roundToFix(record.record_total, record.record_fix);
+            yield* commit(
+              [
+                { sql: "DELETE FROM record_methods WHERE record_id = $1", bindings: [id] },
+                ...current.map((method) => insertMethod(id, method.method_id, 0)),
+                {
+                  sql: `UPDATE records SET
+                      record_credit_at = $1, record_paid_at = NULL,
+                      record_pay = 0, record_rounding = 0,
+                      record_updated_at = max($1, record_updated_at + 1), record_sync_at = NULL
+                    WHERE record_id = $2`,
+                  bindings: [now, id],
+                },
+              ],
               {
-                sql: `UPDATE records SET
-                    record_credit_at = $1, record_paid_at = NULL,
-                    record_pay = 0, record_rounding = 0,
-                    record_updated_at = max($1, record_updated_at + 1), record_sync_at = NULL
-                  WHERE record_id = $2`,
-                bindings: [now, id],
+                activity: {
+                  action: "record.credit_open",
+                  entity: "record",
+                  entityId: id,
+                  entityLabel: recordLabel(
+                    record.record_mode,
+                    recordGrandTotal(record),
+                    record.record_fix,
+                  ),
+                  detail: { total },
+                },
               },
-            ]);
+            );
             yield* bumpRevision();
           });
         },
@@ -2267,9 +2505,7 @@ export const RecordLive = Layer.effect(
                 }),
               );
             }
-            const methods = yield* db
-              .selectMany<MethodRow>(SELECT_METHODS_FOR("$1"), [id])
-              .pipe(Effect.mapError(dbErrorToRecordError));
+            const methods = yield* methodsOfRecord(id);
             const now = Date.now();
             // Keep every method row: a credit can be split, and settlement must
             // not collapse the many-to-one relation. Without a per-method split
@@ -2289,7 +2525,24 @@ export const RecordLive = Layer.effect(
                   AND record_credit_at IS NOT NULL AND record_paid_at IS NULL`,
               bindings: [input.pay, input.rounding, now, id],
             });
-            yield* commit(statements);
+            const method = methods[0]?.method_name;
+            yield* commit(statements, {
+              activity: {
+                action: "record.credit_settle",
+                entity: "record",
+                entityId: id,
+                entityLabel: recordLabel(
+                  record.record_mode,
+                  recordGrandTotal(record),
+                  record.record_fix,
+                ),
+                detail: {
+                  pay: input.pay,
+                  rounding: input.rounding,
+                  ...(method ? { method } : {}),
+                },
+              },
+            });
             yield* bumpRevision();
           });
         },
@@ -2563,7 +2816,25 @@ export const RecordLive = Layer.effect(
               });
             }
 
-            yield* commit(statements, { product: productTouched });
+            yield* commit(statements, {
+              product: productTouched,
+              activity: {
+                action: "record.mode_change",
+                entity: "record",
+                entityId: id,
+                entityLabel: recordLabel(
+                  record.record_mode,
+                  recordGrandTotal(record),
+                  record.record_fix,
+                ),
+                detail: {
+                  from: record.record_mode,
+                  to: mode,
+                  fromId: id,
+                  newId,
+                },
+              },
+            });
             yield* bumpRevision();
             // Only the products this flip moved can be stale, and a flip touches a
             // handful — a full catalogue re-read here would put an O(catalogue)
@@ -2580,17 +2851,25 @@ export const RecordLive = Layer.effect(
               .selectMany<{
                 record_mode: RecordMode;
                 record_pair_id: string | null;
+                record_total: number;
+                record_rounding: number;
+                record_fix: number;
+                line_count: number;
               }>(
-                `SELECT record_mode, record_pair_id FROM records
-                 WHERE record_id = $1 AND record_deleted_at IS NULL`,
+                `SELECT record_mode, record_pair_id, record_total, record_rounding, record_fix,
+                        (SELECT COUNT(DISTINCT rl.record_listing_group_id)
+                           FROM record_listings rl WHERE rl.record_id = records.record_id) AS line_count
+                   FROM records
+                   WHERE record_id = $1 AND record_deleted_at IS NULL`,
                 [id],
               )
               .pipe(Effect.mapError(dbErrorToRecordError));
             // Soft delete is idempotent: a second attempt must not undo the
             // compensation events written for a legacy record on the first one.
             if (active.length === 0) return;
+            const header = active[0];
 
-            const pairId = active[0].record_pair_id;
+            const pairId = header.record_pair_id;
 
             // The sale's pictures, read while the rows are still live. A voided
             // record stops owning them (`refs.sql` joins `records` for exactly
@@ -2664,7 +2943,21 @@ export const RecordLive = Layer.effect(
             const productTouched =
               journaled.length > 0 || touched.length > 0 || legacy.statements.length > 0;
 
-            yield* commit(statements, { product: productTouched });
+            const total = recordGrandTotal(header);
+            yield* commit(statements, {
+              product: productTouched,
+              activity: {
+                action: "record.delete",
+                entity: "record",
+                entityId: id,
+                entityLabel: recordLabel(header.record_mode, total, header.record_fix),
+                detail: {
+                  total,
+                  mode: header.record_mode,
+                  lines: Number(header.line_count),
+                },
+              },
+            });
             yield* bumpRevision();
             // The tombstone is in, so the sale no longer counts in `refs.sql`. A
             // picture another row still names — a product photo, a cart's copy —

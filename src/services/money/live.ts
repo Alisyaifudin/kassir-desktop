@@ -8,6 +8,8 @@ import {
   type PocketSummary,
   type PocketType,
 } from ".";
+import { ActivityService, type ActivityInput } from "../activity";
+import { diffFields } from "../activity/diff";
 import { DatabaseService, type DbError, type Statement } from "../db";
 import { DuplicateError } from "~/lib/effect-error";
 import { generateId } from "~/lib/random";
@@ -97,9 +99,6 @@ const SELECT_DUPLICATE = `
   WHERE pocket_id = $1 AND timestamp = $2 AND money_deleted_at IS NULL
   LIMIT 1`;
 
-const SELECT_POCKET_OF_ENTRY =
-  "SELECT pocket_id FROM money WHERE money_id = $1 AND money_deleted_at IS NULL";
-
 const COUNT_POCKETS = "SELECT COUNT(*) AS count FROM pockets WHERE pocket_deleted_at IS NULL";
 
 function dbErrorToMoneyError(error: DbError): MoneyError {
@@ -155,6 +154,7 @@ export const MoneyLive = Layer.effect(
   MoneyService,
   Effect.gen(function* () {
     const db = yield* DatabaseService;
+    const activity = yield* ActivityService;
     const notify = yield* captureSyncTrigger();
 
     const ref = yield* SubscriptionRef.make<PocketSummary[]>([]);
@@ -184,10 +184,70 @@ export const MoneyLive = Layer.effect(
       });
     }
 
-    function commit(statements: Statement[]): Effect.Effect<void, MoneyError> {
-      return db
-        .transaction(statements)
+    function commit(statements: Statement[], event: ActivityInput): Effect.Effect<void, MoneyError> {
+      return activity
+        .tx(statements, event)
         .pipe(Effect.mapError(dbErrorToMoneyError), Effect.zipRight(notify("money")));
+    }
+
+    function readPocket(
+      id: string,
+    ): Effect.Effect<{ name: string; type: PocketType } | null, MoneyError> {
+      return db
+        .selectMany<{ pocket_name: string; pocket_type: PocketType }>(
+          "SELECT pocket_name, pocket_type FROM pockets WHERE pocket_id = $1 AND pocket_deleted_at IS NULL",
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToMoneyError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined ? null : { name: row.pocket_name, type: row.pocket_type };
+          }),
+        );
+    }
+
+    function readPocketName(id: string): Effect.Effect<string, MoneyError> {
+      return db
+        .selectMany<{ pocket_name: string }>(
+          "SELECT pocket_name FROM pockets WHERE pocket_id = $1",
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToMoneyError),
+          Effect.map((rows) => rows[0]?.pocket_name ?? id),
+        );
+    }
+
+    function readEntry(
+      id: string,
+    ): Effect.Effect<
+      { pocketId: string; pocketName: string; value: number; note: string; timestamp: number } | null,
+      MoneyError
+    > {
+      return db
+        .selectMany<EntryRow & { pocket_name: string }>(
+          `SELECT m.money_id, m.pocket_id, m.timestamp, m.money_value, m.money_note,
+                  m.money_updated_at, m.money_sync_at, m.money_deleted_at, p.pocket_name
+           FROM money m JOIN pockets p ON p.pocket_id = m.pocket_id
+           WHERE m.money_id = $1 AND m.money_deleted_at IS NULL`,
+          [id],
+        )
+        .pipe(
+          Effect.mapError(dbErrorToMoneyError),
+          Effect.map((rows) => {
+            const row = rows[0];
+            return row === undefined
+              ? null
+              : {
+                  pocketId: row.pocket_id,
+                  pocketName: row.pocket_name,
+                  value: row.money_value,
+                  note: row.money_note,
+                  timestamp: row.timestamp,
+                };
+          }),
+        );
     }
 
     function bumpRevision(): Effect.Effect<void> {
@@ -258,15 +318,24 @@ export const MoneyLive = Layer.effect(
               Effect.mapError(dbErrorToMoneyError),
               Effect.map((rows) => rows[0]?.count ?? 0),
             );
-            yield* commit([
-              {
-                sql: `INSERT INTO pockets (
+            yield* commit(
+              [
+                {
+                  sql: `INSERT INTO pockets (
                     pocket_id, pocket_name, pocket_type, pocket_ordering,
                     pocket_updated_at, pocket_sync_at, pocket_deleted_at
                   ) VALUES ($1, $2, $3, $4, $5, NULL, NULL)`,
-                bindings: [id, name, type, count, now],
+                  bindings: [id, name, type, count, now],
+                },
+              ],
+              {
+                action: "money_pocket.create",
+                entity: "money_pocket",
+                entityId: id,
+                entityLabel: name,
+                detail: { name, type },
               },
-            ]);
+            );
             yield* notePocket({
               pocket: {
                 id,
@@ -285,15 +354,28 @@ export const MoneyLive = Layer.effect(
         set: {
           name(id, name) {
             return Effect.gen(function* () {
+              const before = yield* readPocket(id);
+              if (before === null || before.name === name) return;
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE pockets SET
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE pockets SET
                       pocket_name = $1, pocket_updated_at = max($2, pocket_updated_at + 1), pocket_sync_at = NULL
                     WHERE pocket_id = $3`,
-                  bindings: [name, now, id],
+                    bindings: [name, now, id],
+                  },
+                ],
+                {
+                  action: "money_pocket.update",
+                  entity: "money_pocket",
+                  entityId: id,
+                  entityLabel: name,
+                  detail: {
+                    changes: diffFields({ name: before.name }, { name }, ["name"]),
+                  },
                 },
-              ]);
+              );
               yield* patchPocket(id, (summary) => ({
                 ...summary,
                 pocket: { ...summary.pocket, name, updatedAt: now, syncAt: null },
@@ -302,15 +384,28 @@ export const MoneyLive = Layer.effect(
           },
           type(id, type) {
             return Effect.gen(function* () {
+              const before = yield* readPocket(id);
+              if (before === null || before.type === type) return;
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE pockets SET
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE pockets SET
                       pocket_type = $1, pocket_updated_at = max($2, pocket_updated_at + 1), pocket_sync_at = NULL
                     WHERE pocket_id = $3`,
-                  bindings: [type, now, id],
+                    bindings: [type, now, id],
+                  },
+                ],
+                {
+                  action: "money_pocket.update",
+                  entity: "money_pocket",
+                  entityId: id,
+                  entityLabel: before.name,
+                  detail: {
+                    changes: diffFields({ type: before.type }, { type }, ["type"]),
+                  },
                 },
-              ]);
+              );
               yield* patchPocket(id, (summary) => ({
                 ...summary,
                 pocket: { ...summary.pocket, type, updatedAt: now, syncAt: null },
@@ -321,6 +416,14 @@ export const MoneyLive = Layer.effect(
             if (items.length === 0) return Effect.void;
             return Effect.gen(function* () {
               const now = Date.now();
+              const current = yield* SubscriptionRef.get(ref);
+              const before = items.map(({ id }) => ({
+                id,
+                order: current.find((summary) => summary.pocket.id === id)?.pocket.ordering ?? null,
+              }));
+              const after = items.map(({ id, order }) => ({ id, order }));
+              const changed = before.some((entry, index) => entry.order !== after[index]?.order);
+              if (!changed) return;
               yield* commit(
                 items.map(({ id, order }) => ({
                   sql: `UPDATE pockets SET
@@ -328,6 +431,13 @@ export const MoneyLive = Layer.effect(
                     WHERE pocket_id = $3`,
                   bindings: [order, now, id],
                 })),
+                {
+                  action: "money_pocket.update",
+                  entity: "money_pocket",
+                  entityId: items[0]?.id ?? null,
+                  entityLabel: "Urutan kantong",
+                  detail: { changes: { ordering: { from: before, to: after } } },
+                },
               );
               const next = new Map(items.map(({ id, order }) => [id, order]));
               yield* SubscriptionRef.update(ref, (current) =>
@@ -348,25 +458,36 @@ export const MoneyLive = Layer.effect(
         delete: {
           byId(id) {
             return Effect.gen(function* () {
+              const before = yield* readPocket(id);
+              if (before === null) return;
               const now = Date.now();
               // The FK cascade only fires on a physical delete; a soft delete has
               // to take the pocket's entries with it explicitly.
-              yield* commit([
-                {
-                  sql: `UPDATE money SET
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE money SET
                       money_deleted_at = max($1, money_updated_at + 1),
                       money_updated_at = max($1, money_updated_at + 1), money_sync_at = NULL
                     WHERE pocket_id = $2 AND money_deleted_at IS NULL`,
-                  bindings: [now, id],
-                },
-                {
-                  sql: `UPDATE pockets SET
+                    bindings: [now, id],
+                  },
+                  {
+                    sql: `UPDATE pockets SET
                       pocket_deleted_at = max($1, pocket_updated_at + 1),
                       pocket_updated_at = max($1, pocket_updated_at + 1), pocket_sync_at = NULL
                     WHERE pocket_id = $2`,
-                  bindings: [now, id],
+                    bindings: [now, id],
+                  },
+                ],
+                {
+                  action: "money_pocket.delete",
+                  entity: "money_pocket",
+                  entityId: id,
+                  entityLabel: before.name,
+                  detail: { name: before.name, type: before.type },
                 },
-              ]);
+              );
               yield* SubscriptionRef.update(ref, (current) =>
                 current.filter((summary) => summary.pocket.id !== id),
               );
@@ -402,7 +523,19 @@ export const MoneyLive = Layer.effect(
             return Effect.gen(function* () {
               const id = generateId();
               const now = Date.now();
-              yield* commit([insertEntryStatement(id, input, now)]);
+              const pocket = yield* readPocketName(input.pocketId);
+              yield* commit([insertEntryStatement(id, input, now)], {
+                action: "money_entry.create",
+                entity: "money_entry",
+                entityId: id,
+                entityLabel: pocket,
+                detail: {
+                  pocket,
+                  value: input.value,
+                  note: input.note,
+                  timestamp: input.timestamp,
+                },
+              });
               yield* noteLatest(input);
               yield* bumpRevision();
               return id;
@@ -421,7 +554,19 @@ export const MoneyLive = Layer.effect(
               }
               const id = generateId();
               const now = Date.now();
-              yield* commit([insertEntryStatement(id, input, now)]);
+              const pocket = yield* readPocketName(input.pocketId);
+              yield* commit([insertEntryStatement(id, input, now)], {
+                action: "money_entry.create",
+                entity: "money_entry",
+                entityId: id,
+                entityLabel: pocket,
+                detail: {
+                  pocket,
+                  value: input.value,
+                  note: input.note,
+                  timestamp: input.timestamp,
+                },
+              });
               yield* noteLatest(input);
               yield* bumpRevision();
             });
@@ -430,21 +575,33 @@ export const MoneyLive = Layer.effect(
         delete: {
           byId(id) {
             return Effect.gen(function* () {
-              const rows = yield* db
-                .selectMany<{ pocket_id: string }>(SELECT_POCKET_OF_ENTRY, [id])
-                .pipe(Effect.mapError(dbErrorToMoneyError));
-              if (rows.length === 0) return;
+              const before = yield* readEntry(id);
+              if (before === null) return;
               const now = Date.now();
-              yield* commit([
-                {
-                  sql: `UPDATE money SET
+              yield* commit(
+                [
+                  {
+                    sql: `UPDATE money SET
                       money_deleted_at = max($1, money_updated_at + 1),
                       money_updated_at = max($1, money_updated_at + 1), money_sync_at = NULL
                     WHERE money_id = $2`,
-                  bindings: [now, id],
+                    bindings: [now, id],
+                  },
+                ],
+                {
+                  action: "money_entry.delete",
+                  entity: "money_entry",
+                  entityId: id,
+                  entityLabel: before.pocketName,
+                  detail: {
+                    pocket: before.pocketName,
+                    value: before.value,
+                    note: before.note,
+                    timestamp: before.timestamp,
+                  },
                 },
-              ]);
-              yield* refreshPocket(rows[0].pocket_id);
+              );
+              yield* refreshPocket(before.pocketId);
               yield* bumpRevision();
             });
           },

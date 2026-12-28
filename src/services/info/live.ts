@@ -1,6 +1,9 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import { InfoError, InfoService, type Info } from ".";
+import { ActivityService } from "../activity";
+import { diffFields, hasChanges } from "../activity/diff";
 import { StoreService } from "../store";
+import { log } from "~/lib/log";
 
 const KEY = {
   name: "name",
@@ -32,6 +35,7 @@ export const InfoLive = Layer.effect(
   InfoService,
   Effect.gen(function* () {
     const store = yield* StoreService;
+    const activity = yield* ActivityService;
 
     // Single source of truth; the first read/subscribe hydrates from the store.
     const infoRef = yield* SubscriptionRef.make<Info>(DEFAULT_INFO);
@@ -97,6 +101,28 @@ export const InfoLive = Layer.effect(
       info: () => ensureLoaded().pipe(Effect.zipRight(SubscriptionRef.get(infoRef))),
       set: (info) =>
         Effect.gen(function* () {
+          yield* ensureLoaded();
+          const previous = yield* SubscriptionRef.get(infoRef);
+          const changes = diffFields(
+            {
+              name: previous.name,
+              owner: previous.owner,
+              address: previous.address,
+              footer: previous.footer,
+              header: previous.header,
+              showCashier: previous.showCashier,
+            },
+            {
+              name: info.name,
+              owner: info.owner,
+              address: info.address,
+              footer: info.footer,
+              header: info.header,
+              showCashier: info.showCashier,
+            },
+            ["name", "owner", "address", "footer", "header", "showCashier"],
+          );
+          if (!hasChanges(changes)) return;
           yield* Effect.all([
             writeField(KEY.name, info.name),
             writeField(KEY.owner, info.owner),
@@ -107,6 +133,23 @@ export const InfoLive = Layer.effect(
           ]);
           yield* SubscriptionRef.set(infoRef, info);
           loaded = true;
+          // Store writes are not a SQL transaction; the audit row is best-effort
+          // and must not fail the save that already succeeded.
+          yield* activity
+            .record({
+              action: "setting.shop_update",
+              entity: "setting",
+              entityId: "shop",
+              entityLabel: info.name,
+              detail: { changes },
+            })
+            .pipe(
+              Effect.catchAll((error) =>
+                Effect.sync(() =>
+                  log.error(`info: gagal mencatat perubahan pengaturan: ${error.message}`),
+                ),
+              ),
+            );
         }),
       changes: Stream.unwrap(ensureLoaded().pipe(Effect.as(infoRef.changes))),
     };

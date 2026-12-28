@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { ProductLive } from "../product/live";
 import { RecordLive } from "./live";
 import { RecordService, type RecordImport } from ".";
@@ -16,8 +17,9 @@ import { validateRecordLine } from "./validate-line";
  */
 function setup() {
   const { db, layer } = makeTestDatabase();
-  const productLayer = ProductLive.pipe(Layer.provide(layer));
-  const recordLayer = RecordLive.pipe(Layer.provide(layer), Layer.provide(productLayer));
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  const productLayer = ProductLive.pipe(Layer.provide(base));
+  const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
 
   db.exec(`
     INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
@@ -408,5 +410,19 @@ describe("record import with journal rows", () => {
     expect(result._tag).toBe("Right");
     expect(db.query("SELECT COUNT(*) AS n FROM record_listings").get()).toEqual({ n: 1 });
     expect(events(db)).toHaveLength(0);
+  });
+});
+
+
+describe("record import activity", () => {
+  test("add.external writes no record activity event by itself", async () => {
+    const { db, recordLayer } = setup();
+    const result = await run(recordLayer, (service) =>
+      Effect.either(service.add.external(imported({ qty: 2 }))),
+    );
+
+    expect(result._tag).toBe("Right");
+    const rows = db.query("SELECT action FROM activity").all() as { action: string }[];
+    expect(rows.filter((row) => row.action.startsWith("record."))).toHaveLength(0);
   });
 });

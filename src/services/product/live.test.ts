@@ -2,12 +2,15 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseService, type Binding } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import { activityOver } from "../activity/test-support";
 import { isPublished, PRODUCT_FLAG_UNPUBLISHED, ProductService } from ".";
+import { ActivityService } from "../activity";
 import { ProductLive } from "./live";
 
 function setup() {
   const { db, layer } = makeTestDatabase();
-  return { db, layer: ProductLive.pipe(Layer.provide(layer)) };
+  const base = Layer.mergeAll(layer, activityOver(layer));
+  return { db, base, layer: ProductLive.pipe(Layer.provide(base)) };
 }
 
 function run<A>(
@@ -285,7 +288,11 @@ describe("product writes read narrowly", () => {
         },
       })),
     ).pipe(Layer.provide(layer));
-    return { db, reads, layer: ProductLive.pipe(Layer.provide(recording)) };
+    return {
+      db,
+      reads,
+      layer: ProductLive.pipe(Layer.provide(Layer.mergeAll(recording, activityOver(recording)))),
+    };
   }
 
   test("a product edit re-reads only that product", async () => {
@@ -1145,5 +1152,87 @@ describe("child keys on one device", () => {
     if (outcome._tag === "Left") {
       expect((outcome.left as { message?: string }).message).toContain("origin");
     }
+  });
+});
+
+
+type ActivityWrite = {
+  action: string;
+  entity: string | null;
+  entity_id: string | null;
+  entity_label: string | null;
+  outcome: string;
+  detail: string | null;
+};
+
+function activityWrites(db: ReturnType<typeof setup>["db"]): ActivityWrite[] {
+  return db
+    .query(
+      `SELECT action, entity, entity_id, entity_label, outcome, detail
+         FROM activity ORDER BY rowid`,
+    )
+    .all() as ActivityWrite[];
+}
+
+describe("product activity events", () => {
+  test("product.add emits one product.create with its snapshot", async () => {
+    const { db, layer } = setup();
+    const id = await run(layer, (product) =>
+      product.add({ ...input("Kopi"), note: "Enak", stocks: [{ value: 5, capital: 500 }] }),
+    );
+
+    const rows = activityWrites(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: "product.create",
+      entity: "product",
+      entity_id: id,
+      entity_label: "Kopi",
+      outcome: "ok",
+    });
+    expect(JSON.parse(rows[0]!.detail!)).toEqual({
+      name: "Kopi",
+      note: "Enak",
+      listings: [{ name: "Kopi", price: 1000, unit: 1 }],
+      stock: { value: 5, capital: 500 },
+      categories: [],
+    });
+  });
+
+  test("product.delete reads its counts before the tombstones and emits product.delete", async () => {
+    const { db, layer } = setup();
+    const id = await run(layer, (product) => product.add(input("Kopi")));
+    await run(layer, (product) => product.delete(id));
+
+    const rows = activityWrites(db).filter((row) => row.action === "product.delete");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      entity: "product",
+      entity_id: id,
+      entity_label: "Kopi",
+    });
+    expect(JSON.parse(rows[0]!.detail!)).toEqual({ name: "Kopi", listings: 1, lots: 1 });
+  });
+
+  test("an unchanged info save emits no event", async () => {
+    const { db, layer } = setup();
+    const id = await run(layer, (product) => product.add(input("Kopi")));
+    await run(layer, (product) => product.set.info(id, { name: "Kopi", note: "" }));
+
+    expect(activityWrites(db).map((row) => row.action)).toEqual(["product.create"]);
+  });
+});
+
+describe("product import suppression", () => {
+  test("product.add inside activity.suppress writes no per-product event", async () => {
+    const { db, base, layer } = setup();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const product = yield* ProductService;
+        const activity = yield* ActivityService;
+        yield* activity.suppress(product.add(input("Kopi")));
+      }).pipe(Effect.provide(Layer.mergeAll(base, layer))),
+    );
+    expect(activityWrites(db)).toHaveLength(0);
   });
 });

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ActivityLive } from "../activity/live";
 import { makeTestDatabase } from "../db/test-support";
+import { makeTestStore } from "../store/test-support";
 import { CustomerService } from ".";
 import { CustomerLive } from "./live";
 
@@ -11,8 +13,11 @@ import { CustomerLive } from "./live";
  * what it does to the row.
  */
 function setup() {
-  const { db, layer } = makeTestDatabase();
-  return { db, layer: CustomerLive.pipe(Layer.provide(layer)) };
+  const { db, layer: dbLayer } = makeTestDatabase();
+  const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
+  const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
+  const base = Layer.mergeAll(hidden, activityLayer);
+  return { db, layer: CustomerLive.pipe(Layer.provide(base)), activityLayer };
 }
 
 function run<A>(
@@ -138,4 +143,35 @@ describe("CustomerService", () => {
     expect(head._tag).toBe("Some");
     if (head._tag === "Some") expect(head.value.map((item) => item.name)).toEqual(["Ani"]);
   });
+
+  test("create, edit, no-op and delete emit the documented activity payloads", async () => {
+    const { db, layer } = setup();
+    await run(layer, (customer) =>
+      Effect.gen(function* () {
+        const id = yield* customer.add("Ani", "0813");
+        yield* customer.set.info(id, { name: "Ani Baru", phone: "0899" });
+        yield* customer.set.info(id, { name: "Ani Baru", phone: "0899" });
+        yield* customer.delete.byId(id);
+      }),
+    );
+
+    const rows = db
+      .query("SELECT action, entity_label, detail FROM activity ORDER BY rowid ASC")
+      .all() as Array<{ action: string; entity_label: string; detail: string }>;
+    expect(rows.map((row) => row.action)).toEqual([
+      "customer.create",
+      "customer.update",
+      "customer.delete",
+    ]);
+    expect(rows.map((row) => row.entity_label)).toEqual(["Ani", "Ani Baru", "Ani Baru"]);
+    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "Ani", phone: "0813" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: {
+        name: { from: "Ani", to: "Ani Baru" },
+        phone: { from: "0813", to: "0899" },
+      },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "Ani Baru", phone: "0899" });
+  });
+
 });
