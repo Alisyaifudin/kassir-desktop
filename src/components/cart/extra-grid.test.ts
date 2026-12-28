@@ -37,6 +37,9 @@ describe("extras grid geometry", () => {
       { field: "toggle", start: 10, end: 11, selectable: true, editable: false },
     ]);
     expect(extraCellAt(HEADER, 10, COMBO_EXTRA_LAYOUT).field).toBe("toggle");
+    expect(selectableExtraCells(ROW("a"), COMBO_EXTRA_LAYOUT).map((cell) => cell.field)).not.toContain(
+      "no",
+    );
   });
 
   test("a sale's header ends in the stage toggle, a purchase's does not", () => {
@@ -70,8 +73,9 @@ describe("extras grid geometry", () => {
     expect(extraCellAt(SUBTOTAL, 7, PURCHASE_EXTRA_LAYOUT).field).toBe("subtotal");
   });
 
-  test("an extra row walks name, value, kind, eff, dual, x — never the number", () => {
+  test("an extra row walks no, name, value, kind, eff, dual, x", () => {
     expect(selectableExtraCells(ROW("a"), SALE_EXTRA_LAYOUT).map((cell) => cell.field)).toEqual([
+      "no",
       "name",
       "value",
       "kind",
@@ -79,7 +83,8 @@ describe("extras grid geometry", () => {
       "dual",
       "x",
     ]);
-    expect(extraCellAt(ROW("a"), 0, SALE_EXTRA_LAYOUT).field).toBe("name");
+    expect(extraCellAt(ROW("a"), 0, SALE_EXTRA_LAYOUT).field).toBe("no");
+    expect(extraCellAt(ROW("a"), 1, SALE_EXTRA_LAYOUT).field).toBe("name");
     expect(extraCellAt(ROW("a"), 11, SALE_EXTRA_LAYOUT).field).toBe("x");
   });
 
@@ -104,6 +109,7 @@ describe("extras grid geometry", () => {
     });
     expect(cells.find((cell) => cell.field === "x")?.start).toBe(11);
     expect(selectableExtraCells(ROW("a"), PURCHASE_EXTRA_LAYOUT).map((cell) => cell.field)).toEqual([
+      "no",
       "name",
       "value",
       "kind",
@@ -127,6 +133,7 @@ describe("extras grid geometry", () => {
   });
 
   test("every extra field starts on a column the row has", () => {
+    expect(startOfExtraField("no", SALE_EXTRA_LAYOUT)).toBe(0);
     expect(startOfExtraField("name", SALE_EXTRA_LAYOUT)).toBe(1);
     expect(startOfExtraField("value", SALE_EXTRA_LAYOUT)).toBe(4);
     expect(startOfExtraField("kind", SALE_EXTRA_LAYOUT)).toBe(6);

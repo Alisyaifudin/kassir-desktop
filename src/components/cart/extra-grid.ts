@@ -3,7 +3,8 @@
  * selection keeps a column index and looks up the cell that owns it, so a wide
  * cell (`name`, `subtotal`) behaves like a merged one across rows.
  *
- * Columns are 0-indexed, twelve wide. `no#` is not selectable; `eff` and `x` are
+ * Columns are 0-indexed, twelve wide. `no#` is selectable as the row's drag
+ * handle (Enter locks the row for keyboard reordering); `eff` and `x` are
  * selectable but not editable; `dual` is a checkbox cell — selectable, and
  * toggled (Enter or a click) rather than typed into — and only a sale has one:
  * the twin record a `dual` charge books is a sale-side rule, so a purchase's
@@ -15,7 +16,7 @@
  * whether the `dual` column exists at all.
  */
 
-export type ExtraField = "name" | "value" | "kind" | "eff" | "dual" | "x";
+export type ExtraField = "no" | "name" | "value" | "kind" | "eff" | "dual" | "x";
 
 /** Every cell, including the ones that only draw. */
 type AnyExtraField = ExtraField | "search" | "manual" | "toggle" | "no" | "subtotal";
@@ -44,13 +45,21 @@ type ExtraCellDef = {
  * the `dual` column — the last one sale-only, because only a sale books the
  * extras-only twin a `dual` charge produces.
  */
-export type ExtraLayout = { stageToggle: boolean; subtotalRow: boolean; dual: boolean; manual?: boolean };
+export type ExtraLayout = {
+  stageToggle: boolean;
+  subtotalRow: boolean;
+  dual: boolean;
+  manual?: boolean;
+  /** The number cell is selectable as the row's keyboard reorder handle. */
+  reorderCell: boolean;
+};
 
 /** The sale screen: search, `+manual`, a toggle back to the goods; no subtotal row. */
 export const SALE_EXTRA_LAYOUT: ExtraLayout = {
   stageToggle: true,
   subtotalRow: false,
   dual: true,
+  reorderCell: true,
 };
 
 /** The purchase screen: search, `+manual`, and the goods subtotal as a row. */
@@ -58,6 +67,7 @@ export const PURCHASE_EXTRA_LAYOUT: ExtraLayout = {
   stageToggle: false,
   subtotalRow: true,
   dual: false,
+  reorderCell: true,
 };
 
 /** Combo templates use the stage switch without a manual-extra action. */
@@ -66,6 +76,7 @@ export const COMBO_EXTRA_LAYOUT: ExtraLayout = {
   subtotalRow: false,
   dual: false,
   manual: false,
+  reorderCell: false,
 };
 
 function headerCells(layout: ExtraLayout): ExtraCellDef[] {
@@ -96,7 +107,7 @@ const SUBTOTAL_CELLS: ExtraCellDef[] = [
 ];
 
 const EXTRA_CELLS = (layout: ExtraLayout): ExtraCellDef[] => [
-  { field: "no", start: 0, end: 0, selectable: false, editable: false },
+  { field: "no", start: 0, end: 0, selectable: layout.reorderCell, editable: false },
   { field: "name", start: 1, end: 3, selectable: true, editable: true, textSeed: true },
   { field: "value", start: 4, end: 5, selectable: true, editable: true, numeric: true },
   { field: "kind", start: 6, end: 7, selectable: true, editable: false },

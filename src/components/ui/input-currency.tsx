@@ -89,16 +89,19 @@ export function InputCurrency({
   className,
   onKeyDown,
   allowNegative = false,
+  initialRaw,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
   value: number;
   onValueChange: (value: number) => void;
   allowNegative?: boolean;
+  /** A starting raw value, e.g. a lone `-` typed on a selected cell. */
+  initialRaw?: string;
 }) {
-  const [raw, setRaw] = useState(() => toRaw(value));
+  const [raw, setRaw] = useState(() => initialRaw ?? toRaw(value));
   const inputRef = useRef<HTMLInputElement>(null);
   const caret = useRef(raw.length);
-  const emitted = useRef(value);
+  const emitted = useRef(initialRaw === undefined ? value : toNumber(initialRaw));
 
   useLayoutEffect(() => {
     const el = inputRef.current;

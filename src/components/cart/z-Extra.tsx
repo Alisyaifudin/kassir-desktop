@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, MoveVertical, X } from "lucide-react";
 import Decimal from "decimal.js";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -55,12 +55,15 @@ export function ExtraCard({
   editing,
   kindOpen,
   showDual,
+  locked = false,
+  moving = false,
   onChange,
   onRemove,
   onSelect,
   onStartEdit,
   onEditingDone,
   onKindOpenChange,
+  onLock,
   seed,
   fix = 0,
 }: {
@@ -72,6 +75,10 @@ export function ExtraCard({
   kindOpen: boolean;
   /** Only a sale has the `dual` column; see `ExtraLayout`. */
   showDual: boolean;
+  /** This row is locked for keyboard reordering: the arrows move it. */
+  locked?: boolean;
+  /** Some row is locked, so the list animates a reorder instead of jumping. */
+  moving?: boolean;
   /** The record's decimal places, so an extra with decimals is not rounded. */
   fix?: number;
   onChange: (patch: Partial<Extra>) => void;
@@ -80,6 +87,8 @@ export function ExtraCard({
   onStartEdit: (field: ExtraField) => void;
   onEditingDone: () => void;
   onKindOpenChange: (open: boolean) => void;
+  /** Lock this row for keyboard reordering. */
+  onLock: () => void;
   seed?: string | null;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -90,9 +99,11 @@ export function ExtraCard({
   return (
     <motion.div
       ref={setNodeRef}
+      id={`extra-${extra.id}-row`}
       role="row"
       aria-label={`Biaya ${extra.name === "" ? number : extra.name}`}
       style={{ transform: CSS.Transform.toString(transform), transition }}
+      layout={moving ? "position" : false}
       initial={{ opacity: 0, height: 0 }}
       animate={{ opacity: 1, height: "auto" }}
       exit={{ opacity: 0, height: 0 }}
@@ -100,17 +111,36 @@ export function ExtraCard({
       className={cn(
         "overflow-hidden bg-card text-card-foreground",
         isDragging && "relative z-10 shadow-lg",
+        locked && "relative z-10 ring-2 ring-primary ring-inset",
       )}
     >
       <div role="presentation" className="grid grid-cols-12 items-stretch">
         <div
-          className="col-span-1 flex touch-none cursor-grab items-center justify-center text-base text-muted-foreground tabular-nums select-none active:cursor-grabbing"
           {...listeners}
           {...attributes}
-          title="Geser untuk mengubah urutan"
+          id={`extra-${extra.id}-no`}
+          // After the spread: `useSortable` names this node a button, and the
+          // grid's active descendant has to be a cell of the grid.
+          role="gridcell"
+          aria-selected={selected === "no"}
+          onClick={() => onSelect("no")}
+          onDoubleClick={() => {
+            onSelect("no");
+            onLock();
+          }}
+          className={cn(
+            "col-span-1 flex touch-none cursor-grab items-center justify-center gap-0.5 text-base text-muted-foreground tabular-nums select-none active:cursor-grabbing",
+            selected === "no" && SELECTED_RING,
+            locked && "cursor-grabbing text-primary",
+          )}
+          title={
+            locked
+              ? "↑ ↓ memindahkan, Esc atau klik untuk selesai"
+              : "Enter atau klik dua kali untuk mengunci, lalu ↑ ↓ memindahkan"
+          }
         >
           {number}
-          <GripVertical className="size-5" />
+          {locked ? <MoveVertical className="size-5" /> : <GripVertical className="size-5" />}
         </div>
         <Cell
           id={`extra-${extra.id}-name`}
@@ -170,7 +200,18 @@ export function ExtraCard({
             <SelectTrigger className="h-7 w-full border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0">
               <SelectValue>{KIND_LABELS[extra.kind]}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              onCloseAutoFocus={(event) => {
+                // Radix hands focus back to the trigger when the menu closes, which
+                // leaves the arrows on the select: the next ArrowDown would reopen
+                // it instead of moving the grid selection.
+                event.preventDefault();
+                document
+                  .getElementById(`extra-${extra.id}-kind`)
+                  ?.closest<HTMLElement>('[role="grid"]')
+                  ?.focus();
+              }}
+            >
               <SelectGroup>
                 <SelectItem value="number">Angka</SelectItem>
                 <SelectItem value="percent">Persen</SelectItem>

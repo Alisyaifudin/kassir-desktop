@@ -149,10 +149,10 @@ export function Extras({
   // The digit that opened the editor, if a keystroke did (see `typedDigit`).
   const [seed, setSeed] = useState<string | null>(null);
   const [openKindFor, setOpenKindFor] = useState<string | null>(null);
+  const [locked, setLocked] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const kindWasOpen = useRef(false);
   // The page-level F1 token; remembers the value seen at mount so switching
   // stages does not steal focus into the new search bar.
   const seenFocusSearch = useRef(focusSearch);
@@ -205,7 +205,36 @@ export function Extras({
       setSelection({ row: HEADER, col: NAME_COLUMN });
       setEditing(false);
     }
+    if (shown) setLocked(null);
   }, [shown, selection.row]);
+
+  // A locked row that was removed (the `x` cell, a reload of the draft) leaves
+  // nothing to move: let the list go.
+  useEffect(() => {
+    if (locked !== null && !extras.some((extra) => extra.id === locked)) setLocked(null);
+  }, [extras, locked]);
+
+  // Losing the keyboard to another panel ends the move too.
+  useEffect(() => {
+    if (!focused) setLocked(null);
+  }, [focused]);
+
+  // A click anywhere outside the locked row lets it go; clicks inside the row
+  // (its fields, its delete button) keep the row in hand.
+  useEffect(() => {
+    if (locked === null) return;
+    const row = document.getElementById(`extra-${locked}-row`);
+    function handleOutside(event: Event) {
+      if (row !== null && event.target instanceof Node && row.contains(event.target)) return;
+      setLocked(null);
+    }
+    document.addEventListener("pointerdown", handleOutside, true);
+    document.addEventListener("click", handleOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("click", handleOutside, true);
+    };
+  }, [locked]);
 
   // Hand the keyboard to the results as soon as they are painted: a typed
   // query lands on the first entry without an extra ArrowDown, and an
@@ -239,6 +268,7 @@ export function Extras({
     seenFocusSearch.current = focusSearch;
     setSelection({ row: HEADER, col: NAME_COLUMN });
     setEditing(false);
+    setLocked(null);
     const field = searchRef.current;
     field?.focus();
     field?.select();
@@ -256,21 +286,9 @@ export function Extras({
     if (cell === undefined) return;
     setSelection({ row: lastRow, col: cell.start });
     setEditing(false);
+    setLocked(null);
     containerRef.current?.focus();
   }, [focusLast, rows, layout]);
-
-  // Radix hands focus back to the trigger when the select closes; take it back
-  // for the grid, after Radix's own focus restore has run.
-  useEffect(() => {
-    if (openKindFor !== null) {
-      kindWasOpen.current = true;
-      return;
-    }
-    if (!kindWasOpen.current) return;
-    kindWasOpen.current = false;
-    const timer = setTimeout(() => containerRef.current?.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [openKindFor]);
 
   useEffect(() => {
     document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
@@ -370,6 +388,22 @@ export function Extras({
     onChange(arrayMove(extras, from, to));
   }
 
+  /** Lock a row for keyboard reordering (Enter or a double click on its number). */
+  function lockExtra(extraId: string) {
+    setLocked(extraId);
+    containerRef.current?.focus();
+  }
+
+  /** Move the locked row one place up or down, the same `arrayMove` a drop uses. */
+  function moveLocked(extraId: string, delta: number) {
+    const from = extras.findIndex((extra) => extra.id === extraId);
+    const to = from + delta;
+    if (from === -1 || to < 0 || to >= extras.length) return;
+    onChange(arrayMove(extras, from, to));
+    const id = `extra-${extraId}-no`;
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }));
+  }
+
   function activate() {
     if (active.editable) {
       setSeed(null);
@@ -382,6 +416,9 @@ export function Extras({
         return;
       case "manual":
         insert();
+        return;
+      case "no":
+        if (selection.row.kind === "extra") lockExtra(selection.row.extraId);
         return;
       case "kind":
         if (selection.row.kind === "extra") setOpenKindFor(selection.row.extraId);
@@ -459,9 +496,28 @@ export function Extras({
     }
     // Ctrl/Cmd+Arrow belongs to the tab switcher; leave the grid selection alone.
     if ((event.ctrlKey || event.metaKey) && event.key.startsWith("Arrow")) return;
+    // A locked row owns the up and down arrows: they move the row through the
+    // list instead of moving the cursor. Esc, Enter — or a click outside the
+    // row — lets it go, and left/right do nothing while it is held.
+    if (locked !== null) {
+      if (event.key === "Escape" || event.key === "Enter") {
+        event.preventDefault();
+        setLocked(null);
+        return;
+      }
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        moveLocked(locked, event.key === "ArrowUp" ? -1 : 1);
+        return;
+      }
+      if (event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        return;
+      }
+    }
     // A digit on a selected `Nilai` cell opens its editor with that digit, so the
     // value is replaced rather than appended to.
-    const typed = active.numeric === true ? typedDigit(event) : null;
+    const typed = active.numeric === true ? typedDigit(event, active.field === "value") : null;
     if (typed !== null) {
       event.preventDefault();
       setSeed(typed);
@@ -713,6 +769,8 @@ export function Extras({
                             editing={onRow && editing}
                             kindOpen={openKindFor === extra.id}
                             showDual={layout.dual}
+                            locked={locked === extra.id}
+                            moving={locked !== null}
                             fix={fix}
                             onChange={(patch) => patchExtra(extra.id, patch)}
                             onRemove={() => removeExtra(extra.id)}
@@ -724,6 +782,7 @@ export function Extras({
                             }}
                             seed={seed}
                             onKindOpenChange={(open) => setOpenKindFor(open ? extra.id : null)}
+                            onLock={() => lockExtra(extra.id)}
                           />
                         );
                       })}

@@ -190,6 +190,51 @@ describe("Tambahan grid keyboard", () => {
 
     expect(writes[writes.length - 1]?.[0]?.value).toBe(-5_000);
   });
+
+  test("a minus on the selected Nilai cell opens the editor negative", () => {
+    const { writes } = renderGrid();
+    fireEvent.click(screen.getByRole("button", { name: /Manual/ }));
+    // The manual row opens on `Nama`; leave it, then pick the amount cell.
+    fireEvent.keyDown(document.querySelector('[id$="-name"] input') as HTMLInputElement, {
+      key: "Escape",
+    });
+    fireEvent.click(screen.getByText("Nilai"));
+
+    fireEvent.keyDown(screen.getByRole("grid", { name: "Biaya tambahan" }), { key: "-" });
+
+    const input = document.querySelector('[id$="-value"] input') as HTMLInputElement;
+    expect(input.value).toBe("-");
+    fireEvent.change(input, { target: { value: "-5" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(writes[writes.length - 1]?.[0]?.value).toBe(-5);
+  });
+
+  test("after the kind select closes, the arrows still move the grid instead of reopening it", async () => {
+    const { search } = renderGrid();
+    fireEvent.change(search, { target: { value: "ongkos" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    const grid = screen.getByRole("grid", { name: "Biaya tambahan" });
+
+    // Header → first extra row → name → value → kind.
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    expect(grid.getAttribute("aria-activedescendant")).toMatch(/-kind$/);
+
+    const trigger = screen.getByRole("combobox");
+    fireEvent.keyDown(grid, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Persen" }));
+    await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+
+    // Radix used to hand focus back to the trigger, so the next arrow key
+    // reopened the popover instead of moving the selection.
+    expect(document.activeElement).toBe(grid);
+    fireEvent.keyDown(grid, { key: "ArrowUp" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe("cell-header-search");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("option", { name: "Persen" })).toBeNull();
+  });
 });
 
 describe("Tambahan dual checkbox", () => {
@@ -272,11 +317,92 @@ describe("the dual column is a sale's, not a purchase's", () => {
     const grid = renderPurchase();
 
     fireEvent.keyDown(grid, { key: "ArrowDown" });
-    for (let step = 0; step < 4; step += 1) fireEvent.keyDown(grid, { key: "ArrowRight" });
+    for (let step = 0; step < 5; step += 1) fireEvent.keyDown(grid, { key: "ArrowRight" });
     expect(grid.getAttribute("aria-activedescendant")).toBe("extra-x1-eff");
 
     fireEvent.keyDown(grid, { key: "ArrowRight" });
     expect(grid.getAttribute("aria-activedescendant")).toBe("extra-x1-x");
+  });
+});
+
+/**
+ * The number cell is the row's drag handle, so the keyboard can reorder too:
+ * Enter locks the row, up/down move it through the list (the same `arrayMove` a
+ * drop uses), left/right hold still, and a click outside or Esc lets it go.
+ */
+describe("Tambahan locked row", () => {
+  function twoExtras() {
+    const { writes, search } = renderGrid();
+    fireEvent.change(search, { target: { value: "ongkos" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    fireEvent.change(search, { target: { value: "ongkos" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    const [first, second] = writes.at(-1) ?? [];
+    if (first === undefined || second === undefined) throw new Error("no extras");
+    return { writes, first, second };
+  }
+
+  /** Header → first row's `Nama`, then left to its number cell. */
+  function selectFirstNumber(grid: HTMLElement, firstId: string) {
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "ArrowLeft" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe(`extra-${firstId}-no`);
+  }
+
+  test("Enter on the number locks the row, and up/down move it", () => {
+    const { writes, first, second } = twoExtras();
+    const grid = screen.getByRole("grid", { name: "Biaya tambahan" });
+    selectFirstNumber(grid, first.id);
+
+    fireEvent.keyDown(grid, { key: "Enter" });
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect((writes.at(-1) ?? []).map((extra) => extra.id)).toEqual([second.id, first.id]);
+
+    fireEvent.keyDown(grid, { key: "ArrowUp" });
+    expect((writes.at(-1) ?? []).map((extra) => extra.id)).toEqual([first.id, second.id]);
+  });
+
+  test("left and right do nothing while a row is locked", () => {
+    const { writes, first } = twoExtras();
+    const grid = screen.getByRole("grid", { name: "Biaya tambahan" });
+    selectFirstNumber(grid, first.id);
+    fireEvent.keyDown(grid, { key: "Enter" });
+
+    const before = writes.length;
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowLeft" });
+
+    expect(writes).toHaveLength(before);
+    expect(grid.getAttribute("aria-activedescendant")).toBe(`extra-${first.id}-no`);
+  });
+
+  test("a click outside the locked row puts the arrows back on the cursor", () => {
+    const { writes, first, second } = twoExtras();
+    const grid = screen.getByRole("grid", { name: "Biaya tambahan" });
+    selectFirstNumber(grid, first.id);
+    fireEvent.keyDown(grid, { key: "Enter" });
+
+    const before = writes.length;
+    fireEvent.click(document.body);
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+
+    // The selection stepped to the next row's number cell; the order is untouched.
+    expect(writes).toHaveLength(before);
+    expect(grid.getAttribute("aria-activedescendant")).toBe(`extra-${second.id}-no`);
+  });
+
+  test("Esc also lets the locked row go", () => {
+    const { writes, first, second } = twoExtras();
+    const grid = screen.getByRole("grid", { name: "Biaya tambahan" });
+    selectFirstNumber(grid, first.id);
+    fireEvent.keyDown(grid, { key: "Enter" });
+
+    const before = writes.length;
+    fireEvent.keyDown(grid, { key: "Escape" });
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+
+    expect(writes).toHaveLength(before);
+    expect(grid.getAttribute("aria-activedescendant")).toBe(`extra-${second.id}-no`);
   });
 });
 

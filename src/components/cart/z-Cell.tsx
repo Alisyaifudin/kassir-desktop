@@ -94,11 +94,13 @@ export function useCommitSeedOnEdit(
  * Typing a number on a selected cell means "this is the value now": the editor
  * opens with that digit alone (see `useEditorDraft`'s `seed`), so a cashier can
  * overtype a price without Enter, then Backspace, then the number. Only digits
- * seed it — a leading `.` or `-` does not survive the trip through the number the
- * editor is given, so those keys stay inert until the field is open.
+ * seed it — a leading `.` does not survive the trip through the number the editor
+ * is given, so that key stays inert until the field is open. A leading `-` does
+ * survive, but only when the cell takes a negative.
  */
-export function typedDigit(event: KeyboardEvent<Element>): string | null {
+export function typedDigit(event: KeyboardEvent<Element>, allowNegative = false): string | null {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (allowNegative && event.key === "-") return "-";
   return /^[0-9]$/.test(event.key) ? event.key : null;
 }
 
@@ -262,7 +264,8 @@ export function Cell({
   const [draft, setDraft] = useEditorDraft(editing, String(value), seed);
   const cellRef = useRef<HTMLDivElement>(null);
   useSelectAllOnEdit(editing, cellRef, seed);
-  useCommitSeedOnEdit(editing, seed, onCommit);
+  // A lone minus is an in-progress value, not a commit: the digits come after it.
+  useCommitSeedOnEdit(editing, seed === "-" && allowNegative === true ? null : seed, onCommit);
   function handleDraft(next: string) {
     setDraft(next);
     onChange?.(next);
@@ -377,6 +380,7 @@ export function Cell({
               aria-label={ariaLabel}
               autoFocus
               allowNegative={allowNegative}
+              initialRaw={seed === "-" && allowNegative === true ? "-" : undefined}
               value={Number(draft) || 0}
               onValueChange={(next) => handleDraft(String(next))}
               className={cn(editClass, alignClass)}
