@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Wallet, X } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { InputCurrency } from "~/components/ui/input-currency";
 import { Kbd } from "~/components/ui/kdb";
@@ -53,8 +53,9 @@ type PayField = "rounding" | "kind" | "account" | "amount" | "add" | "summary" |
 /**
  * The settle strip, shared by the sale (Pos) and the purchase (Restock)
  * screens: a grid in the same idiom as the main panel — one cell at a time,
- * arrows to move, Enter to edit. A click is enough to select *and* edit; the
- * keyboard keeps selection and editing separate.
+ * arrows to move, Enter to edit. Clicking a select cell selects *and* edits; the
+ * money cells (Pembulatan and Nilai) follow the listing grid: click only selects,
+ * typing edits, and double-click or Enter opens the editor.
  *
  * The two screens differ in exactly two ways, both passed in:
  *   * `onSubmit` — on a sale, Enter on an underpaid amount must keep the editor
@@ -304,6 +305,14 @@ export function Methods({
     setEditing(false);
   }
 
+  /** Select without opening the editor, like a click in the listing grid. */
+  function selectOnly(field: PayField) {
+    setSeed(null);
+    setSelected(field);
+    setEditing(false);
+    containerRef.current?.focus();
+  }
+
   /** Select and (where it makes sense) open the editor; used by clicks and Enter. */
   function activate(field: PayField) {
     // Enter or a click opens the editor on the value, not on a key typed earlier.
@@ -382,7 +391,6 @@ export function Methods({
             align="right"
             currency
             allowNegative
-            singleClickEdit
             selected={focused && selected === "rounding"}
             editing={editing && selected === "rounding"}
             seed={seed}
@@ -390,7 +398,7 @@ export function Methods({
             display={rupiah(draft.rounding)}
             empty={draft.rounding === 0}
             placeholder="0"
-            onSelect={() => activate("rounding")}
+            onSelect={() => selectOnly("rounding")}
             onStartEdit={() => activate("rounding")}
             onEditingDone={stopEditing}
             onEditKeyDown={(event) => {
@@ -429,39 +437,37 @@ export function Methods({
               <Skeleton className="h-9 w-full" />
             </ReservedSkeleton>
           ) : multiple ? (
-            <div
+            <Button
               id="cell-payment-summary"
+              variant="ghost"
               onClick={() => activate("summary")}
               className={cn(
-                "col-span-12 flex items-center p-1",
+                "col-span-12 h-11 w-full justify-between gap-2 rounded-none px-3 font-normal",
                 focused && selected === "summary" && SELECTED_RING,
               )}
             >
-              <Button variant="outline" className="w-full justify-between gap-2">
-                <span className="flex min-w-0 items-center truncate">
-                  {firstLabel}
-                  <Plus className="size-5 shrink-0" />
-                </span>
-                <span className="shrink-0 font-bold tabular-nums">{rupiah(total, draft.fix)}</span>
-                <span className="shrink-0 rounded-full bg-muted px-1.5 text-sm font-bold tabular-nums text-muted-foreground">
-                  {draft.methods.length}
-                </span>
-              </Button>
-            </div>
+              <span className="flex min-w-0 items-center truncate">
+                {firstLabel}
+                <Plus className="size-5 shrink-0" />
+              </span>
+              <span className="shrink-0 font-bold tabular-nums">{rupiah(total, draft.fix)}</span>
+              <span className="shrink-0 rounded-full bg-muted px-1.5 text-sm font-bold tabular-nums text-muted-foreground">
+                {draft.methods.length}
+              </span>
+            </Button>
           ) : first === null ? (
-            <div
+            <Button
               id="cell-payment-add"
+              variant="outline"
               onClick={() => activate("add")}
               className={cn(
-                "col-span-12 flex items-center justify-center p-1",
+                "col-span-12 h-11 w-full rounded-none shadow-none",
                 focused && selected === "add" && SELECTED_RING,
               )}
             >
-              <Button variant="outline" className="w-full">
-                <Plus className="size-5" />
-                Tambah metode
-              </Button>
-            </div>
+              <Plus className="size-5" />
+              Tambah metode
+            </Button>
           ) : (
             <>
               <SelectCell
@@ -509,7 +515,6 @@ export function Methods({
                 label="Nilai"
                 align="right"
                 currency
-                singleClickEdit
                 editId={PAYMENT_AMOUNT_ID}
                 prefix={<Kbd>{draft.mode === "incoming" ? "F2" : "F3"}</Kbd>}
                 selected={focused && selected === "amount"}
@@ -519,7 +524,7 @@ export function Methods({
                 display={rupiah(first.value)}
                 empty={first.value === 0}
                 placeholder="0"
-                onSelect={() => activate("amount")}
+                onSelect={() => selectOnly("amount")}
                 onStartEdit={() => activate("amount")}
                 onEditingDone={stopEditing}
                 onEditKeyDown={(event) => {
@@ -561,7 +566,7 @@ export function Methods({
         </DialogPortal>
         <DialogContent
           aria-modal="true"
-          className="max-w-3xl"
+          className="flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0"
           onOpenAutoFocus={(event) => {
             // The inline amount behind the dialog shares the id, so search
             // inside the content and land on the first method's field.
@@ -572,55 +577,69 @@ export function Methods({
             input?.select();
           }}
         >
-          <DialogHeader>
-            <DialogTitle className="text-2xl font-bold">Metode pembayaran</DialogTitle>
-          </DialogHeader>
-          <DialogDescription>
-            Metode dan jumlah pembayaran; sisanya menjadi kembalian.
-          </DialogDescription>
-          <div className="flex flex-col gap-3">
-            {draft.methods.map((method, index) => (
-              <div key={method.id} className="flex flex-col gap-1 rounded-md  border p-2">
-                <div className="flex gap-1 items-center">
-                  <span className="w-4 shrink-0 pt-1.5 text-right text-sm text-muted-foreground tabular-nums select-none">
-                    {index + 1}.
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    {catalog === null ? (
-                      <Skeleton className="h-11 w-full" />
-                    ) : (
-                      <MethodPicker
-                        methodId={method.methodId}
-                        catalog={catalog}
-                        excludeMethodIds={takenByOthers(method.id)}
-                        onChange={(methodId) => update(method.id, { methodId })}
-                      />
-                    )}
-                  </div>
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    className="size-8 shrink-0 rounded-full"
-                    aria-label="Hapus pembayaran"
-                    title="Hapus pembayaran"
-                    disabled={draft.methods.length <= 1}
-                    onClick={() => set(draft.methods.filter((row) => row.id !== method.id))}
-                  >
-                    <X className="size-5" />
-                  </Button>
-                </div>
-                <InputCurrency
-                  id={index === 0 ? PAYMENT_AMOUNT_ID : undefined}
-                  className={cn(AMOUNT_CLASS, "text-right")}
-                  placeholder="0"
-                  value={method.value}
-                  onValueChange={(value) => update(method.id, { value })}
-                />
+          <DialogHeader className="border-b px-6 py-5 pr-12">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Wallet className="size-5" />
+              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <DialogTitle className="text-2xl">Metode pembayaran</DialogTitle>
+                <DialogDescription className="text-sm">
+                  Metode dan jumlah pembayaran; sisanya menjadi kembalian.
+                </DialogDescription>
               </div>
-            ))}
+            </div>
+          </DialogHeader>
+
+          <div className="scroll-gutter flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+            <div className="flex flex-col divide-y divide-border">
+              {draft.methods.map((method, index) => (
+                <div
+                  key={method.id}
+                  className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 gap-y-2 py-4 first:pt-0 last:pb-0"
+                >
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-sm font-medium text-muted-foreground tabular-nums select-none">
+                    {index + 1}
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                      {catalog === null ? (
+                        <Skeleton className="h-9 w-full" />
+                      ) : (
+                        <MethodPicker
+                          methodId={method.methodId}
+                          catalog={catalog}
+                          excludeMethodIds={takenByOthers(method.id)}
+                          onChange={(methodId) => update(method.id, { methodId })}
+                        />
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-9 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      aria-label="Hapus pembayaran"
+                      title="Hapus pembayaran"
+                      disabled={draft.methods.length <= 1}
+                      onClick={() => set(draft.methods.filter((row) => row.id !== method.id))}
+                    >
+                      <X className="size-5" />
+                    </Button>
+                  </div>
+                  <InputCurrency
+                    id={index === 0 ? PAYMENT_AMOUNT_ID : undefined}
+                    className={cn(AMOUNT_CLASS, "col-start-2 text-right")}
+                    placeholder="0"
+                    value={method.value}
+                    onValueChange={(value) => update(method.id, { value })}
+                  />
+                </div>
+              ))}
+            </div>
+
             <Button
               variant="outline"
-              className="w-full"
+              className="w-full border-dashed shadow-none"
               onClick={add}
               // Every method taken: a transaction names each method once, so
               // there is nothing left for another row to be.
@@ -635,12 +654,13 @@ export function Methods({
                 Semua metode sudah dipakai; satu transaksi memakai tiap metode sekali.
               </p>
             ) : null}
-            <div className="flex items-center justify-between border-t pt-2 text-sm tabular-nums">
-              <span className="text-muted-foreground">Total</span>
-              <span className="font-bold">{rupiah(total, draft.fix)}</span>
-            </div>
           </div>
-          <DialogFooter>
+
+          <DialogFooter className="flex flex-row items-center justify-between gap-3 border-t bg-muted/30 px-6 py-4 sm:justify-between sm:space-x-0">
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-sm text-muted-foreground">Total</span>
+              <span className="text-base font-bold">{rupiah(total, draft.fix)}</span>
+            </div>
             <DialogClose asChild>
               <Button variant="secondary" type="button">
                 Selesai
