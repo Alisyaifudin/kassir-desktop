@@ -39,9 +39,7 @@ export function Draft({
   focusSearch,
   focusPayment,
   focusRounding,
-  focusLast,
   onFocusPay,
-  onExitUp,
   onCredit,
   creditDisabled,
   onSubmit,
@@ -65,9 +63,7 @@ export function Draft({
   /** F3's token: the payment stage puts its cursor on the first amount. */
   focusPayment: number;
   focusRounding: number;
-  focusLast: number;
   onFocusPay: () => void;
-  onExitUp: () => void;
   onCredit: () => Promise<string | null>;
   creditDisabled: boolean;
   /** Enter on the last payment value pays the purchase; see z-Payment. */
@@ -97,9 +93,7 @@ export function Draft({
           focusPayment={focusPayment}
           focusSearch={focusSearch}
           focusRounding={focusRounding}
-          focusLast={focusLast}
           onFocusPay={onFocusPay}
-          onExitUp={onExitUp}
           onCredit={onCredit}
           creditDisabled={creditDisabled}
           onSubmit={onSubmit}
@@ -123,9 +117,7 @@ function StageBody({
   focusPayment,
   focusSearch,
   focusRounding,
-  focusLast,
   onFocusPay,
-  onExitUp,
   onCredit,
   creditDisabled,
   onSubmit,
@@ -143,9 +135,7 @@ function StageBody({
   focusPayment: number;
   focusSearch: number;
   focusRounding: number;
-  focusLast: number;
   onFocusPay: () => void;
-  onExitUp: () => void;
   onCredit: () => Promise<string | null>;
   creditDisabled: boolean;
   /** Enter on the last payment value pays the purchase; see z-Payment. */
@@ -165,7 +155,6 @@ function StageBody({
         onChange={onLines}
         onPickCombo={onPickCombo}
         focusSearch={focusSearch}
-        focusLast={focusLast}
       />
     );
   }
@@ -203,7 +192,6 @@ function StageBody({
       focusPayment={focusPayment}
       focusRounding={focusRounding}
       onFocusPay={onFocusPay}
-      onExitUp={onExitUp}
       onCredit={onCredit}
       creditDisabled={creditDisabled}
       onSubmit={onSubmit}

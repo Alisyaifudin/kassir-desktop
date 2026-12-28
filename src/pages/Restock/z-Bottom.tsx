@@ -20,7 +20,6 @@ export function Bottom({
   disabled,
   focusPay,
   onFocusRounding,
-  onExitUp,
   onSubmit,
 }: {
   stage: Stage;
@@ -34,8 +33,6 @@ export function Bottom({
   focusPay: number;
   /** Bayar pressed Left: go back to the payment grid's rounding cell. */
   onFocusRounding: () => void;
-  /** Bayar pressed Up: leave the payment grid for the goods. */
-  onExitUp: () => void;
   /** Starts the commit; false while the purchase cannot be paid. */
   onSubmit: () => boolean;
 }) {
@@ -82,11 +79,6 @@ export function Bottom({
             if (event.key === "ArrowLeft") {
               event.preventDefault();
               onFocusRounding();
-              return;
-            }
-            if (event.key === "ArrowUp") {
-              event.preventDefault();
-              onExitUp();
             }
           }}
           onClick={() => onSubmit()}

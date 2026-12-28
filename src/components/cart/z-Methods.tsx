@@ -57,12 +57,16 @@ type PayField = "rounding" | "kind" | "account" | "amount" | "add" | "summary" |
  * money cells (Pembulatan and Nilai) follow the listing grid: click only selects,
  * typing edits, and double-click or Enter opens the editor.
  *
- * The two screens differ in exactly two ways, both passed in:
+ * The two screens differ in exactly these ways, all passed in:
  *   * `onSubmit` — on a sale, Enter on an underpaid amount must keep the editor
  *     open so the shortfall can be fixed. The callback answers "may I leave the
  *     editor?"; a purchase passes nothing and Enter always leaves.
  *   * `focusTop` — the sale screen hands the grid downward from the cart above,
  *     which lands the cursor on Pembulatan. A purchase has no such hand-off.
+ *   * `onExitUp` — where ArrowUp leaves the top of the grid. The sale's strip sits
+ *     under the goods grid, so leaving upward hands the keyboard back to it. A
+ *     purchase has its own stage with nothing above it, so it passes nothing and
+ *     the key stops at the edge.
  *
  * A lone method stays inline — kind, account, amount — with `+` opening the
  * full editor. A second method collapses that row into a summary cell that
@@ -89,7 +93,8 @@ export function Methods({
   focusPayment: number;
   /** The cart's hand-off downward; omit it on a screen that has no cart above. */
   focusTop?: number;
-  onExitUp: () => void;
+  /** ArrowUp off the top row; omit it on a screen with no grid above. */
+  onExitUp?: () => void;
   focused: boolean;
   onActivate: () => void;
   onFocusPay: () => void;
@@ -350,7 +355,7 @@ export function Methods({
     switch (event.key) {
       case "ArrowUp":
         event.preventDefault();
-        if (!moveVertical(-1)) onExitUp();
+        if (!moveVertical(-1)) onExitUp?.();
         return;
       case "ArrowDown":
         event.preventDefault();
@@ -417,7 +422,7 @@ export function Methods({
               if (event.key === "ArrowUp") {
                 event.preventDefault();
                 setEditing(false);
-                onExitUp();
+                onExitUp?.();
                 return true;
               }
               return false;

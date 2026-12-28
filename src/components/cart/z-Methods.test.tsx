@@ -29,7 +29,7 @@ const draft = {
   methods: [{ id: "m1", methodId: "1003", value: 0 }],
 } as Draft;
 
-function renderMethods() {
+function renderMethods({ onExitUp }: { onExitUp?: () => void } = {}) {
   render(
     <Methods
       draft={draft}
@@ -38,7 +38,7 @@ function renderMethods() {
       focusRounding={0}
       focused
       onActivate={() => {}}
-      onExitUp={() => {}}
+      onExitUp={onExitUp}
       onFocusPay={() => {}}
     />,
   );
@@ -64,6 +64,19 @@ describe("payment rounding cell", () => {
 
     const input = screen.getByRole("textbox") as HTMLInputElement;
     expect(input.value).toBe("Rp5");
+  });
+
+  test("ArrowUp leaves upward only when the screen provides an exit", () => {
+    let exits = 0;
+    const withExit = renderMethods({ onExitUp: () => (exits += 1) });
+    fireEvent.keyDown(withExit, { key: "ArrowUp" });
+    expect(exits).toBe(1);
+  });
+
+  test("ArrowUp on the top cell stays put with no grid above", () => {
+    const grid = renderMethods();
+    fireEvent.keyDown(grid, { key: "ArrowUp" });
+    expect(grid.getAttribute("aria-activedescendant")).toBe("cell-payment-rounding");
   });
 });
 

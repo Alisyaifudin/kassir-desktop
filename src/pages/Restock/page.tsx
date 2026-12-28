@@ -84,8 +84,6 @@ function Screen({
   const [focusRounding, setFocusRounding] = useState(0);
   // The payment grid's hand-off to the Bayar button.
   const [focusPay, setFocusPay] = useState(0);
-  // Bayar's Up / the payment grid's top: return to the last listing row.
-  const [focusLast, setFocusLast] = useState(0);
 
   const draftsRes = pageData.use("drafts");
   const drafts = draftsRes.type === "success" ? draftsRes.data : [];
@@ -173,12 +171,6 @@ function Screen({
     }),
   });
 
-  /** Leave the payment grid for the last row of the goods. */
-  function exitUp() {
-    onStage("listing");
-    setTimeout(() => setFocusLast((count) => count + 1), 0);
-  }
-
   return (
     <CartBody
       dialog={
@@ -238,8 +230,6 @@ function Screen({
           focusPayment={focusPayment}
           focusRounding={focusRounding}
           onFocusPay={() => setFocusPay((count) => count + 1)}
-          focusLast={focusLast}
-          onExitUp={exitUp}
           onCredit={() => submit(true)}
           creditDisabled={hardIssue || creditGrand === null || !creditGrand.gt(0)}
           onSubmit={() => submitDraft(false)}
@@ -253,7 +243,6 @@ function Screen({
           disabled={active === null || hardIssue || grand === null || !grand.gt(0)}
           focusPay={focusPay}
           onFocusRounding={() => setFocusRounding((count) => count + 1)}
-          onExitUp={exitUp}
           onSubmit={() => submitDraft(false)}
         />
       </CartPanels>

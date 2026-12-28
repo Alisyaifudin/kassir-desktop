@@ -41,7 +41,6 @@ export function Payment({
   focusPayment,
   focusRounding,
   onFocusPay,
-  onExitUp,
   onCredit,
   creditDisabled,
   onSubmit,
@@ -51,7 +50,6 @@ export function Payment({
   focusPayment: number;
   focusRounding: number;
   onFocusPay: () => void;
-  onExitUp: () => void;
   onCredit: () => Promise<string | null>;
   creditDisabled: boolean;
   /** Enter on the last payment value pays the purchase; see z-Methods. */
@@ -69,7 +67,6 @@ export function Payment({
         focusPayment={focusPayment}
         focusRounding={focusRounding}
         onFocusPay={onFocusPay}
-        onExitUp={onExitUp}
         onCredit={onCredit}
         creditDisabled={creditDisabled}
         onSubmit={onSubmit}
@@ -95,7 +92,6 @@ function Body({
   focusPayment,
   focusRounding,
   onFocusPay,
-  onExitUp,
   onCredit,
   creditDisabled,
   onSubmit,
@@ -105,7 +101,6 @@ function Body({
   focusPayment: number;
   focusRounding: number;
   onFocusPay: () => void;
-  onExitUp: () => void;
   onCredit: () => Promise<string | null>;
   creditDisabled: boolean;
   /** Enter on the last payment value pays the purchase; see z-Methods. */
@@ -202,7 +197,6 @@ function Body({
           focusPayment={focusPayment}
           focusRounding={focusRounding}
           onFocusPay={onFocusPay}
-          onExitUp={onExitUp}
           focused={true}
           onActivate={() => {}}
           onSubmit={onSubmit}
