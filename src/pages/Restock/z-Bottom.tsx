@@ -54,16 +54,17 @@ export function Bottom({
   const prev = index > 0 ? STAGES[index - 1] : null;
   const next = index < STAGES.length - 1 ? STAGES[index + 1] : null;
   return (
-    <section className="flex flex-none items-center gap-3 border-t px-2 py-1">
+    <section className="grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-t px-4 py-2">
       <Button
         variant="outline"
-        className={cn(prev === null && "invisible")}
+        className="h-11 w-40 justify-self-start"
+        disabled={prev === null}
         onClick={() => prev && onChange(prev)}
       >
         <ChevronLeft className="size-5" />
         Sebelumnya
       </Button>
-      <div className="flex min-w-0 flex-1 flex-col items-center">
+      <div className="flex min-w-0 flex-col items-center">
         <Total grand={grand} fix={fix} />
       </div>
       {stage === "payment" ? (
@@ -71,6 +72,7 @@ export function Bottom({
           ref={payRef}
           disabled={disabled || change.isNegative()}
           className={cn(
+            "h-11 w-40 justify-self-end",
             "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             payFocused && "ring-2 ring-primary ring-offset-2 ring-offset-background",
           )}
@@ -93,7 +95,8 @@ export function Bottom({
         </Button>
       ) : (
         <Button
-          className={cn(next === null && "invisible")}
+          className="h-11 w-40 justify-self-end"
+          disabled={next === null}
           onClick={() => next && onChange(next)}
         >
           Berikutnya

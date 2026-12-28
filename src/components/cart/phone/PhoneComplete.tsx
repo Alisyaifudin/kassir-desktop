@@ -40,6 +40,8 @@ export function PhoneCartComplete({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const printRef = useRef<HTMLButtonElement>(null);
+  const detailRef = useRef<HTMLAnchorElement>(null);
+  const printable = mode === "sale";
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useDialogLock(true);
@@ -60,9 +62,9 @@ export function PhoneCartComplete({
   const locked = busy !== null || countdown !== null;
 
   useEffect(() => {
-    if (locked) return;
+    if (!printable || locked) return;
     printRef.current?.focus();
-  }, [locked]);
+  }, [locked, printable]);
 
   async function cancel() {
     setBusy("cancel");
@@ -117,6 +119,7 @@ export function PhoneCartComplete({
       title={title}
       description={description}
       showCloseButton={!locked}
+      initialFocusRef={printable ? printRef : detailRef}
       footer={
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
@@ -131,6 +134,7 @@ export function PhoneCartComplete({
             </Button>
             <Button asChild variant="secondary" className="min-h-11 rounded-none border border-border">
               <Link
+                ref={detailRef}
                 to={`/records/${recordId}`}
                 behavior="push"
                 aria-disabled={locked}
@@ -143,15 +147,17 @@ export function PhoneCartComplete({
               </Link>
             </Button>
           </div>
-          <Button
-            ref={printRef}
-            type="button"
-            className="min-h-11 w-full rounded-none border border-foreground bg-foreground text-background hover:bg-foreground/90"
-            disabled={locked}
-            onClick={() => void print()}
-          >
-            {busy === "print" ? "Mencetak..." : countdown === null ? "Cetak" : "Tercetak"}
-          </Button>
+          {printable ? (
+            <Button
+              ref={printRef}
+              type="button"
+              className="min-h-11 w-full rounded-none border border-foreground bg-foreground text-background hover:bg-foreground/90"
+              disabled={locked}
+              onClick={() => void print()}
+            >
+              {busy === "print" ? "Mencetak..." : countdown === null ? "Cetak" : "Tercetak"}
+            </Button>
+          ) : null}
         </div>
       }
     >

@@ -26,7 +26,8 @@ import type { PaidMethod } from "~/components/cart/paid-methods";
  *  - `Batal` turns it back into a draft (and undoes the stock movement), so a
  *    mistake stays editable instead of becoming history;
  *  - `Lihat detail` leaves it committed and opens the record;
- *  - `Cetak` prints the receipt, then counts down and closes by itself.
+ *  - `Cetak` prints the receipt, then counts down and closes by itself — the
+ *    sale's exit only; a purchase has no receipt to print here.
  */
 export function Complete({
   mode,
@@ -63,6 +64,8 @@ export function Complete({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const printRef = useRef<HTMLButtonElement>(null);
+  const detailRef = useRef<HTMLAnchorElement>(null);
+  const printable = mode === "sale";
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // This is a real Radix modal, so the focus trap holds Tab in — but the cart's
@@ -132,9 +135,9 @@ export function Complete({
   // after a failed print, say. Put the cursor back on Cetak so Enter retries
   // instead of landing nowhere (the button was disabled while printing).
   useEffect(() => {
-    if (locked) return;
+    if (!printable || locked) return;
     printRef.current?.focus();
-  }, [locked]);
+  }, [locked, printable]);
 
   const title =
     mode === "sale" ? "Pembayaran berhasil" : credit ? "Kredit berhasil" : "Pembelian berhasil";
@@ -158,11 +161,12 @@ export function Complete({
         className="max-w-5xl"
         showCloseButton={!locked}
         onOpenAutoFocus={(event) => {
-          // Land on Cetak, not on the first focusable child. The key the operator
-          // presses next is Enter — it must print the receipt, not sit on
-          // Batalkan, which would undo the sale that was just committed.
+          // Land on Cetak for a sale, not on the first focusable child. The key
+          // the operator presses next is Enter — it must print the receipt, not
+          // sit on Batalkan, which would undo the sale that was just committed.
+          // A purchase has no Cetak: land on Lihat detail instead of Batalkan.
           event.preventDefault();
-          printRef.current?.focus();
+          (printable ? printRef : detailRef).current?.focus();
         }}
         onCloseAutoFocus={(event) => {
           // Do not hand focus back to Bayar: Enter/Space on it would submit the
@@ -227,13 +231,20 @@ export function Complete({
           <p className="text-sm text-muted-foreground">Menutup dalam {countdown} detik...</p>
         )}
 
-        <DialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
+        <DialogFooter
+          className={
+            printable
+              ? "grid grid-cols-2 gap-2 sm:flex sm:flex-col"
+              : "flex flex-col gap-2"
+          }
+        >
           <div className="flex justify-between gap-2">
             <Button variant="destructive" disabled={locked} onClick={() => void cancel()}>
               {busy === "cancel" ? "Membatalkan..." : "Batalkan"}
             </Button>
             <Button asChild variant="secondary" disabled={locked}>
               <Link
+                ref={detailRef}
                 // A step: the record is opened from this cart, so `Back` comes
                 // back to the screen the sale was rung on.
                 to={`/records/${recordId}`}
@@ -250,9 +261,11 @@ export function Complete({
               </Link>
             </Button>
           </div>
-          <Button ref={printRef} className="w-full" disabled={locked} onClick={() => void print()}>
-            {busy === "print" ? "Mencetak..." : countdown === null ? "Cetak" : "Tercetak"}
-          </Button>
+          {printable ? (
+            <Button ref={printRef} className="w-full" disabled={locked} onClick={() => void print()}>
+              {busy === "print" ? "Mencetak..." : countdown === null ? "Cetak" : "Tercetak"}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

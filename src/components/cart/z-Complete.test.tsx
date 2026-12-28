@@ -36,14 +36,21 @@ type PaidMethod = import("./paid-methods").PaidMethod;
 
 function renderDialog({
   methods = [{ id: "m1", name: "Tunai", value: 10_000 }],
+  mode = "sale",
   ...overrides
-}: { methods?: PaidMethod[]; credit?: boolean; change?: Decimal; total?: Decimal } = {}) {
+}: {
+  methods?: PaidMethod[];
+  mode?: "sale" | "purchase";
+  credit?: boolean;
+  change?: Decimal;
+  total?: Decimal;
+} = {}) {
   const closes: number[] = [];
   const restores: number[] = [];
   render(
     <MemoryRouter initialEntries={["/pos"]}>
       <Complete
-        mode="sale"
+        mode={mode}
         recordId="r1"
         total={overrides.total ?? new Decimal(10_000)}
         change={overrides.change ?? new Decimal(0)}
@@ -101,6 +108,14 @@ describe("completion dialog focus", () => {
     await waitFor(() => expect(document.activeElement).toBe(printButton()));
     expect(restores).toHaveLength(0);
     expect(closes).toHaveLength(0);
+  });
+
+  test("a purchase has no Cetak button and focuses Lihat detail", async () => {
+    renderDialog({ mode: "purchase" });
+
+    expect(screen.queryByRole("button", { name: /Cetak|Tercetak|Mencetak/ })).toBeNull();
+    const detail = screen.getByRole("link", { name: "Lihat detail" });
+    await waitFor(() => expect(document.activeElement).toBe(detail));
   });
 });
 
