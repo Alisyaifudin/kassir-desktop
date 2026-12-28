@@ -130,13 +130,13 @@ describe("ZoomService", () => {
     expect(entries.get("zoom")).toBe(1);
   });
 
-  test("an 800px window keeps the largest level that still leaves 640px of layout", async () => {
+  test("an 800px window keeps the largest level that still leaves 480px of layout", async () => {
     setViewportWidth(800);
     const { layer } = setup({ zoom: 1.75 });
 
     await run(layer, (zoom) => zoom.apply());
 
-    expect(applied).toEqual([1.25]);
+    expect(applied).toEqual([1.5]);
   });
 
   test("resizing the window down snaps the applied zoom and growing restores it", async () => {
@@ -158,8 +158,8 @@ describe("ZoomService", () => {
     );
 
     expect(seen.afterApply).toEqual([1.75]);
-    expect(seen.afterShrink).toEqual([1.75, 1]);
-    expect(seen.afterGrow).toEqual([1.75, 1, 1.75]);
+    expect(seen.afterShrink).toEqual([1.75, 1.25]);
+    expect(seen.afterGrow).toEqual([1.75, 1.25, 1.75]);
   });
 
   test("a chosen level is applied, persisted, and read back on the next launch", async () => {

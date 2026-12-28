@@ -29,9 +29,9 @@ export function zoomIndexOf(zoom: Zoom): number {
  * The narrowest layout width the interface is designed for at 100%. Above this
  * the app keeps its existing desktop arrangement; a phone-width window gets
  * the phone layout. Zoom is capped so its enlarged layout never falls below
- * this width: at 175% a 1120px window is needed, at 100% a 640px one is.
+ * this width: at 175% an 840px window is needed, at 100% a 480px one is.
  */
-export const MIN_ZOOM_LAYOUT_WIDTH = 640;
+export const MIN_ZOOM_LAYOUT_WIDTH = 480;
 
 /**
  * The highest zoom level that still gives the app at least

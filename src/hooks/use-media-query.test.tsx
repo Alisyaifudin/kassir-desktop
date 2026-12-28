@@ -15,7 +15,7 @@ function stubMatchMedia(matches: boolean) {
     get matches() {
       return current;
     },
-    media: "(max-width: 39.999rem)",
+    media: "(max-width: 29.999rem)",
     onchange: null,
     addEventListener: (_type: string, next: () => void) => {
       listener = next;
@@ -39,7 +39,7 @@ function stubMatchMedia(matches: boolean) {
 describe("useMediaQuery", () => {
   test("reads the current query and follows changes", () => {
     const media = stubMatchMedia(true);
-    const { result } = renderHook(() => useMediaQuery("(max-width: 39.999rem)"));
+    const { result } = renderHook(() => useMediaQuery("(max-width: 29.999rem)"));
 
     expect(result.current).toBe(true);
     act(() => media.change(false));

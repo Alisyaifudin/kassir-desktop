@@ -1735,7 +1735,7 @@ function buildNote({ startedAt, failures }) {
   lines.push("");
   lines.push("| Folder | Viewport | Device class | Notes |");
   lines.push("| --- | --- | --- | --- |");
-  lines.push("| `phone-390x844/` | 390 × 844 | Phone | `max-width: 39.999rem` → `useIsPhone`; PhoneTopbar/PhoneDock, stage nav, bottom sheets, phone FABs, 44px touch targets. |");
+  lines.push("| `phone-390x844/` | 390 × 844 | Phone | `max-width: 29.999rem` → `useIsPhone`; PhoneTopbar/PhoneDock, stage nav, bottom sheets, phone FABs, 44px touch targets. |");
   lines.push("| `desktop-1440x900/` | 1440 × 900 | Desktop | Layout desktop penuh termasuk topbar, sidebar Pengaturan `xl`, split panes, dialog tengah. |");
   lines.push("");
   lines.push("## How to reproduce");

@@ -31,7 +31,7 @@ export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
 
-/** Phone-sized viewport, below Tailwind's `sm` breakpoint (40rem / 640px). */
+/** Phone-sized viewport, below 30rem / 480px. */
 export function useIsPhone(): boolean {
-  return useMediaQuery("(max-width: 39.999rem)");
+  return useMediaQuery("(max-width: 29.999rem)");
 }
