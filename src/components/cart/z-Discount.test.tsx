@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { render, screen } from "@testing-library/react";
-import type { Line } from "./types";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { useState } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { DiscountKind, DiscountLine, Line } from "./types";
 import { DiscountDialog } from "./z-Discount";
 
 /**
@@ -53,5 +54,136 @@ describe("DiscountDialog keyboard containment", () => {
     expect(root.hasAttribute("aria-hidden")).toBe(false);
 
     root.remove();
+  });
+});
+
+function LiveDialog({ initial, writes }: { initial: Line; writes: DiscountLine[][] }) {
+  const [current, setCurrent] = useState(initial);
+  return (
+    <DiscountDialog
+      open
+      onOpenChange={() => {}}
+      line={current}
+      onChange={(discounts) => {
+        writes.push(discounts);
+        setCurrent((currentLine) => ({ ...currentLine, discounts }));
+      }}
+    />
+  );
+}
+
+function renderLive(kind: DiscountKind = "percent") {
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.appendChild(root);
+  const writes: DiscountLine[][] = [];
+  const initial: Line = {
+    ...line,
+    price: 100_000,
+    discounts: [{ id: "d1", value: 0, kind, eff: 0, total: 0 }],
+  };
+  render(<LiveDialog initial={initial} writes={writes} />, { container: root });
+  return { root, writes };
+}
+
+/** Leave the opened editor with Escape, leaving the value cell selected. */
+async function selectValueCell() {
+  const dialog = screen.getByRole("dialog");
+  const input = dialog.querySelector("input") as HTMLInputElement | null;
+  expect(input).not.toBeNull();
+  fireEvent.keyDown(input as HTMLInputElement, { key: "Escape" });
+  await waitFor(() => expect(dialog.querySelector("input")).toBeNull());
+  const grid = dialog.querySelector('div[tabindex="0"]') as HTMLElement;
+  expect(grid).not.toBeNull();
+  return grid;
+}
+
+function valueInput(): HTMLInputElement {
+  const input = screen.getByRole("dialog").querySelector("input");
+  if (input === null) throw new Error("no value input");
+  return input as HTMLInputElement;
+}
+
+describe("DiscountDialog typing and paste", () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
+  let clipboardText = "";
+
+  beforeEach(() => {
+    clipboardText = "";
+    Object.defineProperty(globalThis.navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => clipboardText, writeText: async () => {} },
+    });
+  });
+
+  afterEach(() => {
+    if (originalClipboard === undefined) {
+      delete (globalThis.navigator as unknown as { clipboard?: unknown }).clipboard;
+    } else {
+      Object.defineProperty(globalThis.navigator, "clipboard", originalClipboard);
+    }
+    document.querySelectorAll("#root").forEach((node) => node.remove());
+  });
+
+  test("a digit on the selected value cell replaces it and opens the editor", async () => {
+    const { writes } = renderLive();
+    const grid = await selectValueCell();
+
+    fireEvent.keyDown(grid, { key: "5" });
+
+    const input = valueInput();
+    expect(input.value).toBe("5");
+    expect(writes.at(-1)?.[0]?.value).toBe(5);
+    // The next digit appends instead of replacing the seed.
+    expect([input.selectionStart, input.selectionEnd]).toEqual([1, 1]);
+  });
+
+  test("Ctrl+V pastes a number and opens the editor on it", async () => {
+    const { writes } = renderLive("number");
+    const grid = await selectValueCell();
+    clipboardText = "Rp12.500";
+
+    fireEvent.keyDown(grid, { key: "v", ctrlKey: true });
+
+    await waitFor(() =>
+      expect(screen.getByRole("dialog").querySelector("input")).not.toBeNull(),
+    );
+    expect(valueInput().value).toBe("Rp12.500");
+    expect(writes.at(-1)?.[0]?.value).toBe(12_500);
+  });
+
+  test("Escape closes the kind select and ArrowDown only moves the selection", async () => {
+    renderLive("pcs");
+    const grid = await selectValueCell();
+
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "Enter" });
+    await waitFor(() => expect(screen.queryAllByRole("option").length).toBeGreaterThan(0));
+
+    // Radix moves focus into the portaled list; Escape closes it.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryAllByRole("option").length).toBe(0));
+    // Focus is back on the grid, not on the select trigger; otherwise ArrowDown
+    // opens the menu instead of moving a row down.
+    expect(document.activeElement).toBe(grid);
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+
+    expect(screen.queryAllByRole("option").length).toBe(0);
+    const triggers = [
+      ...screen.getByRole("dialog").querySelectorAll('[role="combobox"]'),
+    ].map((trigger) => trigger.getAttribute("aria-expanded"));
+    expect(triggers.length).toBeGreaterThan(0);
+    expect(triggers.every((expanded) => expanded === "false")).toBe(true);
+  });
+
+  test("the webview paste event is a fallback when the clipboard API is missing", async () => {
+    const { writes } = renderLive("percent");
+    const grid = await selectValueCell();
+
+    fireEvent.paste(grid, { clipboardData: { getData: () => "25" } });
+
+    expect(valueInput().value).toBe("25");
+    expect(writes.at(-1)?.[0]?.value).toBe(25);
   });
 });

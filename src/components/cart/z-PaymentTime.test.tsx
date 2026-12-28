@@ -102,6 +102,41 @@ describe("PaymentTime", () => {
     expect(screen.getByRole("alert").textContent).toContain("masa depan");
   });
 
+  test("the dialog variant hands picker control off instead of rendering inline", () => {
+    let edits = 0;
+    render(
+      <PaymentTime
+        draft={draft(null)}
+        variant="dialog"
+        onEditTime={() => {
+          edits += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(writes).toHaveLength(1);
+    expect(edits).toBe(1);
+    expect(screen.queryByRole("group", { name: "Waktu" })).toBeNull();
+  });
+
+  test("the dialog variant shows a summary that reopens the picker", () => {
+    let edits = 0;
+    const picked = Date.now();
+    render(
+      <PaymentTime
+        draft={draft(picked)}
+        variant="dialog"
+        onEditTime={() => {
+          edits += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ubah/ }));
+    expect(edits).toBe(1);
+  });
+
   test("a wheel step writes the chosen instant back to the draft", () => {
     const picked = Date.now();
     render(<PaymentTime draft={draft(picked)} />);

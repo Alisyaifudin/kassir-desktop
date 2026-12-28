@@ -56,7 +56,15 @@ function PaidAtEditor({ recordId, paidAt }: { recordId: string; paidAt: number }
               <CalendarDays className="size-5" />
             </DialogTrigger>
           </Button>
-          <DialogContent className="max-w-2xl">
+          <DialogContent
+            className="max-w-2xl"
+            onInteractOutside={(event) => {
+              const target = event.target;
+              if (target instanceof Element && target.closest("[data-combobox-list]") !== null) {
+                event.preventDefault();
+              }
+            }}
+          >
             <DialogHeader>
               <DialogTitle className="text-2xl">Waktu pembayaran</DialogTitle>
             </DialogHeader>
@@ -115,7 +123,6 @@ function Picker({
           value={value}
           max={wall}
           showError={attempted}
-          className="border-none outline-none"
           onChange={setValue}
         />
       </div>

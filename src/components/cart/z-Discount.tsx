@@ -21,9 +21,12 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { cn } from "~/lib/utils";
+import * as clipboard from "~/lib/clipboard";
 import { generateId } from "~/lib/random";
 import { lineSubtotal, recalcDiscounts } from "~/lib/purchase";
 import { rupiah } from "~/components/cart/util-rupiah";
+import { parseClipboardNumber } from "~/components/cart/clipboard-number";
+import { typedDigit, useSelectAllOnEdit } from "~/components/cart/z-Cell";
 import type { DiscountKind, DiscountLine, Line } from "~/components/cart/types";
 import { useInertApp } from "~/components/cart/use-inert-app";
 
@@ -139,31 +142,23 @@ function Body({
     col: COLUMNS[0],
   }));
   const [editing, setEditing] = useState(true);
+  const [seed, setSeed] = useState<string | null>(null);
   const [openKind, setOpenKind] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const kindWasOpen = useRef(false);
 
   const row = Math.min(selection.row, line.discounts.length - 1);
   const cell = cellIndexOf(selection.col);
   const canDelete = line.discounts.some((discount) => discount.value > 0);
+  useSelectAllOnEdit(editing, containerRef, seed);
+
+  useEffect(() => {
+    if (!editing) setSeed(null);
+  }, [editing]);
 
   useEffect(() => {
     if (editing) return;
     containerRef.current?.focus();
   }, [selection, editing]);
-
-  // Radix hands focus back to the trigger when the select closes; take it back
-  // for the grid, after Radix's own focus restore has run.
-  useEffect(() => {
-    if (openKind !== null) {
-      kindWasOpen.current = true;
-      return;
-    }
-    if (!kindWasOpen.current) return;
-    kindWasOpen.current = false;
-    const timer = setTimeout(() => containerRef.current?.focus(), 0);
-    return () => clearTimeout(timer);
-  }, [openKind]);
 
   // Let the dialog's Escape handler know whether it should just leave the field.
   useEffect(() => {
@@ -240,6 +235,23 @@ function Body({
     if (cell === 3) remove(row);
   }
 
+  function editWithSeed(index: number, digit: string) {
+    setSelection({ row: index, col: COLUMNS[0] });
+    setSeed(digit);
+    setValue(index, Number(digit));
+    setEditing(true);
+  }
+
+  function pasteValue(index: number, text: string): boolean {
+    const parsed = parseClipboardNumber(text);
+    if (parsed === null) return false;
+    setSelection({ row: index, col: COLUMNS[0] });
+    setSeed(String(parsed));
+    setValue(index, parsed);
+    setEditing(true);
+    return true;
+  }
+
   function handleValueKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       event.stopPropagation();
@@ -253,6 +265,27 @@ function Body({
     // here through the React tree. Ignore anything not inside this grid.
     if (!event.currentTarget.contains(event.target as Node)) return;
     if (editing) return;
+    // Paste into a selected value cell: parse the clipboard as a number and open
+    // the editor with it, so the number replaces the cell instead of being lost.
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "v") {
+      if (cell !== 0) return;
+      if (cell === 0 && clipboard.canRead()) {
+        event.preventDefault();
+        const index = row;
+        void clipboard.readText().then((text) => {
+          if (text !== null) pasteValue(index, text);
+        });
+      }
+      return;
+    }
+    // A digit on a selected value cell opens its editor with that digit: the
+    // value is replaced, not appended to, exactly like the listing cells.
+    const typed = cell === 0 ? typedDigit(event) : null;
+    if (typed !== null) {
+      event.preventDefault();
+      editWithSeed(row, typed);
+      return;
+    }
     switch (event.key) {
       case "ArrowUp":
         event.preventDefault();
@@ -286,6 +319,12 @@ function Body({
       ref={containerRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onPaste={(event) => {
+        if (editing || cell !== 0) return;
+        const text = event.clipboardData?.getData("text") ?? "";
+        if (text === "" || !pasteValue(row, text)) return;
+        event.preventDefault();
+      }}
       className="flex flex-col outline-none"
     >
       <div className="flex justify-end border-b py-2">
@@ -379,7 +418,12 @@ function Body({
                   <SelectTrigger className="h-9 w-full border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0">
                     <SelectValue>{KIND_LABELS[discount.kind]}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault();
+                      containerRef.current?.focus();
+                    }}
+                  >
                     <SelectGroup>
                       <SelectItem value="number">Angka</SelectItem>
                       <SelectItem value="percent">Persen</SelectItem>

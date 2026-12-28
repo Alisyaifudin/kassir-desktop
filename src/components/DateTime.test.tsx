@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { Temporal } from "temporal-polyfill";
+import { tz } from "~/lib/constants";
 import { DateTime } from "./DateTime";
 
 /**
@@ -57,26 +58,163 @@ function renderPicker(
 }
 
 describe("DateTime", () => {
-  test("shows the six fields, the month by name, and the value in the middle row", () => {
+  test("shows the six editable fields, the month by name, and the value in the middle row", () => {
     const { wheel } = renderPicker();
 
     for (const label of ["hari", "bulan", "tahun", "jam", "menit", "detik"]) {
       expect(wheel(label)).toBeTruthy();
+      expect(wheel(label).querySelector("input")).toBeTruthy();
     }
     expect(wheel("bulan").getAttribute("aria-valuetext")).toBe("Oktober");
     expect(wheel("bulan").getAttribute("aria-valuenow")).toBe("10");
     expect(wheel("hari").getAttribute("aria-valuenow")).toBe("23");
     expect(wheel("tahun").getAttribute("aria-valuenow")).toBe("2026");
     expect(wheel("detik").getAttribute("aria-valuemax")).toBe("59");
-    expect(wheel("hari").textContent).toContain("23");
+    expect(wheel("hari").querySelector("input")?.value).toBe("23");
+    expect(wheel("bulan").querySelector("input")?.value).toBe("Oktober");
   });
 
-  test("the year window is anchored on today, ±5/+1", () => {
+  test("draws three neighbouring readings on each side of the middle", () => {
     const { wheel } = renderPicker();
-    const today = Temporal.Now.plainDateTimeISO(Temporal.Now.timeZoneId());
+    const text = wheel("hari").textContent;
 
-    expect(wheel("tahun").getAttribute("aria-valuemin")).toBe(String(today.year - 5));
-    expect(wheel("tahun").getAttribute("aria-valuemax")).toBe(String(today.year + 1));
+    expect(text).toContain("20");
+    expect(text).toContain("26");
+  });
+
+  test("the year range is 1900 through 2100", () => {
+    const { wheel } = renderPicker();
+
+    expect(wheel("tahun").getAttribute("aria-valuemin")).toBe("1900");
+    expect(wheel("tahun").getAttribute("aria-valuemax")).toBe("2100");
+  });
+
+  test("Tab walks the six fields and Shift+Tab walks back", () => {
+    const { wheel } = renderPicker();
+    const inputs = ["hari", "bulan", "tahun", "jam", "menit", "detik"].map(
+      (label) => wheel(label).querySelector("input") as HTMLInputElement,
+    );
+
+    act(() => inputs[0]?.focus());
+    expect(document.activeElement).toBe(inputs[0]);
+    for (let index = 0; index < inputs.length - 1; index += 1) {
+      fireEvent.keyDown(inputs[index] as HTMLInputElement, { key: "Tab" });
+      expect(document.activeElement).toBe(inputs[index + 1]);
+    }
+    fireEvent.keyDown(inputs[5] as HTMLInputElement, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(inputs[4]);
+  });
+
+  test("clicking a field keeps its whole text selected", () => {
+    const { wheel } = renderPicker();
+    const hour = wheel("jam").querySelector("input") as HTMLInputElement;
+
+    fireEvent.mouseDown(hour);
+    fireEvent.mouseUp(hour);
+    fireEvent.click(hour);
+
+    expect(hour.selectionStart).toBe(0);
+    expect(hour.selectionEnd).toBe(hour.value.length);
+  });
+
+  test("a numeric field keeps an invalid draft and error while the stored value falls back", () => {
+    const { writes, wheel } = renderPicker();
+    const hour = wheel("jam").querySelector("input") as HTMLInputElement;
+    const currentHour = Temporal.Now.plainDateTimeISO(tz).hour;
+
+    fireEvent.change(hour, { target: { value: "24" } });
+    expect(hour.value).toBe("24");
+    expect(writes.at(-1)?.hour).toBe(currentHour);
+    expect(screen.getByRole("alert").textContent).toBe("Jam harus antara 0 dan 23.");
+
+    // Leaving the field keeps both the invalid display and its explanation.
+    fireEvent.blur(hour);
+    expect(hour.value).toBe("24");
+    expect(screen.getByRole("alert").textContent).toBe("Jam harus antara 0 dan 23.");
+
+    fireEvent.change(hour, { target: { value: "23" } });
+    expect(hour.value).toBe("23");
+    expect(writes.at(-1)?.hour).toBe(23);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("the year input allows any number while the stored value falls back to today", () => {
+    const { writes, wheel } = renderPicker(START.with({ year: 2024 }));
+    const year = wheel("tahun").querySelector("input") as HTMLInputElement;
+    const currentYear = Temporal.Now.plainDateTimeISO(tz).year;
+
+    fireEvent.change(year, { target: { value: "1800" } });
+    expect(year.value).toBe("1800");
+    expect(writes.at(-1)?.year).toBe(currentYear);
+    expect(screen.getByRole("alert").textContent).toBe("Tahun harus antara 1900 dan 2100.");
+
+    fireEvent.blur(year);
+    expect(year.value).toBe("1800");
+    expect(screen.getByRole("alert").textContent).toBe("Tahun harus antara 1900 dan 2100.");
+
+    fireEvent.change(year, { target: { value: "1999" } });
+    expect(writes.at(-1)?.year).toBe(1999);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("Enter selects the only matching month suggestion", () => {
+    const { writes, wheel } = renderPicker();
+    const month = wheel("bulan").querySelector("input") as HTMLInputElement;
+
+    fireEvent.change(month, { target: { value: "feb" } });
+    expect(screen.getByRole("option", { name: "Februari" })).toBeTruthy();
+
+    fireEvent.keyDown(month, { key: "Enter" });
+
+    expect(writes.at(-1)?.month).toBe(2);
+    expect(month.value).toBe("Februari");
+    expect(screen.queryByRole("option", { name: "Februari" })).toBeNull();
+  });
+
+  test("the month field is a combobox with filtered suggestions and ignores invalid names", () => {
+    const { writes, wheel } = renderPicker();
+    const month = wheel("bulan").querySelector("input") as HTMLInputElement;
+
+    fireEvent.change(month, { target: { value: "des" } });
+    expect(screen.getByRole("combobox", { name: "bulan" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Desember" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Januari" })).toBeNull();
+
+    fireEvent.change(month, { target: { value: "tidak valid" } });
+    const now = Temporal.Now.plainDateTimeISO(tz);
+    expect(writes.at(-1)?.month).toBe(now.month);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Bulan tidak valid. Pilih salah satu bulan.",
+    );
+    // The invalid display and its error stay while the field loses focus.
+    fireEvent.blur(month);
+    expect(month.value).toBe("tidak valid");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Bulan tidak valid. Pilih salah satu bulan.",
+    );
+
+    fireEvent.change(month, { target: { value: "des" } });
+    fireEvent.click(screen.getByRole("option", { name: "Desember" }));
+    expect(month.value).toBe("Desember");
+    expect(writes.at(-1)?.month).toBe(12);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("multiple invalid fields each get their own error line", () => {
+    const { wheel } = renderPicker();
+    const hour = wheel("jam").querySelector("input") as HTMLInputElement;
+    const minute = wheel("menit").querySelector("input") as HTMLInputElement;
+    const month = wheel("bulan").querySelector("input") as HTMLInputElement;
+
+    fireEvent.change(hour, { target: { value: "25" } });
+    fireEvent.change(minute, { target: { value: "75" } });
+    fireEvent.change(month, { target: { value: "xyz" } });
+
+    const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent);
+    expect(alerts).toHaveLength(3);
+    expect(alerts).toContain("Jam harus antara 0 dan 23.");
+    expect(alerts).toContain("Menit harus antara 0 dan 59.");
+    expect(alerts).toContain("Bulan tidak valid. Pilih salah satu bulan.");
   });
 
   test("↑/↓ step the active field and ←/→ walk the fields", () => {
