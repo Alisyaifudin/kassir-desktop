@@ -85,7 +85,7 @@ offerServiceStub({
   },
 });
 
-const { useCartScreen } = await import("./use-cart-screen");
+const { useCartScreen, clearRememberedCartCache } = await import("./use-cart-screen");
 const { useDialogLock } = await import("~/hooks/use-dialog-lock");
 
 // Each test starts as a device that remembers nothing; the ones that care set
@@ -94,6 +94,7 @@ beforeEach(() => {
   calls = [];
   storeCalls = [];
   remembered = null;
+  clearRememberedCartCache();
 });
 
 function makeDraft(id: string, overrides: Partial<Draft> = {}): Draft {
@@ -306,6 +307,25 @@ describe("useCartScreen — the cart it opens with", () => {
     expect(storeCalls.filter((call) => call.value !== undefined).at(-1)?.key).toBe(
       "cart.last-draft.incoming",
     );
+  });
+
+  test("a revisit paints the remembered cart immediately from the session cache", async () => {
+    calls = [];
+    remembered = "d2";
+    const drafts = [makeDraft("d1", { order: 0 }), makeDraft("d2", { order: 1 })];
+    const first = harness({ drafts });
+    await flush();
+    expect(first.result.current.activeId).toBe("d2");
+    first.unmount();
+
+    // The store is not asked again: the answer is already in memory, so the
+    // first frame has the cart open and no loading state.
+    storeCalls = [];
+    const second = harness({ drafts });
+    expect(second.result.current.opened).toBe(true);
+    expect(second.result.current.activeId).toBe("d2");
+    expect(storeCalls.filter((call) => call.value === undefined)).toEqual([]);
+    await flush();
   });
 });
 

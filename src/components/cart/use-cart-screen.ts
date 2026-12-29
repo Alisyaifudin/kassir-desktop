@@ -31,6 +31,25 @@ type CartMode = "incoming" | "outcoming";
 const LAST_DRAFT_KEY = (mode: CartMode) => `cart.last-draft.${mode}`;
 
 /**
+ * The session's cache of that memory: once a screen has read (or written) the
+ * remembered cart, the next visit seeds from here synchronously instead of
+ * waiting for the async store read. Without it every revisit painted one frame
+ * with `opened = false` — the tabs, rows and total held as loading placeholders
+ * before the same draft reappeared, which read as a flicker on a screen whose
+ * data was already in memory.
+ *
+ * `ready` is remembered too: a device that has already answered "nothing
+ * remembered" must not wait on that answer again.
+ */
+type RememberedCart = { ready: boolean; id: string | null };
+const rememberedCartCache = new Map<string, RememberedCart>();
+
+/** Test isolation: forget the session's remembered carts. */
+export function clearRememberedCartCache(): void {
+  rememberedCartCache.clear();
+}
+
+/**
  * Everything the Pos and the Restock screens do *around* the cart grid, in one
  * place: which drafts of this mode exist, which one is open, the guard that
  * always keeps one open, the latch that waits for a restored one, the `?draft=`
@@ -222,18 +241,25 @@ export function useCartScreen<S extends string, C extends Completed = Completed>
   // *oldest* one, which meant every return rewound to tab one, because every
   // route back to the screen — the topbar, Beranda's tiles, the `0` shortcut —
   // is a bare path with no `?draft=` on it.)
-  const [rememberedId, setRememberedId] = useState<string | null>(null);
+  const rememberKey = LAST_DRAFT_KEY(mode);
+  const cachedRemembered = rememberedCartCache.get(rememberKey);
+  const [rememberedId, setRememberedId] = useState<string | null>(
+    cachedRemembered?.id ?? null,
+  );
   // Nothing is chosen before the store has answered: opening the newest tab and
   // hopping to the remembered one a few milliseconds later would be a tab
   // switch nobody asked for. The screens read `opened` as part of their loading
   // state, so the undecided frame draws their placeholders (invisible for the
   // anti-flash window) instead of a strip with no tab selected. The timeout is
   // the backstop: a store that never answers must not leave the till without a
-  // cart.
-  const [rememberedReady, setRememberedReady] = useState(false);
+  // cart. A revisit reads the answer from the session cache on the first frame
+  // instead of asking the store again.
+  const [rememberedReady, setRememberedReady] = useState(
+    cachedRemembered?.ready ?? false,
+  );
   const fallbackDue = useDelayedFlag(true, 400);
-  const rememberKey = LAST_DRAFT_KEY(mode);
   useEffect(() => {
+    if (rememberedCartCache.get(rememberKey)?.ready === true) return;
     let alive = true;
     void Effect.runPromise(
       service.store.get<unknown>(rememberKey).pipe(
@@ -244,6 +270,7 @@ export function useCartScreen<S extends string, C extends Completed = Completed>
       ),
     ).then((id) => {
       if (!alive) return;
+      rememberedCartCache.set(rememberKey, { ready: true, id });
       // A cart opened by `?draft=` during this mount is the one under the
       // cursor: a late read must not pull it back to last time's cart.
       setRememberedId((current) => current ?? id);
@@ -281,6 +308,9 @@ export function useCartScreen<S extends string, C extends Completed = Completed>
     // Same reason: the device remembers the cart the operator was on, and a
     // seeded (unconfirmed) list must not teach it a dead one.
     if (!ready || activeId === null || activeId === rememberedId) return;
+    // Cache first, then the persistent store: the next visit is instant even
+    // while (or if) the store write is still in flight.
+    rememberedCartCache.set(rememberKey, { ready: true, id: activeId });
     setRememberedId(activeId);
     void Effect.runPromise(service.store.set(rememberKey, activeId).pipe(Effect.ignore));
   }, [ready, activeId, rememberedId, rememberKey]);

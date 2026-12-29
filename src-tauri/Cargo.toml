@@ -1,6 +1,6 @@
 [package]
 name = "kassir"
-version = "8.18.71"
+version = "8.18.72"
 description = "kassir-desktop"
 authors = ["Muhammad Ali Syaifudin"]
 edition = "2021"
