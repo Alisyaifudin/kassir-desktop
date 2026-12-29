@@ -2021,6 +2021,29 @@ describe("TransactionService.add.fromRecord", () => {
     });
   });
 
+  test("replaces an existing empty cart on the target screen instead of adding a tab", async () => {
+    const { db, transactionLayer } = setup();
+    seed(db);
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const tx = yield* TransactionService;
+        const id = yield* tx.add.new("incoming");
+        yield* tx.listings.set(id, [makeLine()]);
+        yield* tx.methods.set(id, [makeMethod(40000)]);
+        const recordId = yield* tx.submit(id, { cashier: "Kasir" });
+        const blankId = yield* tx.add.new("incoming");
+        const draftId = yield* tx.add.fromRecord(recordId);
+        return { blankId, draftId, drafts: yield* tx.get.drafts("incoming") };
+      }).pipe(Effect.provide(transactionLayer)),
+    );
+
+    expect(outcome.draftId).toBe(outcome.blankId);
+    expect(outcome.drafts).toHaveLength(1);
+    expect(outcome.drafts[0]?.id).toBe(outcome.blankId);
+    expect(outcome.drafts[0]?.listings).toHaveLength(1);
+    expect(count(db, "tx_records")).toBe(1);
+  });
+
   test("rings the goods up at the record's price, not the catalogue's", async () => {
     const { db, transactionLayer } = setup();
     seed(db);

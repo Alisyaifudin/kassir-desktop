@@ -34,7 +34,11 @@ import * as clipboard from "~/lib/clipboard";
 import { generateId } from "~/lib/random";
 import { service } from "~/services";
 import type { DiscountLine, Line } from "~/components/cart/types";
-import { recalcDiscounts, withDerivedDiscounts } from "~/lib/purchase";
+import {
+  lineDiscountTotal,
+  recalcDiscounts,
+  withDerivedDiscounts,
+} from "~/lib/purchase";
 import { parseClipboardNumber } from "~/components/cart/clipboard-number";
 import {
   parseDiscounts,
@@ -223,6 +227,9 @@ export function Listing({
   // The digit that opened the editor, if a keystroke did (see `typedDigit`).
   const [seed, setSeed] = useState<string | null>(null);
   const [discountFor, setDiscountFor] = useState<string | null>(null);
+  // The digit typed on a selected discount cell that opened the dialog: the
+  // editor it opens with already holds the digit.
+  const [discountSeed, setDiscountSeed] = useState<string | null>(null);
   // The product whose detail sheet is up, with the listing the card holds: the
   // sheet marks that one in the list. Captured on open so deleting the line
   // underneath does not empty a sheet the operator is still reading. Either id
@@ -488,7 +495,10 @@ export function Listing({
           update(current.map((row) => (row.id === id ? patchLine(row, patch) : row)));
         },
         onRemove: () => latest.current.removeCard(id),
-        onDiscount: () => setDiscountFor(id),
+        onDiscount: () => {
+          setDiscountSeed(null);
+          setDiscountFor(id);
+        },
         onDetail: () => latest.current.openDetail(id),
         onViewImages: () => latest.current.openImages(id),
         onLock: () => latest.current.lockCard(id),
@@ -938,6 +948,32 @@ export function Listing({
     else pickCombo(hit.combo);
   }
 
+  /**
+   * Open the discount dialog from a digit typed on the selected discount cell.
+   * The line has no effective discount (the caller checked), so the value goes
+   * on the trailing blank row; the dialog then opens with its editor on it.
+   */
+  function openDiscountWithDigit(line: Line, digit: string) {
+    const rows: DiscountLine[] =
+      line.discounts.length > 0
+        ? line.discounts
+        : [{ id: generateId(), value: 0, kind: "percent", eff: 0, total: 0 }];
+    const last = rows.length - 1;
+    const kind = rows[last].kind;
+    let value = Number(digit);
+    if (kind === "percent") value = Math.min(value, 100);
+    if (kind === "pcs") value = Math.min(value, Math.max(line.qty, 0));
+    if (kind === "number") value = Math.min(value, Math.max(line.price * line.qty, 0));
+    const next = recalcDiscounts(
+      line.price,
+      line.qty,
+      rows.map((row, index) => (index === last ? { ...row, value } : row)),
+    );
+    onChange(lines.map((line_) => (line_.id === line.id ? { ...line_, discounts: next } : line_)));
+    setDiscountSeed(digit);
+    setDiscountFor(line.id);
+  }
+
   function removeCard(cardId: string) {
     const index = lines.findIndex((line) => line.id === cardId);
     const remaining = lines.filter((line) => line.id !== cardId);
@@ -995,7 +1031,10 @@ export function Listing({
         if (selection.row.kind === "card") removeCard(selection.row.cardId);
         return;
       case "diskon":
-        if (selection.row.kind === "card") setDiscountFor(selection.row.cardId);
+        if (selection.row.kind === "card") {
+          setDiscountSeed(null);
+          setDiscountFor(selection.row.cardId);
+        }
         return;
       case "no":
         if (selection.row.kind === "card") openDetail(selection.row.cardId);
@@ -1161,6 +1200,23 @@ export function Listing({
           if (text !== null) pasteCell(text);
         });
         return;
+      }
+    }
+    // A digit on a selected discount cell seeds the dialog's value: it opens
+    // the editor on the last row with that digit, so a cashier can type a
+    // discount without Enter. Only while the line still has no effective
+    // discount — an existing stack is edited in the dialog, not overwritten by
+    // a stray digit.
+    if (selection.row.kind === "card" && active.field === "diskon") {
+      const digit = typedDigit(event);
+      if (digit !== null) {
+        const cardId = selection.row.cardId;
+        const line = lines.find((candidate) => candidate.id === cardId);
+        if (line !== undefined && lineDiscountTotal(line).isZero()) {
+          event.preventDefault();
+          openDiscountWithDigit(line, digit);
+          return;
+        }
       }
     }
     // A digit on a selected number cell opens its editor with that digit, so the
@@ -1457,8 +1513,12 @@ export function Listing({
       <DiscountDialog
         open={discountFor !== null}
         onOpenChange={(open) => {
-          if (!open) setDiscountFor(null);
+          if (!open) {
+            setDiscountFor(null);
+            setDiscountSeed(null);
+          }
         }}
+        initialSeed={discountSeed}
         line={discountLine}
         onChange={(discounts) =>
           onChange(lines.map((line) => (line.id === discountFor ? { ...line, discounts } : line)))

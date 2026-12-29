@@ -125,6 +125,38 @@ describe("a digit typed on a selected cell", () => {
     expect(editor(`cell-${line.id}-name`)?.value).toBe("a");
   });
 
+  test("a digit on a selected discount cell opens the dialog seeded on the value", async () => {
+    const { writes, line, grid } = await renderWithLine();
+
+    fireEvent.click(document.getElementById(`cell-${line.id}-diskon`) as HTMLElement);
+    fireEvent.keyDown(grid, { key: "1" });
+
+    const dialog = await screen.findByRole("dialog");
+    const input = dialog.querySelector("input") as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    expect(input?.value).toBe("1");
+    expect(writes.at(-1)?.[0]?.discounts.at(-1)?.value).toBe(1);
+  });
+
+  test("a digit on a discount cell with an effective discount does not open the dialog", async () => {
+    const { writes, line, grid } = await renderWithLine();
+
+    fireEvent.click(document.getElementById(`cell-${line.id}-diskon`) as HTMLElement);
+    fireEvent.keyDown(grid, { key: "1" });
+    const dialog = await screen.findByRole("dialog");
+    const input = dialog.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "10" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(dialog.querySelector('div[tabindex="0"]') as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(document.getElementById(`cell-${line.id}-diskon`) as HTMLElement);
+    fireEvent.keyDown(grid, { key: "5" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(writes.at(-1)?.[0]?.discounts.some((discount) => discount.value === 10)).toBe(true);
+  });
+
   test("a code cell opens on the character typed too", async () => {
     const { line, grid } = await renderWithLine();
 

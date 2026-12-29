@@ -1,6 +1,7 @@
 import { Effect, Either, Layer, Stream, SubscriptionRef } from "effect";
 import Decimal from "decimal.js";
 import {
+  ADJUSTMENT_CART_FLAG,
   STORED_FLAG,
   SubmitError,
   TransactionError,
@@ -859,11 +860,18 @@ export const TransactionLive = Layer.effect(
      * happens to it, so a cart the cashier can see is also a cart that survives
      * a crash — and so the debounced writer treats it as already saved.
      */
-    function persistDraft(draft: Draft): Effect.Effect<void, TransactionError> {
+    function persistDraft(
+      draft: Draft,
+      replaceId?: string,
+    ): Effect.Effect<void, TransactionError> {
       return Effect.gen(function* () {
         yield* db.transaction(statementsFor(draft)).pipe(Effect.mapError(toError));
         written.set(draft.id, draft);
-        yield* SubscriptionRef.update(draftsRef, (list) => [...list, draft]);
+        yield* SubscriptionRef.update(draftsRef, (list) =>
+          replaceId === undefined
+            ? [...list, draft]
+            : list.map((candidate) => (candidate.id === replaceId ? draft : candidate)),
+        );
       });
     }
 
@@ -1267,10 +1275,42 @@ export const TransactionLive = Layer.effect(
             const saved = yield* readRecord(recordId);
             yield* ensureLoaded();
             const drafts = yield* SubscriptionRef.get(draftsRef);
-            const draft = yield* draftFromRecord(saved, nextOrder(drafts));
+            // An empty working cart on this screen's tab strip is replaced by
+            // the record's copy, not left beside it as a second "Transaksi
+            // Baru" tab. Only a normal (not parked, not an adjustment) cart
+            // with no effective goods or charges qualifies.
+            const blank = drafts
+              .filter(
+                (candidate) =>
+                  candidate.mode === saved.mode &&
+                  (candidate.flag & (STORED_FLAG | ADJUSTMENT_CART_FLAG)) === 0 &&
+                  isEmptyTransaction(candidate.mode, candidate.listings, candidate.extras),
+              )
+              .sort((a, b) => a.order - b.order)[0];
+            const rebuilt = yield* draftFromRecord(saved, blank?.order ?? nextOrder(drafts));
+            const draft =
+              blank === undefined ? rebuilt : { ...rebuilt, id: blank.id, order: blank.order };
+            if (blank !== undefined) {
+              const timer = timers.get(blank.id);
+              if (timer !== undefined) {
+                clearTimeout(timer);
+                timers.delete(blank.id);
+              }
+            }
             // Nothing to schedule: the draft is written whole here, so the
             // debounced writer already has it in `written`.
-            yield* persistDraft(draft);
+            yield* persistDraft(draft, blank?.id);
+            if (blank !== undefined) {
+              for (const img of blank.images) {
+                yield* images.release(img.name).pipe(
+                  Effect.catchAll((error) =>
+                    Effect.sync(() =>
+                      log.error(`tx: gagal menghapus berkas gambar: ${error.message}`),
+                    ),
+                  ),
+                );
+              }
+            }
             return draft.id;
           });
         },

@@ -74,11 +74,17 @@ export function DiscountDialog({
   onOpenChange,
   line,
   onChange,
+  initialSeed = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   line: Line | null;
   onChange: (discounts: DiscountLine[]) => void;
+  /**
+   * A digit typed on the selected discount cell: the dialog opens with its
+   * value editor already holding that digit, on the last row.
+   */
+  initialSeed?: string | null;
 }) {
   const exitEditing = useRef<(() => void) | null>(null);
   // The dialog is not trapped (see below), so the app shell is made inert while
@@ -119,6 +125,7 @@ export function DiscountDialog({
             onChange={onChange}
             onClose={() => onOpenChange(false)}
             exitEditing={exitEditing}
+            initialSeed={initialSeed}
           />
         ) : null}
       </DialogContent>
@@ -131,18 +138,20 @@ function Body({
   onChange,
   onClose,
   exitEditing,
+  initialSeed,
 }: {
   line: Line;
   onChange: (discounts: DiscountLine[]) => void;
   onClose: () => void;
   exitEditing: { current: (() => void) | null };
+  initialSeed: string | null;
 }) {
   const [selection, setSelection] = useState(() => ({
     row: Math.max(0, line.discounts.length - 1),
     col: COLUMNS[0],
   }));
-  const [editing, setEditing] = useState(false);
-  const [seed, setSeed] = useState<string | null>(null);
+  const [editing, setEditing] = useState(initialSeed !== null);
+  const [seed, setSeed] = useState<string | null>(initialSeed);
   const [openKind, setOpenKind] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
