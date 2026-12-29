@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { Effect, Layer, Stream, SubscriptionRef } from "effect";
 import {
   MoneyError,
@@ -217,6 +218,51 @@ export const MoneyLive = Layer.effect(
           Effect.mapError(dbErrorToMoneyError),
           Effect.map((rows) => rows[0]?.pocket_name ?? id),
         );
+    }
+
+    /** The balance in force before an instant — 0 when nothing precedes it. */
+    function lastValue(pocketId: string, timestamp: number): Effect.Effect<number, MoneyError> {
+      return db
+        .selectMany<{ money_value: number }>(SELECT_LAST, [pocketId, timestamp])
+        .pipe(
+          Effect.mapError(dbErrorToMoneyError),
+          Effect.map((rows) => rows[0]?.money_value ?? 0),
+        );
+    }
+
+    /**
+     * The activity payload for a new entry, including its movement when the pocket
+     * keeps a running balance. `lastValue` is read *before* the insert, and the
+     * subtraction uses Decimal like `withDiff` so a fractional running balance does
+     * not leave a float remainder in the audit trail.
+     */
+    function entryActivity(
+      input: NewEntry,
+    ): Effect.Effect<
+      { pocket: string; value: number; delta?: number; note: string; timestamp: number },
+      MoneyError
+    > {
+      return Effect.gen(function* () {
+        const pocket = yield* readPocket(input.pocketId);
+        const name = pocket?.name ?? (yield* readPocketName(input.pocketId));
+        if (pocket?.type !== "change") {
+          return {
+            pocket: name,
+            value: input.value,
+            note: input.note,
+            timestamp: input.timestamp,
+          };
+        }
+        const previous = yield* lastValue(input.pocketId, input.timestamp);
+        const delta = new Decimal(input.value).minus(previous).toNumber();
+        return {
+          pocket: name,
+          value: input.value,
+          delta,
+          note: input.note,
+          timestamp: input.timestamp,
+        };
+      });
     }
 
     function readEntry(
@@ -511,10 +557,7 @@ export const MoneyLive = Layer.effect(
             );
           },
           last(pocketId, timestamp) {
-            return db.selectMany<{ money_value: number }>(SELECT_LAST, [pocketId, timestamp]).pipe(
-              Effect.mapError(dbErrorToMoneyError),
-              Effect.map((rows) => rows[0]?.money_value ?? 0),
-            );
+            return lastValue(pocketId, timestamp);
           },
           revision: revisionRef.changes,
         },
@@ -523,18 +566,13 @@ export const MoneyLive = Layer.effect(
             return Effect.gen(function* () {
               const id = generateId();
               const now = Date.now();
-              const pocket = yield* readPocketName(input.pocketId);
+              const detail = yield* entryActivity(input);
               yield* commit([insertEntryStatement(id, input, now)], {
                 action: "money_entry.create",
                 entity: "money_entry",
                 entityId: id,
-                entityLabel: pocket,
-                detail: {
-                  pocket,
-                  value: input.value,
-                  note: input.note,
-                  timestamp: input.timestamp,
-                },
+                entityLabel: detail.pocket,
+                detail,
               });
               yield* noteLatest(input);
               yield* bumpRevision();
@@ -554,18 +592,13 @@ export const MoneyLive = Layer.effect(
               }
               const id = generateId();
               const now = Date.now();
-              const pocket = yield* readPocketName(input.pocketId);
+              const detail = yield* entryActivity(input);
               yield* commit([insertEntryStatement(id, input, now)], {
                 action: "money_entry.create",
                 entity: "money_entry",
                 entityId: id,
-                entityLabel: pocket,
-                detail: {
-                  pocket,
-                  value: input.value,
-                  note: input.note,
-                  timestamp: input.timestamp,
-                },
+                entityLabel: detail.pocket,
+                detail,
               });
               yield* noteLatest(input);
               yield* bumpRevision();

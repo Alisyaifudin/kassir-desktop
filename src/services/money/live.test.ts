@@ -213,9 +213,12 @@ describe("MoneyService", () => {
     expect(JSON.parse(rows[2]!.detail)).toEqual({
       changes: { type: { from: "absolute", to: "change" } },
     });
+    // The pocket was switched to `change` just before the entry, so its activity
+    // carries the movement as well as the running balance.
     expect(JSON.parse(rows[3]!.detail)).toEqual({
       pocket: "Kas Besar",
       value: 10_000,
+      delta: 10_000,
       note: "awal",
       timestamp: 100,
     });
@@ -228,4 +231,40 @@ describe("MoneyService", () => {
     expect(JSON.parse(rows[5]!.detail)).toEqual({ name: "Kas Besar", type: "change" });
   });
 
+  test("a change pocket records its delta on the activity, an absolute pocket does not", async () => {
+    const { db, layer } = setup();
+    await run(layer, (money) =>
+      Effect.gen(function* () {
+        const change = yield* money.pockets.add({ name: "Kas Perubahan", type: "change" });
+        yield* money.entries.add.one({
+          pocketId: change,
+          timestamp: 100,
+          value: 10_000,
+          note: "awal",
+        });
+        yield* money.entries.add.one({
+          pocketId: change,
+          timestamp: 200,
+          value: 17_500,
+          note: "tambah",
+        });
+        const absolute = yield* money.pockets.add({ name: "Kas Mutlak", type: "absolute" });
+        yield* money.entries.add.one({
+          pocketId: absolute,
+          timestamp: 100,
+          value: 5_000,
+          note: "",
+        });
+      }),
+    );
+
+    const rows = db
+      .query("SELECT detail FROM activity WHERE action = 'money_entry.create' ORDER BY rowid ASC")
+      .all() as Array<{ detail: string }>;
+    expect(rows.map((row) => JSON.parse(row.detail))).toEqual([
+      { pocket: "Kas Perubahan", value: 10_000, delta: 10_000, note: "awal", timestamp: 100 },
+      { pocket: "Kas Perubahan", value: 17_500, delta: 7_500, note: "tambah", timestamp: 200 },
+      { pocket: "Kas Mutlak", value: 5_000, note: "", timestamp: 100 },
+    ]);
+  });
 });

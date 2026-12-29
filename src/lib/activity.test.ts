@@ -59,6 +59,41 @@ describe("renderActivity", () => {
     expect(rendered.title).toBe("Budi mencatat penjualan Rp 45.000 (3 barang, Tunai)");
   });
 
+  test("money entry keeps the balance and adds the delta only for a change pocket", () => {
+    const absolute = renderActivity(
+      row({
+        action: "money_entry.create",
+        entity: "money_entry",
+        entityLabel: "Kas",
+        detail: { pocket: "Kas", value: 10_000, note: "awal", timestamp: 100 },
+      }),
+    );
+    expect(absolute.title).toBe("Budi mencatat uang Rp 10.000 di Kas (awal)");
+    expect(absolute.details.find((entry) => entry.label === "Selisih")).toBeUndefined();
+
+    const change = renderActivity(
+      row({
+        action: "money_entry.create",
+        entity: "money_entry",
+        entityLabel: "Kas",
+        detail: { pocket: "Kas", value: 10_000, delta: 5_000, note: "awal", timestamp: 100 },
+      }),
+    );
+    expect(change.title).toBe("Budi mencatat uang Rp 10.000 (selisih +Rp 5.000) di Kas (awal)");
+    expect(change.details.find((entry) => entry.label === "Selisih")?.value).toBe("+Rp 5.000");
+
+    const drop = renderActivity(
+      row({
+        action: "money_entry.create",
+        entity: "money_entry",
+        entityLabel: "Kas",
+        detail: { pocket: "Kas", value: 7_500, delta: -2_500, note: "", timestamp: 100 },
+      }),
+    );
+    expect(drop.title).toBe("Budi mencatat uang Rp 7.500 (selisih -Rp 2.500) di Kas");
+    expect(drop.details.find((entry) => entry.label === "Selisih")?.value).toBe("-Rp 2.500");
+  });
+
   test("system and sync actors fall back to readable names", () => {
     expect(activityActor({ actorName: null, source: "system" })).toBe("Sistem");
     expect(activityActor({ actorName: null, source: "sync" })).toBe("Sinkronisasi");

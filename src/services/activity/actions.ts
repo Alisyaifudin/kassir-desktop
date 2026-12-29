@@ -288,7 +288,7 @@ export const ACTIVITY_ACTION_DEFS = [
   {
     key: "money_entry.create",
     group: "money",
-    detail: "{ pocket, value, note, timestamp }",
+    detail: "{ pocket, value, delta?, note, timestamp } — delta only for a change pocket",
   },
   {
     key: "money_entry.update",

@@ -14,6 +14,12 @@ export function formatRupiah(value: number): string {
   return `${sign}Rp ${RUPIAH_ID.format(Math.abs(value))}`;
 }
 
+/** A movement's money, with the leading `+` a rise needs: `+Rp 5.000`. */
+function formatDeltaRupiah(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return value > 0 ? `+${formatRupiah(value)}` : formatRupiah(value);
+}
+
 /** A readable local date and time: `26 Oktober 2026 14:05`. */
 export function formatActivityDateTime(ms: number): string {
   if (!Number.isFinite(ms)) return "—";
@@ -100,6 +106,7 @@ const FIELD_LABELS: Record<string, string> = {
   role: "Peran",
   kind: "Jenis",
   value: "Nilai",
+  delta: "Selisih",
   price: "Harga",
   unit: "Satuan",
   code: "Kode",
@@ -261,7 +268,7 @@ function formatAny(value: unknown): string {
     .join(", ");
 }
 
-const NESTED_MONEY_KEYS = new Set(["price", "pay", "total", "rounding", "capital", "fee", "cost", "amount"]);
+const NESTED_MONEY_KEYS = new Set(["price", "pay", "total", "rounding", "capital", "fee", "cost", "amount", "delta"]);
 const NESTED_DATE_KEYS = new Set(["paidAt", "creditAt", "timestamp", "printedAt"]);
 
 /** Formats a value inside a nested object, using its key as a light hint. */
@@ -307,6 +314,7 @@ function isMoneyKey(action: string, field: string, detail: Record<string, unknow
   if (field === "price" || field === "total" || field === "pay" || field === "rounding") return true;
   if (field === "capital" || field === "fee" || field === "cost" || field === "amount") return true;
   if (action === "record.cost_update" && (field === "from" || field === "to")) return true;
+  if (field === "delta") return true;
   if (field === "value") {
     if (action.startsWith("extra.")) {
       return detail.kind !== "percent";
@@ -397,6 +405,10 @@ function formatField(
   value: unknown,
   detail: Record<string, unknown>,
 ): string {
+  if (field === "delta") {
+    const n = num(value);
+    if (n !== undefined) return formatDeltaRupiah(n);
+  }
   return formatValue(value, modeOf(action, field, detail));
 }
 
@@ -736,7 +748,8 @@ function sentenceFor(row: ActivityRow, actor: string): string {
     case "money_entry.create": {
       const pocket = text("pocket");
       const note = text("note");
-      return `${actor} mencatat uang ${money("value")}${pocket ? ` di ${pocket}` : ""}${note ? ` (${note})` : ""}`;
+      const delta = num(detail.delta);
+      return `${actor} mencatat uang ${money("value")}${delta === undefined ? "" : ` (selisih ${formatDeltaRupiah(delta)})`}${pocket ? ` di ${pocket}` : ""}${note ? ` (${note})` : ""}`;
     }
     case "money_entry.update": {
       const pocket = text("pocket");
