@@ -231,11 +231,21 @@ const SELECT_PROGRESS = `
     (SELECT COUNT(*) FROM lines l JOIN scoped sc ON sc.record_id = l.record_id
       WHERE l.category_id IS NOT NULL AND l.source_rev <> sc.record_updated_at) AS stale`;
 
+// Read by the record's *current* line identities, not by the denormalized
+// `report_lines.record_id`. A record replacement (a mode flip, or the
+// migration-61 repair of one) mints a new `record_id` while keeping a listing's
+// group id — the identity the rest of this file joins on — so filtering on the
+// old `record_id` would hide classifications the aggregates still see.
 const SELECT_LINES_OF_RECORD = `
   SELECT record_listing_group_id, record_extra_id, report_category_id,
          report_line_source_rev, report_line_auto
   FROM report_lines
-  WHERE record_id = $1
+  WHERE record_listing_group_id IN (
+          SELECT record_listing_group_id FROM record_listings WHERE record_id = $1
+        )
+     OR record_extra_id IN (
+          SELECT record_extra_id FROM record_extras WHERE record_id = $1
+        )
   ORDER BY report_line_at ASC`;
 
 type LineRow = {
@@ -511,6 +521,7 @@ const UPSERT_LISTING_LINE = `
   WHERE rl.record_listing_group_id = $3 AND rl.record_id = $4
   LIMIT 1
   ON CONFLICT (record_listing_group_id) DO UPDATE SET
+    record_id              = excluded.record_id,
     report_category_id     = excluded.report_category_id,
     report_line_source_rev = excluded.report_line_source_rev,
     report_line_auto       = 0,
@@ -530,6 +541,7 @@ const UPSERT_EXTRA_LINE = `
   WHERE re.record_extra_id = $3 AND re.record_id = $4
   LIMIT 1
   ON CONFLICT (record_extra_id) DO UPDATE SET
+    record_id              = excluded.record_id,
     report_category_id     = excluded.report_category_id,
     report_line_source_rev = excluded.report_line_source_rev,
     report_line_auto       = 0,

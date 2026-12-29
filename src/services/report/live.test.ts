@@ -362,6 +362,23 @@ describe("the per-line classification", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.lineId).toBe("g1");
   });
+
+  test("finds a classification after its record was replaced under a new id", async () => {
+    const { db, reportLayer } = setup();
+    classifyListing(db, "r1", "g1", "jual");
+
+    // A mode flip (or the migration-61 repair of one) copies the listing with
+    // the same group id under a new record id; the classification row keeps the
+    // old denormalized `record_id`. The classifier must still find it by line.
+    record(db, "r1-copy", { hour: 10, subTotal: 45_000, total: 50_000 });
+    portion(db, "r1-copy", "g1", { price: 20_000, qty: 2 });
+
+    const lines = await run(reportLayer, (r) => r.get.lines("r1-copy"));
+
+    expect(lines.map((line) => [line.lineId, line.categoryId])).toEqual([
+      ["g1", "C:jual"],
+    ]);
+  });
 });
 
 describe("the report body reconciles with the records it describes", () => {

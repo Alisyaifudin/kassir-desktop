@@ -392,6 +392,30 @@ describe("one line at a time — set.line", () => {
     expect(db.query(`SELECT COUNT(*) AS n FROM report_lines`).get()).toEqual({ n: 0 });
   });
 
+  test("re-classifying a replaced record moves the line onto the live id", async () => {
+    const { db, reportLayer } = setup();
+    await run(reportLayer, (r) => r.set.startDay(FROM, TO));
+    const ppn = await idOf(reportLayer, "ppn");
+
+    // The live copy shares the listing's group id but has a new record id; the
+    // seeded classification still names the old record id.
+    record(db, "r1-copy", { hour: 10, subTotal: 45_000, total: 50_000 });
+    portion(db, "r1-copy", "g1", 20_000, 2);
+
+    await run(reportLayer, (r) =>
+      r.set.line({ recordId: "r1-copy", source: "listing", lineId: "g1", categoryId: ppn }),
+    );
+
+    expect(await lineOf(reportLayer, "r1-copy", "g1")).toEqual({ slug: "ppn", auto: false });
+    expect(
+      db
+        .query(
+          `SELECT record_id FROM report_lines WHERE record_listing_group_id = 'g1'`,
+        )
+        .get(),
+    ).toEqual({ record_id: "r1-copy" });
+  });
+
   test("classifying an edited record clears its stale flag", async () => {
     const { db, reportLayer } = setup();
     await run(reportLayer, (r) => r.set.startDay(FROM, TO));
