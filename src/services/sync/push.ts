@@ -25,7 +25,20 @@ import {
   parsePushFrame,
   type AckFrame,
 } from "./frames";
-import { staleStatements, type MergeExecutor } from "./merge";
+import {
+  readLocal,
+  readLocalAggregates,
+  staleStatements,
+  type LocalAggregate,
+  type MergeExecutor,
+} from "./merge";
+import {
+  childrenDiff,
+  entityAudit,
+  rowDiff,
+  type SyncAuditInput,
+  type SyncAuditRecorder,
+} from "./audit";
 import { toSyncError } from "./pull";
 import { backoffMs, isRetryable } from "./retry";
 import { labelOf } from "./label";
@@ -41,6 +54,7 @@ import {
   type EntityDef,
   type SyncGroup,
   type WireChildren,
+  type WireRow,
 } from "./schema";
 import {
   countUnsyncedProductSql,
@@ -118,6 +132,8 @@ export type PushDeps = {
   endpoint: Endpoint;
   group: SyncGroup;
   execute: MergeExecutor;
+  /** Emits activity INSERTs for server-won `stale` repairs. */
+  audit?: SyncAuditRecorder;
   /**
    * Narrow the push to one product's dirty rows and post them through the
    * scoped route (`SYNC-V2-ONE-PRODUCT.md` §3.4). Omit for a full group push.
@@ -606,6 +622,11 @@ function applyAcks(
     const statements: MergeStatement[] = [];
     const written: number[] = [];
     const appliedIndexes: number[] = [];
+    const staleEntries: Array<{
+      ack: Extract<AckFrame, { s: "stale" }>;
+      frame: Frame;
+      def: EntityDef;
+    }> = [];
     let stale = 0;
     let pushed = 0;
 
@@ -623,20 +644,124 @@ function applyAcks(
       if (def === undefined) continue;
       if (ack.s === "stale") {
         stale += 1;
+        staleEntries.push({ ack, frame, def });
+        continue;
+      }
+      statements.push(markSyncedStatement(def, frame.id, ack.seq, frame.clock));
+    }
+
+    const audits: SyncAuditInput[] = [];
+    if (staleEntries.length > 0) {
+      const idsByEntity = new Map<string, Set<string>>();
+      const aggregateIds = new Set<string>();
+      for (const entry of staleEntries) {
+        const id = idOf(entry.def, entry.ack.row);
+        if (entry.def.kind === "aggregate") {
+          aggregateIds.add(id);
+        } else {
+          let set = idsByEntity.get(entry.def.entity);
+          if (set === undefined) {
+            set = new Set();
+            idsByEntity.set(entry.def.entity, set);
+          }
+          set.add(id);
+        }
+      }
+      const localRows =
+        idsByEntity.size === 0
+          ? new Map()
+          : yield* readLocal(deps.db, deps.group, idsByEntity);
+      const localAggregates =
+        aggregateIds.size === 0
+          ? new Map<string, LocalAggregate>()
+          : yield* readLocalAggregates(deps.db, deps.group, [...aggregateIds]);
+      const groupChildren = GROUPS[deps.group].children ?? [];
+      const auditing = deps.audit !== undefined;
+
+      for (const { ack, frame, def } of staleEntries) {
         // The server's copy is the truth; overwrite it unless the local
         // row/aggregate was edited after this frame left (`since` = the clock we
         // uploaded). For record, the children come with it (§4.4).
         statements.push(
           ...staleStatements(def, GROUPS[def.group].children, ack.row, ack.ch, ack.seq, frame.clock),
         );
-        continue;
+        if (!auditing) continue;
+
+        const id = idOf(def, ack.row);
+        if (def.kind === "aggregate") {
+          const before = localAggregates.get(id);
+          if (!forceApplies(def, before?.header, ack.row, frame.clock)) continue;
+          const nextChildren = ack.ch ?? emptyChildren(def.group);
+          const changes = rowDiff(def.columns, before?.header, ack.row);
+          const children = childrenDiff(
+            groupChildren,
+            before?.children,
+            nextChildren,
+          );
+          if (Object.keys(changes).length === 0 && Object.keys(children).length === 0) {
+            continue;
+          }
+          audits.push(
+            entityAudit({
+              group: def.group,
+              entity: def.entity,
+              entityId: id,
+              entityLabel: labelOf(def.entity, ack.row),
+              operation: before === undefined ? "insert" : "update",
+              seq: ack.seq,
+              changes,
+              children,
+            }),
+          );
+          continue;
+        }
+
+        const before = localRows.get(def.entity)?.get(id);
+        if (!forceApplies(def, before, ack.row, frame.clock)) continue;
+        const changes = rowDiff(def.columns, before, ack.row);
+        if (Object.keys(changes).length === 0) continue;
+        audits.push(
+          entityAudit({
+            group: def.group,
+            entity: def.entity,
+            entityId: id,
+            entityLabel: labelOf(def.entity, ack.row),
+            operation: before === undefined ? "insert" : "update",
+            seq: ack.seq,
+            changes,
+          }),
+        );
       }
-      statements.push(markSyncedStatement(def, frame.id, ack.seq, frame.clock));
+    }
+
+    if (deps.audit !== undefined && audits.length > 0) {
+      statements.push(...(yield* deps.audit(audits)));
     }
 
     yield* deps.execute(statements, `${deps.group} push`);
     return { pushed, stale, written, appliedJournal: foldedProducts(frames, appliedIndexes) };
   });
+}
+
+/**
+ * Whether the server's row from a `stale` ack will actually overwrite the local
+ * one. Mirrors the SQL guard in `forceUpsertStatement`: an authority rank wins
+ * first; otherwise the local clock may not have moved past the clock sent.
+ */
+function forceApplies(
+  def: EntityDef,
+  local: WireRow | undefined,
+  incoming: WireRow,
+  since: number,
+): boolean {
+  if (local === undefined) return true;
+  if (def.authority !== undefined) {
+    const incomingRank = Number(incoming[def.authority]);
+    const localRank = Number(local[def.authority]);
+    if (incomingRank !== localRank) return incomingRank < localRank;
+  }
+  const clock = def.updatedAt ?? def.pk;
+  return Number(local[clock]) <= since;
 }
 
 /** Pushes every row/record this device owes the server, batch by batch (§4.6). */

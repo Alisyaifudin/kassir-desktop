@@ -77,6 +77,46 @@ describe("renderActivity", () => {
     );
   });
 
+  test("server sync changes render as Sinkronisasi with the entity and diff", () => {
+    const change = renderActivity(
+      row({
+        action: "sync.entity_change",
+        actorId: null,
+        actorName: null,
+        actorRole: null,
+        source: "sync",
+        entity: "product",
+        entityId: "p1",
+        entityLabel: "Kopi Susu",
+        detail: {
+          group: "product",
+          operation: "update",
+          seq: 9,
+          changes: { product_name: { from: "Kopi", to: "Kopi Susu" } },
+        },
+      }),
+    );
+    expect(change.title).toBe("Sinkronisasi menerima perubahan produk Kopi Susu dari server");
+    expect(change.diff).toEqual([
+      { field: "product_name", label: "product_name", from: "Kopi", to: "Kopi Susu" },
+    ]);
+
+    const blob = renderActivity(
+      row({
+        action: "sync.blob_change",
+        actorId: null,
+        actorName: null,
+        actorRole: null,
+        source: "sync",
+        entity: "image",
+        entityId: "img1",
+        entityLabel: "img1.png",
+        detail: { kind: "image", version: 1000, sha256: "abc", bytes: 128, outcome: "downloaded" },
+      }),
+    );
+    expect(blob.title).toBe("Sinkronisasi mengunduh gambar img1.png dari server");
+  });
+
   test("failed login uses the attempted account name and reason", () => {
     const rendered = renderActivity(
       row({

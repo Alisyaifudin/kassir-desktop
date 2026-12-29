@@ -11,8 +11,10 @@ import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseService } from "../db";
 import { makeTestDatabase } from "../db/test-support";
+import type { ActivityInput } from "../activity";
 import { subscribeImageChanged } from "~/lib/image-events";
 import { countComboCoverBlobs, fetchComboCoverBlobs, uploadComboCoverBlobs } from "./combo-cover";
+import type { SyncAuditRecorder } from "./audit";
 import {
   TransportError,
   type ComboCoverManifest,
@@ -154,7 +156,8 @@ function harness(script: Script = {}) {
     db,
     calls,
     upload: () => Effect.runPromise(uploadComboCoverBlobs(deps)),
-    fetch: () => Effect.runPromise(fetchComboCoverBlobs(deps)),
+    fetch: (audit?: SyncAuditRecorder) =>
+      Effect.runPromise(fetchComboCoverBlobs({ ...deps, ...(audit ? { audit } : {}) })),
     count: () => Effect.runPromise(countComboCoverBlobs(dbService)),
   };
 }
@@ -338,6 +341,45 @@ describe("fetchComboCoverBlobs", () => {
     expect(report.fetched).toBe(0);
     expect(h.calls.get).toEqual([]);
     expect(comboRow(h.db).combo_cover_blob_version).toBe(1000);
+  });
+
+  test("an adopted cover is audited as a server change", async () => {
+    const events: ActivityInput[] = [];
+    const audit: SyncAuditRecorder = (inputs) =>
+      Effect.sync(() => {
+        events.push(...inputs);
+        return [];
+      });
+    const h = harness({
+      manifest: () =>
+        Promise.resolve({
+          blobs: [
+            {
+              comboId: "combo_1",
+              version: 1000,
+              sha256: sha("same"),
+              byteSize: 99,
+              mime: "image/png",
+            },
+          ],
+          more: false,
+          next: null,
+        }),
+    });
+    seedCombo(h.db, { clock: 1000, blobVersion: 500, blobSha: sha("same") });
+
+    await h.fetch(audit);
+    expect(events).toMatchObject([
+      {
+        action: "sync.blob_change",
+        entity: "combo",
+        entityId: "combo_1",
+        entityLabel: "combo_1.png",
+        source: "sync",
+        actor: null,
+        detail: { kind: "combo_cover", version: 1000, bytes: 99, outcome: "adopted" },
+      },
+    ]);
   });
 
   test("a manifest entry for another version is skipped", async () => {

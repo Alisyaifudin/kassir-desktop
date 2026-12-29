@@ -24,6 +24,7 @@ import type { DatabaseService } from "../db";
 import { log } from "~/lib/log";
 import { SyncError } from ".";
 import { fetchImageBlobs, uploadImageBlobs } from "./blob";
+import type { SyncAuditRecorder } from "./audit";
 import { parseLine, parsePullFrame } from "./frames";
 import { mergePage, type MergeExecutor, type PullChange, type PullPage } from "./merge";
 import { pullLimit } from "./pull";
@@ -52,6 +53,8 @@ export type OneProductDeps = {
   endpoint: Endpoint;
   productId: string;
   execute: MergeExecutor;
+  /** Emits activity INSERTs for server changes made by this scoped run. */
+  audit?: SyncAuditRecorder;
   /** Re-reads the product service so the detail page paints the merged rows. */
   refresh: () => Effect.Effect<void>;
 };
@@ -200,6 +203,7 @@ export function syncOneProduct(deps: OneProductDeps): Effect.Effect<OneProductRe
       endpoint: deps.endpoint,
       group: "product",
       execute: deps.execute,
+      audit: deps.audit,
       productId: deps.productId,
       maxPasses: MAX_PUSH_PASSES,
     });
@@ -210,7 +214,7 @@ export function syncOneProduct(deps: OneProductDeps): Effect.Effect<OneProductRe
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const outcome: PageOutcome = yield* pullPageWithRetry(deps, after);
       const merged = yield* mergePage(
-        { db: deps.db, execute: deps.execute },
+        { db: deps.db, execute: deps.execute, audit: deps.audit },
         "product",
         outcome.page,
         [],

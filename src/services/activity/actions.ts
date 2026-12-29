@@ -331,6 +331,18 @@ export const ACTIVITY_ACTION_DEFS = [
   { key: "sync.connect", group: "sync", detail: "{ baseUrl, message? } — never the token" },
   { key: "sync.disconnect", group: "sync", detail: "{}" },
   {
+    key: "sync.entity_change",
+    group: "sync",
+    detail:
+      "{ group, operation: 'insert' | 'update' | 'delete', seq?, changes?, children? } — a server row/aggregate applied locally",
+  },
+  {
+    key: "sync.blob_change",
+    group: "sync",
+    detail:
+      "{ kind: 'image' | 'combo_cover', version, sha256, bytes?, outcome: 'downloaded' | 'adopted' }",
+  },
+  {
     key: "sync.run",
     group: "sync",
     detail: "{ pulled, pushed, rejected, durationMs, source } — manual runs only",

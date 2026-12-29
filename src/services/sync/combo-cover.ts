@@ -60,7 +60,8 @@ import { Context, Effect } from "effect";
 import { image } from "~/lib/image";
 import { notifyImageChanged } from "~/lib/image-events";
 import { log } from "~/lib/log";
-import type { DatabaseService } from "../db";
+import type { DatabaseService, Statement } from "../db";
+import { blobAudit, type SyncAuditInput, type SyncAuditRecorder } from "./audit";
 import type { BlobOutcome, BlobTick, FetchReport, UploadReport } from "./blob";
 import type { Endpoint, SyncTransport } from "./transport";
 
@@ -80,6 +81,8 @@ export type ComboCoverDeps = {
   db: DatabaseImpl;
   transport: SyncTransport;
   endpoint: Endpoint;
+  /** Emits activity INSERTs for covers actually fetched/adopted from the server. */
+  audit?: SyncAuditRecorder;
   /** One tick per file, so the screen can show which cover is in flight. */
   onProgress?: (tick: BlobTick) => void;
   /** How many passes this call may run (default `MAX_PASSES`). */
@@ -454,7 +457,8 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
       if (rows.length === 0) break;
 
       const manifest = yield* readManifest(deps);
-      const statements: { sql: string; bindings: (string | number | null)[] }[] = [];
+      const statements: Statement[] = [];
+      const audits: SyncAuditInput[] = [];
       const writtenNames: string[] = [];
 
       let planned = 0;
@@ -491,6 +495,17 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
           statements.push(
             markStored(row.combo_id, row.combo_updated_at, entry.sha256, Date.now()),
           );
+          audits.push(
+            blobAudit({
+              kind: "combo_cover",
+              id: row.combo_id,
+              name: row.combo_cover_name,
+              version: row.combo_updated_at,
+              sha256: entry.sha256,
+              byteSize: entry.byteSize,
+              outcome: "adopted",
+            }),
+          );
           adopted += 1;
           changed += 1;
           continue;
@@ -518,6 +533,17 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
         }
 
         statements.push(markStored(row.combo_id, row.combo_updated_at, entry.sha256, Date.now()));
+        audits.push(
+          blobAudit({
+            kind: "combo_cover",
+            id: row.combo_id,
+            name: row.combo_cover_name,
+            version: row.combo_updated_at,
+            sha256: entry.sha256,
+            byteSize: outcome.right.byteSize,
+            outcome: "downloaded",
+          }),
+        );
         fetched += 1;
         changed += 1;
         bytes += outcome.right.byteSize;
@@ -525,6 +551,9 @@ export function fetchComboCoverBlobs(deps: ComboCoverDeps): Effect.Effect<FetchR
         writtenNames.push(row.combo_cover_name);
       }
 
+      if (deps.audit !== undefined && audits.length > 0) {
+        statements.push(...(yield* deps.audit(audits)));
+      }
       if (statements.length > 0) yield* deps.db.transaction(statements);
       for (const name of writtenNames) notifyImageChanged(name);
       if (changed === 0) break;

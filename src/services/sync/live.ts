@@ -86,6 +86,7 @@ import {
   type TransferSide,
 } from ".";
 import { labelOf } from "./label";
+import type { SyncAuditRecorder } from "./audit";
 import { validateBaseUrl } from "./base-url";
 import {
   mergePage,
@@ -411,6 +412,18 @@ export const SyncLive = Layer.effect(
     const trigger = yield* SyncTriggerService;
     const liveTransport = yield* SyncLiveTransportService;
     const activity = yield* ActivityService;
+
+    /**
+     * Turns sync audit events into activity INSERT statements. They are appended
+     * to the same batch as the change, so the audit row commits with it and
+     * rolls back with it.
+     */
+    const audit: SyncAuditRecorder = (inputs) =>
+      inputs.length === 0
+        ? Effect.succeed([])
+        : Effect.forEach(inputs, (input) => activity.prepare(input), {
+            concurrency: 1,
+          }).pipe(Effect.map((prepared) => prepared.flat()));
 
     const stateRef = yield* SubscriptionRef.make<SyncState>(SYNC_IDLE);
     /**
@@ -1887,6 +1900,7 @@ export const SyncLive = Layer.effect(
                       db,
                       transport,
                       endpoint,
+                      audit,
                       ...(passes === undefined ? {} : { maxPasses: passes }),
                       onProgress,
                     })
@@ -1894,6 +1908,7 @@ export const SyncLive = Layer.effect(
                       db,
                       transport,
                       endpoint,
+                      audit,
                       ...(passes === undefined ? {} : { maxPasses: passes }),
                       onProgress,
                     });
@@ -1994,7 +2009,7 @@ export const SyncLive = Layer.effect(
               // a broken server, and moving back would loop on the same page.
               const stored = Math.max(after, page.lastSeq);
               const merged = yield* mergePage(
-                { db, execute: mergeExecutor },
+                { db, execute: mergeExecutor, audit },
                 group,
                 incoming,
                 parked,
@@ -2132,6 +2147,7 @@ export const SyncLive = Layer.effect(
           endpoint,
           group,
           execute: mergeExecutor,
+          audit,
           // The same count the bar was planned with: counting again would scan
           // every unsynced table twice for a number already in hand.
           expected: pushRows,
@@ -3138,6 +3154,7 @@ export const SyncLive = Layer.effect(
               endpoint,
               productId: id,
               execute: mergeExecutor,
+              audit,
               refresh: () => refreshGroup("product"),
             });
           }).pipe(

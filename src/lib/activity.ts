@@ -138,6 +138,12 @@ const FIELD_LABELS: Record<string, string> = {
   sha256: "Sidik SHA-256",
   message: "Pesan",
   baseUrl: "Alamat server",
+  group: "Grup",
+  operation: "Operasi",
+  seq: "Urutan",
+  version: "Versi",
+  outcome: "Hasil",
+  children: "Perubahan anak",
   pulled: "Diunduh",
   pushed: "Diunggah",
   rejected: "Ditolak",
@@ -474,6 +480,34 @@ export function activityReason(detail: unknown): string | null {
   return reason ?? null;
 }
 
+/** The Indonesian noun a sync change names for each wire entity. */
+const SYNC_ENTITY_NOUN: Record<string, string> = {
+  pocket: "kantong uang",
+  money: "catatan uang",
+  customer: "pelanggan",
+  supplier: "supplier",
+  method: "metode pembayaran",
+  social: "kontak sosial",
+  extra: "biaya tambahan",
+  product: "produk",
+  combo: "paket",
+  category: "kategori",
+  product_category: "kategori produk",
+  product_name: "nama produk",
+  property: "properti",
+  listing: "satuan",
+  image: "gambar",
+  product_event: "pergerakan stok",
+  record: "transaksi",
+  report_category: "kategori laporan",
+  report_period: "periode laporan",
+  report_line: "baris laporan",
+};
+
+function syncEntityNoun(entity: string | null): string {
+  return entity === null ? "data" : (SYNC_ENTITY_NOUN[entity] ?? entity);
+}
+
 function sentenceFor(row: ActivityRow, actor: string): string {
   const rec = asRecord(row.detail);
   const detail = rec;
@@ -729,6 +763,22 @@ function sentenceFor(row: ActivityRow, actor: string): string {
     case "data.image_shrink":
       return `${actor} memperkecil ${count("count")} gambar${detail.savedBytes !== undefined ? ` (hemat ${formatActivityBytes(num(detail.savedBytes) ?? 0)})` : ""}`;
 
+    case "sync.entity_change": {
+      const entity = syncEntityNoun(row.entity);
+      const label = entityLabel ?? row.entityId ?? name;
+      const operation = text("operation");
+      if (operation === "insert") return `${actor} menerima ${entity} baru ${label} dari server`;
+      if (operation === "delete") {
+        return `${actor} menerima penghapusan ${entity} ${label} dari server`;
+      }
+      return `${actor} menerima perubahan ${entity} ${label} dari server`;
+    }
+    case "sync.blob_change": {
+      const kind = text("kind") === "combo_cover" ? "sampul combo" : "gambar";
+      const label = entityLabel ?? row.entityId ?? name;
+      const verb = text("outcome") === "adopted" ? "mengadopsi" : "mengunduh";
+      return `${actor} ${verb} ${kind} ${label} dari server`;
+    }
     case "sync.connect":
       return `${actor} menghubungkan sinkronisasi ke ${text("baseUrl") ?? "server"}`;
     case "sync.disconnect":

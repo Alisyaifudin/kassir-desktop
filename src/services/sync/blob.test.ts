@@ -14,8 +14,10 @@ import { DatabaseService } from "../db";
 import { makeTestDatabase } from "../db/test-support";
 import { image } from "~/lib/image";
 import { subscribeImageChanged } from "~/lib/image-events";
+import type { ActivityInput } from "../activity";
 import { fetchImageBlobs, uploadImageBlobs } from "./blob";
 import { mergePage } from "./merge";
+import type { SyncAuditRecorder } from "./audit";
 import { repairProductImages } from "./repair-images";
 import {
   TransportError,
@@ -175,7 +177,8 @@ function harness(script: Script = {}, productId?: string) {
     dbService,
     calls,
     upload: (passes?: number) => Effect.runPromise(uploadImageBlobs(withPasses(passes))),
-    fetch: (passes?: number) => Effect.runPromise(fetchImageBlobs(withPasses(passes))),
+    fetch: (passes?: number, audit?: SyncAuditRecorder) =>
+      Effect.runPromise(fetchImageBlobs({ ...withPasses(passes), ...(audit ? { audit } : {}) })),
   };
 }
 
@@ -484,6 +487,43 @@ describe("fetchImageBlobs", () => {
     expect(h.calls.get).toEqual([]);
     expect(imageRow(h.db).image_blob_version).toBe(1200);
     expect(imageRow(h.db).image_blob_sync_at).not.toBeNull();
+  });
+
+  test("downloaded and adopted files are audited as server changes", async () => {
+    const events: ActivityInput[] = [];
+    const audit: SyncAuditRecorder = (inputs) =>
+      Effect.sync(() => {
+        events.push(...inputs);
+        return [];
+      });
+    const download = harness(oneBlob(1000, sha("server")));
+    seedImage(download.db, { blobVersion: null });
+    await download.fetch(undefined, audit);
+    expect(events).toMatchObject([
+      {
+        action: "sync.blob_change",
+        entity: "image",
+        entityId: "img_1",
+        entityLabel: "img_1.png",
+        source: "sync",
+        actor: null,
+        detail: {
+          kind: "image",
+          version: 1000,
+          sha256: sha("server"),
+          bytes: 128,
+          outcome: "downloaded",
+        },
+      },
+    ]);
+
+    events.length = 0;
+    const adopt = harness(oneBlob(1200, sha("same")));
+    seedImage(adopt.db, { clock: 1200, blobVersion: 1000, blobSha: sha("same") });
+    await adopt.fetch(undefined, audit);
+    expect(events).toMatchObject([
+      { action: "sync.blob_change", entity: "image", detail: { outcome: "adopted" } },
+    ]);
   });
 
   test("a manifest entry for a version this row has not merged is skipped", async () => {

@@ -28,6 +28,14 @@ import type { DatabaseService } from "../db";
 import type { MergeStatement } from "./transport";
 import { SyncError } from ".";
 import {
+  childrenDiff,
+  entityAudit,
+  rowDiff,
+  type SyncAuditInput,
+  type SyncAuditRecorder,
+} from "./audit";
+import { labelOf } from "./label";
+import {
   GROUPS,
   TABLES,
   clockOf,
@@ -124,6 +132,8 @@ export type MergeExecutor = (
 export type MergeDeps = {
   db: DatabaseServiceImpl;
   execute: MergeExecutor;
+  /** Emits activity INSERTs appended to the same merge transaction. */
+  audit?: SyncAuditRecorder;
 };
 
 // ============================================================================
@@ -378,7 +388,7 @@ function productsWithUnfoldedLots(
 }
 
 /** Reads the local copies of every id this page (and the park) mentions. */
-function readLocal(
+export function readLocal(
   db: DatabaseServiceImpl,
   group: SyncGroup,
   ids: Map<string, Set<string>>,
@@ -408,10 +418,10 @@ function readLocal(
   });
 }
 
-type LocalAggregate = { header: WireRow; children: WireChildren };
+export type LocalAggregate = { header: WireRow; children: WireChildren };
 
 /** Reads the local headers and child sets of the aggregates a page mentions. */
-function readLocalAggregates(
+export function readLocalAggregates(
   db: DatabaseServiceImpl,
   group: SyncGroup,
   ids: readonly string[],
@@ -503,6 +513,8 @@ function planRow(
   seq: number,
   statements: MergeStatement[],
   stats: MergeStats,
+  audits: SyncAuditInput[],
+  auditing: boolean,
 ): MergeDecision {
   if (local === undefined) {
     statements.push(
@@ -511,6 +523,19 @@ function planRow(
         : upsertIfNewerStatement(def, incoming, seq),
     );
     stats.applied += 1;
+    if (auditing) {
+      audits.push(
+        entityAudit({
+          group: def.group,
+          entity: def.entity,
+          entityId: idOf(def, incoming),
+          entityLabel: labelOf(def.entity, incoming),
+          operation: "insert",
+          seq,
+          changes: rowDiff(def.columns, undefined, incoming),
+        }),
+      );
+    }
     return "applied";
   }
   const decision = decide(def, local, incoming);
@@ -521,6 +546,19 @@ function planRow(
         ? voidEventStatement(def, incoming, seq)
         : upsertIfNewerStatement(def, incoming, seq),
     );
+    if (auditing) {
+      audits.push(
+        entityAudit({
+          group: def.group,
+          entity: def.entity,
+          entityId: idOf(def, incoming),
+          entityLabel: labelOf(def.entity, incoming),
+          operation: "update",
+          seq,
+          changes: rowDiff(def.columns, local, incoming),
+        }),
+      );
+    }
   } else if (decision === "noop") {
     statements.push(markSyncedStatement(def, idOf(def, incoming), seq, clockOf(def, incoming)));
   }
@@ -555,6 +593,8 @@ export function mergePage(
     const stats: MergeStats = { applied: 0, noop: 0, stale: 0, parked: 0 };
     const decisions: MergeDecisions = new Map();
     const statements: MergeStatement[] = [];
+    const audits: SyncAuditInput[] = [];
+    const auditing = deps.audit !== undefined;
     const defs = GROUPS[group];
     const aggregateDef = defs.entities.find((entry) => entry.kind === "aggregate");
     const eventDef = TABLES["product_event"];
@@ -590,6 +630,17 @@ export function mergePage(
     };
 
     const local = yield* readLocal(deps.db, group, idsIn(group, page, parked));
+    // Aggregate locals are read once so a `del` can describe what it removes and
+    // an `ag` frame can diff against the row it replaces.
+    const aggregateLocals =
+      aggregateDef !== undefined && defs.children !== undefined
+        ? yield* readLocalAggregates(deps.db, group, [
+            ...page.aggregates.map((aggregate) => String(aggregate.row[aggregateDef.pk])),
+            ...page.deletions
+              .filter((deletion) => deletion.entity === aggregateDef.entity)
+              .map((deletion) => deletion.id),
+          ])
+        : new Map<string, LocalAggregate>();
 
     // `del` lines first: a row that is gone locally is then re-inserted by a
     // later `row` in the same page, which is exactly the order the log has.
@@ -597,27 +648,66 @@ export function mergePage(
       const def = TABLES[deletion.entity];
       if (def === undefined) continue;
       if (def.kind === "aggregate") {
+        const stored = aggregateLocals.get(deletion.id);
+        if (auditing && stored !== undefined) {
+          audits.push(
+            entityAudit({
+              group: def.group,
+              entity: def.entity,
+              entityId: deletion.id,
+              entityLabel: labelOf(def.entity, stored.header),
+              operation: "delete",
+              seq: deletion.seq,
+              changes: rowDiff(def.columns, stored.header, undefined),
+              children: childrenDiff(defs.children ?? [], stored.children, undefined),
+            }),
+          );
+        }
         statements.push(...deleteAggregateStatements(def, deletion.id));
       } else {
+        const before = local.get(def.entity)?.get(deletion.id);
+        if (auditing && before !== undefined) {
+          audits.push(
+            entityAudit({
+              group: def.group,
+              entity: def.entity,
+              entityId: deletion.id,
+              entityLabel: labelOf(def.entity, before),
+              operation: "delete",
+              seq: deletion.seq,
+              changes: rowDiff(def.columns, before, undefined),
+            }),
+          );
+        }
         statements.push(deleteRowStatement(def, deletion.id));
       }
     }
 
     // Aggregates: one frame, one whole aggregate (§5.5).
     if (aggregateDef !== undefined && defs.children !== undefined) {
-      const ids = page.aggregates.map((aggregate) =>
-        String(aggregate.row[aggregateDef.pk]),
-      );
-      const locals = yield* readLocalAggregates(deps.db, group, ids);
       for (const aggregate of page.aggregates) {
         const id = String(aggregate.row[aggregateDef.pk]);
-        const stored = locals.get(id);
+        const stored = aggregateLocals.get(id);
         if (stored === undefined) {
           statements.push(
             ...upsertAggregateStatements(aggregateDef, aggregate.row, aggregate.children, aggregate.seq),
           );
           stats.applied += 1;
           decisions.set(aggregate.seq, "applied");
+          if (auditing) {
+            audits.push(
+              entityAudit({
+                group: aggregateDef.group,
+                entity: aggregateDef.entity,
+                entityId: id,
+                entityLabel: labelOf(aggregateDef.entity, aggregate.row),
+                operation: "insert",
+                seq: aggregate.seq,
+                changes: rowDiff(aggregateDef.columns, undefined, aggregate.row),
+                children: childrenDiff(defs.children, undefined, aggregate.children),
+              }),
+            );
+          }
           voidTombstonedRecord(aggregate);
           continue;
         }
@@ -635,6 +725,20 @@ export function mergePage(
           statements.push(
             ...upsertAggregateStatements(aggregateDef, aggregate.row, aggregate.children, aggregate.seq),
           );
+          if (auditing) {
+            audits.push(
+              entityAudit({
+                group: aggregateDef.group,
+                entity: aggregateDef.entity,
+                entityId: id,
+                entityLabel: labelOf(aggregateDef.entity, aggregate.row),
+                operation: "update",
+                seq: aggregate.seq,
+                changes: rowDiff(aggregateDef.columns, stored.header, aggregate.row),
+                children: childrenDiff(defs.children, stored.children, aggregate.children),
+              }),
+            );
+          }
           voidTombstonedRecord(aggregate);
         } else if (decision === "noop") {
           statements.push(
@@ -697,7 +801,16 @@ export function mergePage(
           stillParked.delete(id);
           decisions.set(
             seq,
-            planRow(moneyDef, local.get("money")?.get(id), row, seq, statements, stats),
+            planRow(
+              moneyDef,
+              local.get("money")?.get(id),
+              row,
+              seq,
+              statements,
+              stats,
+              audits,
+              auditing,
+            ),
           );
         };
         // The park from earlier pages first: their pocket may have just arrived.
@@ -710,7 +823,16 @@ export function mergePage(
 
       for (const change of changes) {
         const stored = local.get(def.entity)?.get(idOf(def, change.row));
-        const decision = planRow(def, stored, change.row, change.seq, statements, stats);
+        const decision = planRow(
+          def,
+          stored,
+          change.row,
+          change.seq,
+          statements,
+          stats,
+          audits,
+          auditing,
+        );
         decisions.set(change.seq, decision);
         // A row that changed nothing needs nothing folded: a page of five
         // thousand catalogue rows that this device already had is not a reason to
@@ -757,6 +879,12 @@ export function mergePage(
     if (commit !== undefined) {
       if (group === "money") statements.push(...parkedStatements(parkedNext));
       statements.push(bookmarkStatement(group, commit.bookmark));
+    }
+
+    // The audit rows ride in the same transaction as the change they describe:
+    // a rolled-back page leaves no event, and a committed one never loses it.
+    if (deps.audit !== undefined && audits.length > 0) {
+      statements.push(...(yield* deps.audit(audits)));
     }
 
     yield* deps.execute(statements, group);

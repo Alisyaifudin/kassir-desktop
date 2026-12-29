@@ -4032,4 +4032,96 @@ describe("sync activity events", () => {
     const groups = (JSON.parse(rows[2]!.detail) as { groups: string[] }).groups;
     expect(groups).toEqual([...SYNC_GROUPS]);
   });
+
+  test("pulled rows appear in activity as source sync with before/after changes", async () => {
+    const server = new FakeServer();
+    const writer = setup(server);
+    insertRow(writer.db, "customer", customer("c_sync", "Ani", 1_000));
+    await runSync(writer.layer);
+
+    const reader = setup(server);
+    const entityRows = () =>
+      reader.db
+        .query(
+          `SELECT entity, entity_id, entity_label, actor_id, source, detail
+             FROM activity WHERE action = 'sync.entity_change' ORDER BY rowid`,
+        )
+        .all() as Array<{
+        entity: string;
+        entity_id: string;
+        entity_label: string;
+        actor_id: string | null;
+        source: string;
+        detail: string;
+      }>;
+
+    await runSync(reader.layer);
+    let rows = entityRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      entity: "customer",
+      entity_id: "c_sync",
+      entity_label: "Ani",
+      actor_id: null,
+      source: "sync",
+    });
+    expect(JSON.parse(rows[0]!.detail)).toMatchObject({
+      group: "customer",
+      operation: "insert",
+      changes: { customer_name: { from: null, to: "Ani" } },
+    });
+
+    // Re-pulling the same row is a noop and must not add a second event.
+    await runSync(reader.layer);
+    expect(entityRows()).toHaveLength(1);
+
+    server.push(`${JSON.stringify({ e: "customer", r: customer("c_sync", "Ani Baru", 2_000) })}\n`);
+    await runSync(reader.layer);
+    rows = entityRows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ entity: "customer", entity_id: "c_sync", entity_label: "Ani Baru" });
+    expect(JSON.parse(rows[1]!.detail)).toMatchObject({
+      operation: "update",
+      changes: { customer_name: { from: "Ani", to: "Ani Baru" } },
+    });
+  });
+
+  test("a stale ack that overwrote a local row is logged as a server change", async () => {
+    const server = new FakeServer();
+    let armed = true;
+    const device = setup(server, {}, () => {
+      if (!armed) return;
+      armed = false;
+      server.push(`${JSON.stringify({ e: "customer", r: customer("c_stale", "Server", 2_000) })}\n`);
+    });
+    insertRow(device.db, "customer", customer("c_stale", "Lokal", 1_000));
+
+    await runSync(device.layer);
+
+    const rows = device.db
+      .query(
+        `SELECT entity, entity_id, entity_label, actor_id, source, detail
+           FROM activity WHERE action = 'sync.entity_change' ORDER BY rowid`,
+      )
+      .all() as Array<{
+      entity: string;
+      entity_id: string;
+      entity_label: string;
+      actor_id: string | null;
+      source: string;
+      detail: string;
+    }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      entity: "customer",
+      entity_id: "c_stale",
+      entity_label: "Server",
+      actor_id: null,
+      source: "sync",
+    });
+    expect(JSON.parse(rows[0]!.detail)).toMatchObject({
+      operation: "update",
+      changes: { customer_name: { from: "Lokal", to: "Server" } },
+    });
+  });
 });

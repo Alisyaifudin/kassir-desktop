@@ -89,7 +89,8 @@ import { Context, Effect } from "effect";
 import { image } from "~/lib/image";
 import { notifyImageChanged } from "~/lib/image-events";
 import { log } from "~/lib/log";
-import type { DatabaseService } from "../db";
+import type { DatabaseService, Statement } from "../db";
+import { blobAudit, type SyncAuditInput, type SyncAuditRecorder } from "./audit";
 import type { Endpoint, SyncTransport } from "./transport";
 
 type DatabaseImpl = Context.Tag.Service<typeof DatabaseService>;
@@ -115,6 +116,8 @@ export type ImageBlobDeps = {
   db: DatabaseImpl;
   transport: SyncTransport;
   endpoint: Endpoint;
+  /** Emits activity INSERTs for files actually fetched/adopted from the server. */
+  audit?: SyncAuditRecorder;
   /**
    * Optional scope for the one-product manual sync (`SYNC-V2-ONE-PRODUCT.md`
    * §4). Omit it for the full cycle, which moves every image this device owes.
@@ -692,7 +695,8 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
       if (rows.length === 0) break;
 
       const manifest = yield* readManifest(deps);
-      const statements: { sql: string; bindings: (string | number | null)[] }[] = [];
+      const statements: Statement[] = [];
+      const audits: SyncAuditInput[] = [];
       const writtenNames: string[] = [];
 
       // What *this pass* will download, decided before the first request so the bar
@@ -744,6 +748,17 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
         // server, so they must never be uploaded again.
         if (row.image_blob_sha256 === entry.sha256) {
           statements.push(markStored(row.image_id, row.image_updated_at, entry.sha256, Date.now()));
+          audits.push(
+            blobAudit({
+              kind: "image",
+              id: row.image_id,
+              name: row.image_name,
+              version: row.image_updated_at,
+              sha256: entry.sha256,
+              byteSize: entry.byteSize,
+              outcome: "adopted",
+            }),
+          );
           adopted += 1;
           changed += 1;
           continue;
@@ -777,6 +792,17 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
         }
 
         statements.push(markStored(row.image_id, row.image_updated_at, entry.sha256, Date.now()));
+        audits.push(
+          blobAudit({
+            kind: "image",
+            id: row.image_id,
+            name: row.image_name,
+            version: row.image_updated_at,
+            sha256: entry.sha256,
+            byteSize: outcome.right.byteSize,
+            outcome: "downloaded",
+          }),
+        );
         fetched += 1;
         changed += 1;
         bytes += outcome.right.byteSize;
@@ -784,6 +810,9 @@ export function fetchImageBlobs(deps: ImageBlobDeps): Effect.Effect<FetchReport>
         writtenNames.push(row.image_name);
       }
 
+      if (deps.audit !== undefined && audits.length > 0) {
+        statements.push(...(yield* deps.audit(audits)));
+      }
       if (statements.length > 0) yield* deps.db.transaction(statements);
       for (const name of writtenNames) notifyImageChanged(name);
       // Nothing changed means nothing will change this cycle: a stale manifest, a
