@@ -470,14 +470,21 @@ const SEED_LISTING_LINES = `
 // the only thing that may be filled in "for the operator" by inference.
 
 /**
- * A `dual` charge's line is `abaikan` — excluded, not guessed.
+ * A `dual` charge's line is `abaikan` — excluded, not guessed — on **both** records
+ * of the pair.
  *
  * `DUAL_FLAG` (`FLAGS.md`) says the charge books twice: the sale carries it *and*
  * commits an extras-only `outcoming` twin for the same money. `scope.sql` keeps
- * that twin out, so counting the sale's own line would count one charge once while
- * the shop both earned and spent it — the net is what it wants, and excluding the
- * line is how the net is reached. Nothing here reads the line's *name*: the flag is
- * a fact about the row, which is the one thing the app may act on without asking.
+ * that twin out of the money, so counting the sale's own line would count one
+ * charge once while the shop both earned and spent it — the net is what it wants,
+ * and excluding the line is how the net is reached.
+ *
+ * The twin is out of the money scope but *in* the classifier's day (`SCOPE_R_ALL`),
+ * so its mirrored extra is a line the day has to answer too. Reading `SCOPE_R` here
+ * filled in only the sale's half and left the twin blocking the day; both halves of
+ * a dual charge are the same fact, so both get the same answer. Nothing here reads
+ * the line's *name*: the flag is a fact about the row, which is the one thing the
+ * app may act on without asking.
  *
  * `report_line_auto = 1`, so the cell renders it as a filled-in guess the operator
  * can still override. It is a defensible default, not a decision that hides.
@@ -498,7 +505,7 @@ const SEED_DUAL_LINES = `
     ${NOW_MS}
   FROM record_extras re
   JOIN records r ON r.record_id = re.record_id
-  WHERE ${SCOPE_R}
+  WHERE ${SCOPE_R_ALL}
     AND (re.record_extra_flag & 1) <> 0`;
 
 /**

@@ -53,6 +53,8 @@ function record(
     hour?: number;
     subTotal: number;
     total: number;
+    flag?: number;
+    pairId?: string | null;
   },
 ): void {
   const when = at(input.daysAgo ?? 0, input.hour ?? 10);
@@ -62,8 +64,19 @@ function record(
         record_cashier, record_mode, record_pay, record_note, record_fix,
         record_customer_name, record_customer_phone, record_sub_total, record_total,
         record_updated_at, record_sync_at, record_deleted_at, record_flag, record_pair_id
-      ) VALUES (?, ?, ?, 0, NULL, 'Budi', ?, ?, '', 0, '', '', ?, ?, ?, NULL, NULL, 0, NULL)`,
-  ).run(id, when, when, input.mode ?? "incoming", input.total, input.subTotal, input.total, when);
+      ) VALUES (?, ?, ?, 0, NULL, 'Budi', ?, ?, '', 0, '', '', ?, ?, ?, NULL, NULL, ?, ?)`,
+  ).run(
+    id,
+    when,
+    when,
+    input.mode ?? "incoming",
+    input.total,
+    input.subTotal,
+    input.total,
+    when,
+    input.flag ?? 0,
+    input.pairId ?? null,
+  );
 }
 
 /** A listing line. Same `group` twice = one line, two lot portions. */
@@ -248,7 +261,7 @@ describe("Buat laporan — startDay", () => {
     });
   });
 
-  test("excludes a dual charge, because the row says it books twice", async () => {
+  test("excludes a dual charge on both the sale and its twin, and nowhere else", async () => {
     // The one extra that *is* filled in — and not because of its name. `DUAL_FLAG`
     // is a fact about the row: the sale carries the charge and commits an
     // extras-only twin for the same money, which `scope.sql` keeps out. Counting
@@ -258,6 +271,17 @@ describe("Buat laporan — startDay", () => {
     portion(db, "r1", "g1", 10_000, 1);
     extra(db, "r1", "Ongkir", 10_000, DUAL_FLAG);
     extra(db, "r1", "Admin", 500, 0);
+    // The twin is bit 0 and extras-only, and its mirrored charge keeps the flag.
+    record(db, "twin", {
+      mode: "outcoming",
+      hour: 10,
+      subTotal: 10_000,
+      total: 10_000,
+      flag: 1,
+      pairId: "r1",
+    });
+    extra(db, "twin", "Ongkir", 10_000, DUAL_FLAG);
+    extra(db, "twin", "Catatan", 500, 0);
     const reportLayer = ReportLive.pipe(Layer.provide(layer));
 
     await run(reportLayer, (r) => r.set.startDay(FROM, TO));
@@ -266,17 +290,27 @@ describe("Buat laporan — startDay", () => {
       slug: "abaikan",
       auto: true,
     });
-    // Everything else is still a question.
+    expect(await lineOf(reportLayer, "twin", "e-twin-Ongkir")).toEqual({
+      slug: "abaikan",
+      auto: true,
+    });
+    // Everything else is still a question — the twin is not a blanket exclusion.
     expect(await lineOf(reportLayer, "r1", "e-r1-Admin")).toBeUndefined();
+    expect(await lineOf(reportLayer, "twin", "e-twin-Catatan")).toBeUndefined();
     expect(await lineOf(reportLayer, "r1", "g1")).toEqual({ slug: "jual", auto: true });
 
-    // And it shows up where excluded lines go, with the moment it happened.
+    // Only the sale is money, so only its excluded line is printed.
     const totals = await run(reportLayer, (r) => r.get.totals(FROM, TO));
     expect(totals.excluded.map((row) => [row.name, row.mode, row.total])).toEqual([
       ["Ongkir", "incoming", 10_000],
     ]);
     // Out of the figures, so Jual is the goods only.
     expect(totals.categories.find((row) => row.slug === "jual")?.total).toBe(10_000);
+
+    // Both dual lines are decided; only the two ordinary charges remain.
+    expect(await run(reportLayer, (r) => r.get.progress(FROM, TO))).toMatchObject({
+      unclassified: 2,
+    });
   });
 
   test("never remembers a charge, however often it has been classified", async () => {

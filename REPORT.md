@@ -434,7 +434,10 @@ they skip.
 
 For a dual Ongkir that is the whole answer: exclude the sale's Ongkir line, the twin
 is already out of scope, and both halves vanish — the report nets to zero for a
-charge that was never the shop's money.
+charge that was never the shop's money. `Buat laporan` seeds that `Abaikan` answer
+for **both** halves of the pair (the sale's dual extra and the twin's mirrored
+one), because the rail walks the twin too and it would otherwise block the day;
+the twin's ordinary charges stay questions.
 
 ### What this costs, and what it leaves open
 
@@ -736,8 +739,10 @@ dual sale shows both halves.
     `INSERT OR IGNORE` into `report_periods` (`kind='day'`, `final=0`), then
     `INSERT` one `report_lines` row per listing/extra of every in-scope record,
     category = the §4.1 default, `report_line_auto = 1`,
-    `report_line_source_rev = records.record_updated_at`. One
-    `db.transaction([...])`. Idempotent: re-running seeds only what is missing.
+    `report_line_source_rev = records.record_updated_at`. A `dual` extra is seeded
+    `Abaikan` on both the sale and its extras-only twin (§7), since the day's rail
+    counts the twin. One `db.transaction([...])`. Idempotent: re-running seeds only
+    what is missing.
 
 3.2 `setLine(lineId, categoryId)` — upsert one row, `report_line_auto = 0`.
     Bumps `revision`.
