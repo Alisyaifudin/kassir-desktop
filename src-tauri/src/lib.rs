@@ -20,6 +20,22 @@ mod sync_live;
 mod sync_merge;
 mod sync_vault;
 
+/// The browser's FIND shortcuts are `Ctrl+F`, `Ctrl+G`, `Ctrl+Shift+G` and
+/// `F3`. The plugin's `FIND` flag blocks all four; the webview's native find bar
+/// should open only on `Ctrl+F`, so exclude the flag and block the other three
+/// individually. `F3` is also an app shortcut, and its browser find-next default
+/// must stay out of the way.
+fn allow_only_ctrl_f_find(
+    builder: tauri_plugin_prevent_default::Builder,
+) -> tauri_plugin_prevent_default::Builder {
+    use tauri_plugin_prevent_default::KeyboardShortcut;
+
+    builder
+        .shortcut(KeyboardShortcut::new("F3"))
+        .shortcut(KeyboardShortcut::with_ctrl("g"))
+        .shortcut(KeyboardShortcut::with_ctrl_shift("g"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let database_migs = database::generate_migration();
@@ -139,21 +155,24 @@ pub fn run() {
     );
 
     #[cfg(debug_assertions)]
-    let prevent_default_plugin: tauri::plugin::TauriPlugin<tauri::Wry> =
+    let prevent_default_plugin: tauri::plugin::TauriPlugin<tauri::Wry> = allow_only_ctrl_f_find(
         tauri_plugin_prevent_default::Builder::new()
-            .with_flags(tauri_plugin_prevent_default::Flags::FIND)
-            .build();
+            .with_flags(tauri_plugin_prevent_default::Flags::empty()),
+    )
+    .build();
     // Only enable the plugin in production
     #[cfg(not(debug_assertions))]
     let prevent_default_plugin: tauri::plugin::TauriPlugin<tauri::Wry> =
-        tauri_plugin_prevent_default::Builder::new()
-            .with_flags(tauri_plugin_prevent_default::Flags::all().difference(
+        allow_only_ctrl_f_find(tauri_plugin_prevent_default::Builder::new().with_flags(
+            tauri_plugin_prevent_default::Flags::all().difference(
                 tauri_plugin_prevent_default::Flags::CONTEXT_MENU
                     | tauri_plugin_prevent_default::Flags::RELOAD
                     | tauri_plugin_prevent_default::Flags::FOCUS_MOVE
-                    | tauri_plugin_prevent_default::Flags::PRINT,
-            ))
-            .build();
+                    | tauri_plugin_prevent_default::Flags::PRINT
+                    | tauri_plugin_prevent_default::Flags::FIND,
+            ),
+        ))
+        .build();
 
     builder
         .plugin(prevent_default_plugin)
