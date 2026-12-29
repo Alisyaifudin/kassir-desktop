@@ -12,9 +12,10 @@ import type { RecordFull } from "~/services/record";
  * not through the period: `‹` is the record before this one in the rail, and the
  * counter beside them says how far through the day that is.
  *
- * Steppers walk **every** record in rail order, not only the ones that still need
- * a category. Hiding the finished ones would make the walk feel shorter and would
- * also make it impossible to revisit a guess the operator wants to change.
+ * Steppers walk the records that still need a human — an unclassified line or
+ * one whose record changed since it was classified — skipping finished records.
+ * The counter still shows the position in the whole day's rail, and the rail
+ * follows the selection, so a jump never leaves the selected row off screen.
  */
 export function Identity({
   record,

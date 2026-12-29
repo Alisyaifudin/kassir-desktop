@@ -9,6 +9,7 @@ import { KategoriListings } from "./z-Listings";
 import { OutOfScope } from "./z-OutOfScope";
 import { PaneSkeleton } from "../z-Loading";
 import { ReportErrorFallback } from "../z-Error";
+import { incompleteNeighbor } from "./nav";
 
 /**
  * The classifier for one record: its goods and its charges, each line carrying the
@@ -75,8 +76,8 @@ function Body({
   const stale = lines.some((line) => line.sourceRev !== record.updatedAt);
 
   const index = records.findIndex((row) => row.id === record.id);
-  const previous = index > 0 ? records[index - 1] : undefined;
-  const next = index >= 0 && index < records.length - 1 ? records[index + 1] : undefined;
+  const previous = incompleteNeighbor(records, record.id, -1);
+  const next = incompleteNeighbor(records, record.id, 1);
 
   const empty = record.listings.length === 0 && record.extras.length === 0;
 
@@ -87,8 +88,8 @@ function Body({
         index={Math.max(index, 0)}
         total={records.length}
         stale={stale}
-        onPrevious={previous === undefined ? null : () => setSelected(previous.id)}
-        onNext={next === undefined ? null : () => setSelected(next.id)}
+        onPrevious={previous === null ? null : () => setSelected(previous.id)}
+        onNext={next === null ? null : () => setSelected(next.id)}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-1 pr-2">
         {empty ? <OutOfScope /> : null}

@@ -178,23 +178,41 @@ test("the classifier shows every line, and one pick writes without a save button
   await expect(page.getByText("Semua baris sudah jelas")).toBeVisible({ timeout: 5000 });
 });
 
-test("‹ › walks the day, and stops at both ends", async ({ page }) => {
-  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
+test("‹ › jumps between records that still need classification", async ({ page }) => {
+  const r3At = Math.min(now, purchaseAt + 1);
+  await boot(page, {
+    sql: [
+      cashierSql("Raisya", "123456"),
+      ...DAY,
+      // A third record after the finished purchase, also with an unanswered charge,
+      // so the jump has to skip r2 to reach it and skip back to reach r1.
+      `INSERT INTO records (record_id, record_created_at, record_paid_at, record_rounding, record_credit_at, record_cashier, record_mode, record_pay, record_note, record_fix, record_customer_name, record_customer_phone, record_sub_total, record_total, record_updated_at, record_sync_at, record_deleted_at, record_flag)
+       VALUES ('r3', ${r3At}, ${r3At}, 0, NULL, 'Raisya', 'incoming', 17000, '', 0, '', '', 17000, 17000, ${r3At}, NULL, NULL, 0)`,
+      `INSERT INTO record_listings (record_listing_id, record_listing_group_id, record_id, product_event_id, product_id, record_listing_name, record_listing_kind, record_listing_unit, record_listing_price, record_listing_qty, record_listing_capital, record_listing_total)
+       VALUES ('l4', 'g4', 'r3', NULL, NULL, 'Kopi', 'retail', 1, 12000, 1, 8000, 12000)`,
+      `INSERT INTO record_extras (record_extra_id, record_extra_name, record_id, record_extra_value, record_extra_eff, record_extra_kind, record_extra_flag)
+       VALUES ('e2', 'Ongkir', 'r3', 5000, 5000, 'number', 0)`,
+    ],
+  });
   await loginAndSettle(page, "Raisya", "123456");
   await openReport(page);
   await page.getByRole("button", { name: /buat laporan/i }).click();
-  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText("2 dari 6 baris belum jelas")).toBeVisible({ timeout: 5000 });
 
   await page.getByRole("option").first().click();
-  await expect(page.getByText("Rek. 1/2")).toBeVisible();
+  await expect(page.getByText("Rek. 1/3")).toBeVisible();
   await expect(page.getByRole("button", { name: "Rekaman sebelumnya" })).toBeDisabled();
 
+  // r2 is finished, so next skips it and lands on r3.
   await page.getByRole("button", { name: "Rekaman berikutnya" }).click();
-  await expect(page.getByText("Rek. 2/2")).toBeVisible();
-  // The second record is the purchase, so its single line defaulted to Beli.
-  await expect(page.getByLabel("Kategori")).toHaveCount(1);
-  await expect(page.getByLabel("Kategori").first()).toHaveValue("Beli");
+  await expect(page.getByText("Rek. 3/3")).toBeVisible();
+  await expect(page.getByLabel("Kategori")).toHaveCount(2);
+  await expect(page.getByRole("option").nth(2)).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Rekaman berikutnya" })).toBeDisabled();
+
+  // Back skips the same finished r2 and returns to r1.
+  await page.getByRole("button", { name: "Rekaman sebelumnya" }).click();
+  await expect(page.getByText("Rek. 1/3")).toBeVisible();
 });
 
 test("a category the list does not hold is typed straight into the cell", async ({ page }) => {

@@ -19,6 +19,7 @@ import type { RecordFull } from "~/services/record";
 import type { DayRecord, LineClassification } from "~/services/report";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { detailSources, pageData, type Categories } from "./z-Detail/data";
+import { incompleteNeighbor } from "./z-Detail/nav";
 
 /**
  * Phone classifier: full-screen record walk with stacked line cards and
@@ -105,8 +106,8 @@ function ClassifierBody({
   );
   const stale = lines.some((line) => line.sourceRev !== record.updatedAt);
   const index = records.findIndex((row) => row.id === record.id);
-  const previous = index > 0 ? records[index - 1] : undefined;
-  const next = index >= 0 && index < records.length - 1 ? records[index + 1] : undefined;
+  const previous = incompleteNeighbor(records, record.id, -1);
+  const next = incompleteNeighbor(records, record.id, 1);
   const empty = record.listings.length === 0 && record.extras.length === 0;
   const totalLines = record.listings.length + record.extras.length;
   const missing = [
@@ -278,9 +279,9 @@ function ClassifierBody({
               type="button"
               variant="outline"
               className="min-h-11"
-              disabled={previous === undefined}
+              disabled={previous === null}
               onClick={() => {
-                if (previous !== undefined) setSelected(previous.id);
+                if (previous !== null) setSelected(previous.id);
               }}
             >
               <ChevronLeft aria-hidden="true" className="size-4" />
@@ -290,9 +291,9 @@ function ClassifierBody({
               type="button"
               variant="outline"
               className="min-h-11"
-              disabled={next === undefined}
+              disabled={next === null}
               onClick={() => {
-                if (next !== undefined) setSelected(next.id);
+                if (next !== null) setSelected(next.id);
               }}
             >
               Berikutnya
