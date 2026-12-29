@@ -1,219 +1,187 @@
 # Kassir
 
-Aplikasi untuk kasir.
+Aplikasi desktop **Point of Sale (POS)** untuk toko kecil: mencatat penjualan dan pembelian, menjaga stok dan harga modal tetap benar, melacak utang pelanggan, mencatat uang kantong, membuat laporan keuangan, dan mencetak struk thermal — semua bekerja **offline-first** di satu mesin, dengan sinkronisasi opsional ke server.
 
-![beranda](./docs/static/img/shop.png)
+Dibangun dengan **Tauri v2** (Rust) + **React 19** + **TypeScript** + **SQLite**.
 
-# TODO
+![Beranda Kassir](docs/static/img/screens/home.png)
 
-- tambah extra baru harusnya revalidate cache
-- add indexing on product-events for performance
+## Fitur
 
-# Sinkronisasi
+### Toko (POS) & Stok (Restock)
 
-**Sync v2, all ten groups.** Contract: `SYNC-V2.md`. The desktop mirrors `money`
-(pockets + ledger), `customer`, `supplier`, `method`, `social`, `extra`, `product`
-(catalog + stock journal), `combo` (the catalogue template aggregate) and `record`
-(the sale aggregate). It is **manual by default**: the operator presses a button
-on Pengaturan → Sinkronisasi. The separate opt-in **Sinkronisasi Langsung** panel
-keeps a WebSocket connected so remote changes wake a targeted pull and local
-edits push after a short debounce; when it is off or disconnected, edits wait for
-a manual sync or the next reconnect catch-up.
-The run itself is a background task: it belongs to the sync service, not to the
-screen, so leaving Pengaturan → Sinkronisasi keeps it going, a small status pill in
-the bottom-left corner follows it on every screen, and only an explicit cancel stops
-it.
+- **Toko** (`/pos`) untuk penjualan: keranjang multi-tab, pencarian produk/kombo (nama, kode, alias), diskon per baris (nominal, persen, per-pcs), biaya tambahan (nominal/persen, termasuk opsi *dual* yang membukukan biaya sebagai pengeluaran kedua), pembulatan, pembayaran split multi-metode, kredit/utang, parkir keranjang, dan catatan.
+- **Stok** (`/restock`) memakai alur yang sama untuk pembelian: harga modal per satuan, supplier, biaya tambahan, dan pembayaran tunai/kredit.
+- **Transaksi manual** (`/transaction`) untuk mencatat transaksi arbitrer tanpa katalog (biaya sewa, penyesuaian, dll.).
+- **Struk thermal** dirender di Rust (`printpdf`) dan dikirim ke printer Windows; lebar kertas 58/80 mm dapat diatur.
 
-A product detail page also has a scoped **one-product sync** (Sinkronkan produk,
-admin only): push that product's dirty rows, then pull the server's snapshot of the
-same product, then move that product's image bytes. It never moves the product
-group's bookmark and never touches another group. Contract:
-`docs/SYNC-V2-ONE-PRODUCT.md`; implementation: `src/services/sync/one-product.ts`.
+| Toko | Stok (Restock) |
+| --- | --- |
+| ![Toko](docs/static/img/screens/pos.png) | ![Stok](docs/static/img/screens/restock.png) |
 
-The transport lives in Rust, not the webview: the window CSP is
-`connect-src 'self' ipc:`, so a `fetch` to the sync host is blocked before it leaves,
-and the WebView cannot read a streamed NDJSON body under `ipc:`.
-`src-tauri/src/sync.rs` owns the socket and pushes NDJSON lines to JS one per Tauri
-`Channel` message; `src/services/sync/stream.ts` turns that back into the reader the
-rest of the code is written against.
+### Produk, Kategori, Biaya Lainnya, Kombo
 
-## The two endpoints
+- **Produk** (`/products`): katalog dengan beberapa *listing* per produk (retail/grosir, satuan, kode barcode), lot stok dengan modal per pcs, riwayat pergerakan stok (event-sourced), properti, nama alternatif, kategori, gambar, dan halaman **Performa** per produk.
+- **Kategori** (`/categories`) untuk mengelompokkan produk.
+- **Biaya Lainnya** (`/extras`) menyimpan preset biaya/potongan: nominal atau persen, dan flag *dual*.
+- **Kombo** (`/combos`) menyimpan paket listing + diskon per komponen + preset biaya; dapat dicari dari Toko maupun Stok.
 
-| Direction | Call | What comes back |
-|---|---|---|
-| pull | `GET /v2/<group>/pull/:seq?limit=<default>` | `meta` → `row`/`ag`/`del` … → `done` |
-| push | `POST /v2/<group>/push` (NDJSON body) | `ack` per frame → `done` |
+| Produk | Detail produk |
+| --- | --- |
+| ![Produk](docs/static/img/screens/products.png) | ![Detail produk](docs/static/img/screens/product-detail-info.png) |
 
-There is **no session, no upload id, no byte offset and no hash chain** in v2. Each
-request stands alone, every frame — in both directions — is idempotent, and the only
-client state is one integer per group plus the parked money rows.
+### Riwayat, Resi & Utang
 
-Two groups are aggregates, and both use the same envelope: a pull line is `ag` and a
-push frame carries the child sets under `ch`.
+- **Riwayat** (`/records`): daftar transaksi per hari dalam split pane, filter metode/pelanggan/mode, pencarian cepat, dan pencarian komprehensif (`/records/search`).
+- **Detail transaksi**: ledger lengkap (baris, diskon, biaya, pembayaran split, pelanggan/supplier, catatan, kasir), tab **Resi** yang mereproduksi keluaran printer, serta aksi koreksi bercatatan: sunting catatan, ubah pembayaran/tanggal (admin), ubah mode (admin), tandai/bayar kredit, salin menjadi keranjang baru (*Jadikan Transaksi*), dan hapus (admin).
+- **Utang** (`/debt`) merangkum semua catatan kredit yang belum lunas.
 
-- `record` — the 20-column header plus all five child arrays (`record_listings`,
-  `record_methods`, `record_extras`, `record_images`, `discounts`).
-- `combo` — the 7-column header plus three child arrays (`combo_listings`,
-  `combo_extras`, `combo_discounts`), where a discount names its component
-  (`combo_listing_id`) rather than the combo.
+### Laporan Keuangan
 
-An aggregate is never split across frames, and its children are never synced on
-their own.
+- **Laporan** (`/report`, admin): klasifikasi setiap baris transaksi ke kategori akuntansi, mulai laporan harian dengan satu klik (*Buat laporan*), lihat laporan periode Hari/Minggu/Bulan/Kuartal/Tahun, peringatan baris yang berubah setelah diklasifikasi, serta unduh **PDF** dan **JSON**.
+- **Kategori Laporan** (`/report/categories`): tujuh kategori bawaan (Beli, Jual, Diskon, PPN, Admin, Ongkir, Abaikan) ditambah kategori toko dapat diganti nama dan diurutkan.
 
-## Groups, and one progress bar each
+| Laporan — klasifikasi | Laporan — viewer periode |
+| --- | --- |
+| ![Laporan](docs/static/img/screens/report-classifier.png) | ![Viewer laporan](docs/static/img/screens/report-viewer.png) |
 
-The protocol is grouped by tables, and each group is an **independent stream**: its own
-endpoint pair, its own column dictionaries, its own bookmark. The screen renders one
-progress bar per group (`GroupState` per group in `SYNC_GROUPS` order), so a group
-that is finished keeps saying so while the next one runs. Groups are visited serially;
-a trigger that arrives mid-run asks for one more pass instead of starting a second
-cycle over the same bookmark (§9.11).
+### Analisis
 
-| group | entities | pull | push |
-|---|---|---|---|
-| `money` | `pocket`, `money` | 5000 / 20000 | 1000 frames / 1 MB |
-| `customer` | `customer` | 5000 / 20000 | 1000 / 1 MB |
-| `supplier` | `supplier` | 5000 / 20000 | 1000 / 1 MB |
-| `method` | `method` | 5000 / 20000 | 1000 / 1 MB |
-| `social` | `social` | 5000 / 20000 | 1000 / 1 MB |
-| `extra` | `extra` | 5000 / 20000 | 1000 / 1 MB |
-| `product` | `product`, `category`, `product_category`, `product_name`, `property`, `listing`, `image`, `product_event` | 5000 / 20000 | 1000 / 1 MB |
-| `combo` | the combo aggregate | 1000 / 5000 (+8 MB page budget) | 1000 / 8 MB |
-| `record` | the record aggregate | 1000 / 5000 (+8 MB page budget) | 1000 / 8 MB |
+Enam pertanyaan atas satu rentang waktu yang sama (`/analytics`):
 
-A group's bar spans its **whole cycle**, not one phase: `pull`, `merge`, `push` and
-the closing pull are weighted into a single fraction and clamped upward, so it fills
-once instead of emptying at every phase boundary. The pull's fraction is real, not a
-spinner — `done.s` against the first `meta.snapshot`.
+- **Arus kas** — omzet, pengeluaran, dan selisihnya per periode.
+- **Laba** — laba kotor dari modal tersimpan, dengan penaksiran untuk baris tanpa modal tepercaya.
+- **Produk** — performa tiap produk, dapat diperluas ke baris transaksinya.
+- **Waktu** — histogram jam sibuk dan hari tersibuk, dengan jendela jam yang dapat diatur.
+- **Pembayaran** — komposisi metode pembayaran, bagian lunas vs kredit, dan utang berjalan.
+- **Jaringan** (`/network`) — pasangan produk yang sering dibeli bersama, dibangun dari snapshot lokal.
 
-## One run, four stages (per group)
+Preset 7/30/90 hari, Bulan, Tahun, atau rentang tanggal kustom; interval Hari/Minggu/Bulan.
 
-1. **Unduh (pull)** — one page per request. Lines are decoded as they arrive and held
-   for the merge of *that page* only. A transport/5xx failure is retried with
-   exponential backoff (§4.11); a `400`/`410` re-seeds the group (§9.8).
-2. **Simpan (merge)** — the page, its parked money rows and its bookmark are applied as
-   **one transaction** through the `sync_merge` command. `tauri-plugin-sql` has no
-   transaction handle (its `execute` runs a multi-statement string in autocommit), so
-   that command borrows the plugin's own pool — it publishes `DbInstances` and
-   `DbPool::Sqlite` — and runs `BEGIN … COMMIT` on one connection. The bookmark is
-   written **inside** that transaction, so a crash re-fetches a page rather than
-   skipping one (§9.4.1).
-3. **Unggah (push)** — the rows/records whose `*_sync_at IS NULL`, in the group's order
-   (pockets before money; product before children and before the journal), within the
-   frame and byte bounds. One ack per frame: `applied`/`noop` set `*_sync_at = seq`;
-   `stale` carries the server's winning row/aggregate, which is merged immediately
-   unless the row changed since it was sent (§4.12).
-4. **Unduh lagi** — picks up whatever another till wrote while this one was pushing.
-   Usually one empty page.
+### Uang
 
-## The merge rules
+- **Uang** (`/money`, admin): kantong *absolut* dan *change* (nilai dihitung dari selisih kantong lain), kartu dapat diurutkan dengan drag, riwayat catatan per kantong dengan saldo berjalan, tambah/edit/hapus catatan, dan pengaturan kantong.
 
-One rule per merge kind, applied in three places (client pull, server apply, client
-`stale` ack), so both sides always agree:
+### Data Master
 
-- **plain LWW** — `pocket`, `customer`, `supplier`, `method`, `social`, `extra` and the
-  eight catalog entities (`product`, `category`, `product_category`, `product_name`,
-  `property`, `listing`, `image`, plus `combo`'s own header): newer `*_updated_at`
-  wins; a tie keeps the stored copy.
-- **`money`** — insert, note edit and soft delete only. `timestamp`, `money_value` and
-  `pocket_id` are **immutable**: an amount that has been recorded is a fact, so a later
-  push can never rewrite the ledger. A copy that disagrees on any of the three loses
-  and is repaired from the server's row.
-- **`product_event`** — append-only: a new id is inserted, an existing id is a `noop`
-  whatever its payload. A correction is a new event.
-- **`record` / `combo`** — full LWW on the whole aggregate: header + child sets
-  replaced wholesale. Child array order is not semantic. A combo discount whose
-  component is absent from the same aggregate is dropped rather than stored
-  (§8.9); a record's is kept and only hidden (§10.4).
+- **Kasir** (`/cashier`): akun dengan peran **Admin** atau **Kasir** (`user`).
+- **Pelanggan** (`/customer`), **Metode Pembayaran** (`/method`), **Kontak Media Sosial** (`/social`).
 
-Deletes are `*_deleted_at` tombstones and travel as ordinary rows; the clock that
-accompanies one is `max(now, stored + 1)` (§5.1.1), so an edit never ties with the
-value it replaces. A money row whose pocket is not on this device yet is **parked**
-(never dropped, never allowed to abort the page) and retried against every later page.
-A live child under a soft-deleted parent is an **orphan**: kept, hidden and counted,
-never auto-deleted (§6.6).
+### Pengaturan & Audit
 
-## What syncs
+- **Profil** — nama dan kata sandi.
+- **Toko** — identitas struk (nama, alamat, header, footer, tampilkan nama kasir).
+- **Data** — cadangkan seluruh instalasi ke `.zip`, ekspor/impor produk dan riwayat dalam format JSON.
+- **Gambar** — optimasi WebP, perbaikan duplikat, dan pemeriksaan integritas berkas gambar.
+- **Sinkronisasi** — alamat server, token di OS keyring, sinkronisasi manual, dan **Sinkronisasi Langsung** (WebSocket).
+- **Printer** — pilih printer, lebar struk, tes cetak.
+- **Aktivitas** — audit trail lokal (siapa melakukan apa, perubahan sebelum/sesudah, arsip ke file `.sqlite`).
+- **Tampilan** — tema terang/gelap dan perbesaran antarmuka; dua mode ukuran layout (desktop dan phone).
 
-Everything listed in the group table above. `cashiers`, `cashier_roles`, `stocks`
-(derived from the event journal), the `tx_*` cart tables, enum/vocabulary tables and
-image **bytes** are local-only. A record's five child tables travel inside the record
-aggregate, never as separate frames.
+## Sinkronisasi v2
 
-## Cursors
+Sinkronisasi bersifat **manual secara default** (tombol di Pengaturan → Sinkronisasi) dan opsional **langsung** lewat WebSocket. Kontrak lengkap ada di [`SYNC-V2.md`](SYNC-V2.md) dan [`docs/SYNC-V2-ONE-PRODUCT.md`](docs/SYNC-V2-ONE-PRODUCT.md).
 
-In SQLite (written with the page they describe):
+- Sepuluh grup independen: `money`, `customer`, `supplier`, `method`, `social`, `extra`, `product`, `combo`, `record`, `report` — masing-masing punya bookmark `seq` sendiri.
+- Setiap grup menjalankan satu putaran: **unduh** (pull NDJSON per halaman) → **simpan** (satu transaksi SQLite) → **unggah** (push baris kotor `*_sync_at IS NULL`) → **unduh lagi**.
+- Merge mengikuti aturan per jenis data: LWW biasa, `money` append/edit/soft-delete dengan nilai imutabel, `product_event` append-only, agregat `record`/`combo` diganti utuh.
+- Transport ada di Rust (`src-tauri/src/sync*.rs`), bukan di webview; token disimpan lewat vault OS keyring; gambar produk dan sampul kombo dikirim lewat kanal blob.
+- Detail produk juga punya sinkronisasi satu produk (*Sinkronkan produk*, admin).
 
-- `sync_bookmark(group_name, seq)` — one integer per group: the highest `seq` durably
-  stored.
-- `sync_parked_money(money_id, seq, row_json)` — money rows waiting for their pocket.
+## Teknologi
 
-In `store.json`: `sync.base_url`, `sync.device_id`, `sync.live` and the explicit
-`sync.token_plaintext_fallback` policy flag. The bearer token lives in the OS
-credential store through the Rust vault (`src-tauri/src/sync_vault.rs`: Windows
-Credential Manager, macOS Keychain, Linux Secret Service via pure-Rust zbus). Sync
-commands resolve the token in Rust; the frontend only sees presence/storage
-metadata. A legacy plaintext `sync.token` is migrated (write + read-back verify,
-then scrub) and is never kept silently. On Linux without a Secret Service the
-default is a session-only token plus a Settings warning; persisting plaintext
-requires an explicit, off-by-default insecure opt-in and is limited to 0600
-permissions where supported. Old builds cannot read a token migrated to the OS
-keyring, and restoring an old backup may require re-entering the token.
-The pre-table keys `sync.<group>.bookmark` and `sync.money.parked` are read once
-and migrated into the tables.
+| Lapisan | Pilihan |
+| --- | --- |
+| Shell desktop | Tauri v2 (Rust) |
+| UI | React 19, TypeScript, Tailwind CSS 4, Radix UI / shadcn-style, lucide-react, Motion |
+| Logika | Effect-TS 3 (service, layer, stream) |
+| State | XState Store + SubscriptionRef per service |
+| Database | SQLite via `tauri-plugin-sql`; migrasi SQL berurutan di `src-tauri/src/database/` |
+| Form & validasi | TanStack Form, Zod |
+| Router | React Router v7 (hash router) |
+| Grafik | Recharts, canvas graph kustom |
+| Cetak | `printpdf` + `winprint` (Windows) |
+| Sync | Rust HTTP/WebSocket + NDJSON `Channel` |
 
-`Sinkronisasi Ulang` sets every bookmark to `0` and marks **every** synced row
-unsynced, keeping content and clocks — the seeding procedure (§13.4), and the remedy
-when the device and the server disagree. A pull `400` does the same automatically; a
-`410` re-seeds from the server's `floor` instead of `0` (§9.8). Nothing is deleted on
-either path.
+## Menjalankan
 
-## Where it lives
+### Prasyarat
 
-| Path | Role |
-|---|---|
-| `src-tauri/src/sync.rs` | HTTP + NDJSON stream transport (per group), cancellation, the `floor` on a `410` |
-| `src-tauri/src/sync_vault.rs` | OS-keyring/session token vault: write/verify/restore, clear, migration backend, no token logs |
-| `src-tauri/src/sync_merge.rs` | the merge as one real SQLite transaction |
-| `src/services/sync/schema.ts` | every group's column dictionaries and limits (the wire contract) |
-| `src/services/sync/frames.ts` | NDJSON frame encode/decode (rows and the record aggregate) |
-| `src/services/sync/sql.ts` | guarded upserts, markers, aggregate replacement, the unsync reads, bookmark/park writes |
-| `src/services/sync/merge.ts` | the four merge kinds, the page apply, the park |
-| `src/services/sync/pull.ts`, `push.ts`, `retry.ts` | the two loops and the shared backoff policy |
-| `src/services/sync/stream.ts`, `transport.ts` | the Channel→stream polyfill, and the Rust commands as a service |
-| `src/services/sync/live.ts` | the service: per-group cycle, bookmarks, park, progress, re-seed, service refresh, token policy/migration |
-| `src/services/sync/vault.ts` | token vault IPC wrapper and deterministic in-memory backend for tests/e2e |
-| `src/services/sync/one-product.ts` | the scoped one-product cycle: push → snapshot pull → scoped image bytes (`SYNC-V2-ONE-PRODUCT.md`) |
-| `src/pages/Setting/Sync/` | Sinkronisasi (admin-only): server address + token with a health check, then run |
+- [Bun](https://bun.sh/) dan Node.js (untuk tooling tertentu)
+- [Rust toolchain](https://rustup.rs/) (mengikuti `rust-toolchain.toml`)
+- Dependensi Tauri v2 untuk sistem operasi Anda (lihat dokumentasi Tauri)
+- Windows untuk build rilis/cetak printer; pengembangan UI dapat berjalan di Linux/macOS
 
-Tests: `src/services/sync/sync.test.ts` — the four merge rules, plus whole cycles
-against a real SQLite and a protocol-faithful fake server (every group, the record
-aggregate, second device, ack compare-and-set, parked money, refused bookmark, `410`
-floor).
+### Perintah
 
-## Turning it on
+```bash
+bun install                # pasang dependensi
 
-Pengaturan → **Sinkronisasi** (admin only). The server address is a setting, seeded with
-`SYNC_DEFAULT_BASE_URL` (`https://api.kassir.store/api`) — change it for a self-hosted or
-staging backend; fill in the sync token, press **Cek** to ping that address's
-`/v2/health` and see the answer inline, then save and press **Sinkronisasi** — the
-buttons stay disabled until both fields are stored. A plain-`http` address is refused
-unless it names the local machine, because the token is a full read/write credential.
-After the first save the token field is empty/masked: leaving it blank preserves the
-stored token, typing a new one rotates it, **Hapus token** removes it after confirmation,
-and **Cek** uses a typed token as a one-off override without saving it. When the OS
-keyring is unavailable, the default is session-only memory and Settings warns; the
-**Simpan token sebagai teks biasa (tidak aman)** opt-in is off by default and must be
-enabled explicitly to write plaintext `sync.token` to `store.json`. The migration action
-moves a legacy/blocked or opt-in token to the OS keyring as soon as it becomes available
-and scrubs `store.json`. Backups exclude the sync token; old backup archives may still
-contain one and should be treated as a secret. After restoring, enter the token again.
+bun run tauri:dev          # jalankan aplikasi desktop (mode dev + MCP bridge)
+bun run dev                # jalankan UI di Vite (http://127.0.0.1:1420)
 
-For a local server, the address depends on how it runs: the full Docker/dev stack
-exposes the API under `/api`, so use `http://localhost:8787/api`; a bare backend
-(`cd kassir-server/backend && bun run dev`) serves the routes directly, so use
-`http://127.0.0.1:8788` with no `/api`.
+bun run typecheck          # tsc --noEmit
+bun run lint               # eslint .
+bun test                   # unit & integration test
+bun run test:e2e           # Playwright tier-0 (app asli + SQLite in-browser)
 
-Rows written before v2 existed have no server-side counterpart, so the first run after
-this upgrade will not upload them by itself: press **Sinkronisasi Ulang** once, which
-queues every synced row.
+bun scripts/ci.ts --fast   # rustfmt + typecheck + lint
+bun scripts/ci.ts          # + clippy, cargo test, bun test, vite build
+bun scripts/ci.ts --full   # + Playwright e2e
+```
+
+### Dokumentasi & screenshot
+
+- Situs dokumentasi (Docusaurus) ada di [`docs/`](docs/):
+  ```bash
+  cd docs
+  bun install
+  bun run start
+  ```
+- Katalog screenshot UI lengkap (desktop 1440×900 & phone 390×844, plus harness reproduksi) ada di [`docs/ui-screenshots/`](docs/ui-screenshots/UI_SCREENSHOTS.md).
+
+## Struktur Proyek
+
+```text
+src/
+├── components/        # komponen UI bersama + primitif di components/ui
+├── e2e/               # harness browser: sql.js, store localStorage, shim Tauri
+├── hooks/             # hook React reusable
+├── layouts/           # layout root/authenticated + top nav
+├── lib/               # util, money, receipt, date, activity renderer, search
+├── middleware/        # penjaga route
+├── pages/             # halaman per domain (Pos, Restock, Produk, Riwayat, Laporan, ...)
+├── phone/             # komponen & helper layout phone (max-width 29.999rem)
+├── server/            # klien API
+├── services/          # lapisan data Effect: db, auth, product, record, sync, report, ...
+└── store/             # Tauri Store (preferensi perangkat)
+
+src-tauri/
+├── src/
+│   ├── database/      # migrasi SQL berurutan (01-10 ... 61-70)
+│   ├── auth.rs        # bcrypt password
+│   ├── sync*.rs       # transport sync, merge transaksi, vault token, blob
+│   ├── receipt/       # render struk PDF
+│   ├── report/        # render PDF laporan
+│   ├── printer.rs     # daftar printer & cetak
+│   ├── backup.rs      # cadangan .zip
+│   ├── export.rs      # ekspor data
+│   └── image_opt.rs   # optimasi gambar
+└── capabilities/      # izin Tauri
+
+docs/
+├── docs/              # konten dokumentasi (Docusaurus, Bahasa Indonesia)
+├── ui-screenshots/    # katalog screenshot + capture.mjs + seed.mjs
+└── static/img/        # gambar situs docs
+```
+
+## Peran & Hak Akses
+
+| Peran | Akses |
+| --- | --- |
+| **Admin** | Semua halaman, termasuk Uang, Laporan, Kategori Laporan, data master (Kasir, Pelanggan, Metode, Kontak, Kategori, Kombo), Pengaturan lengkap, dan sinkronisasi. |
+| **Kasir** (`user`) | Toko, Stok, Transaksi manual, Produk (baca), Biaya Lainnya, Riwayat, Analisis, Utang, serta Pengaturan → Profil dan tampilan. |
+
+## Lisensi
+
+[MIT](LICENSE) © Muhammad Ali Syaifudin

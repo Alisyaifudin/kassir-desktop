@@ -1,0 +1,8 @@
+{
+  "label": "Laporan",
+  "position": 9,
+  "link": {
+    "type": "generated-index",
+    "description": "Laporan keuangan: klasifikasi baris transaksi, laporan periode, dan kategori laporan."
+  }
+}

@@ -7,3 +7,7 @@ release:
   label: Rilis
   permalink: /release
   description: Rilis versi
+dokumentasi:
+  label: Dokumentasi
+  permalink: /dokumentasi
+  description: Pembaruan dokumentasi aplikasi

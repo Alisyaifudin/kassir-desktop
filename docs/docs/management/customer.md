@@ -4,32 +4,24 @@ sidebar_position: 2
 
 # Pelanggan
 
-Halaman **Pelanggan** untuk mengelola data pelanggan. Hanya bisa diakses oleh **admin**.
+Halaman **Pelanggan** (`/customer`, admin) menyimpan daftar pelanggan yang dapat dipilih pada transaksi.
 
-<!-- TODO: screenshot halaman Pelanggan -->
+![Pelanggan](/img/screens/customer.png)
 
 ## Daftar Pelanggan
 
-Menampilkan semua pelanggan dengan informasi:
-- **Nama** — nama pelanggan
-- **Telepon** — nomor telepon
+Setiap pelanggan memiliki **Nama** dan **No. Hp**. Daftar dapat dicari (phone menyediakan kolom pencarian) dan diurutkan.
 
-### Tambah Pelanggan
+### Tambah & Edit
 
-Klik tombol **+** untuk menambah pelanggan baru:
-1. Isi **Nama**
-2. Isi **Telepon**
-3. Klik **Simpan**
-
-### Edit & Hapus
-
-- Klik pelanggan untuk mengedit
-- Hapus pelanggan yang tidak diperlukan
+- Klik **Tambah Pelanggan**, isi Nama dan No. Hp, lalu **Tambahkan**.
+- Klik baris pelanggan untuk mengubah nama/telepon.
+- **Hapus** melakukan soft delete; riwayat transaksi lama tetap menyimpan nama dan telepon pelanggan sebagai snapshot.
 
 ## Penggunaan di Transaksi
 
-Saat membuat transaksi di halaman **Toko**, Anda bisa memilih pelanggan yang sudah terdaftar. Data pelanggan akan tercatat di transaksi dan muncul di riwayat.
+Di layar Toko, buka **Opsi transaksi → Pelanggan** untuk menautkan pelanggan ke transaksi. Data pelanggan tercetak di struk dan tersimpan di riwayat. Transaksi kredit tanpa pelanggan tetap tercatat sebagai "Tanpa pelanggan" di halaman Utang.
 
 ## Sinkronisasi
 
-Data pelanggan disinkronkan ke cloud backend.
+Pelanggan termasuk grup `customer` pada sinkronisasi v2 (LWW berdasarkan `customer_updated_at`).

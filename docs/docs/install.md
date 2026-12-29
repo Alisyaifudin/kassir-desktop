@@ -7,48 +7,47 @@ sidebar_position: 2
 ## Windows
 
 ### Persyaratan
+
 - Windows 10 atau lebih baru
 - Tidak ada dependensi tambahan (aplikasi standalone)
 
 ### Unduh
 
-1. Buka halaman [GitHub Releases](https://github.com/Alisyaifudin/kassir-desktop/releases)
-2. Pilih versi terbaru (paling atas)
+1. Buka halaman [GitHub Releases](https://github.com/Alisyaifudin/kassir-desktop/releases).
+2. Pilih versi terbaru (paling atas).
 
-<!-- TODO: screenshot halaman releases -->
+![Halaman rilis GitHub](img/release-page.png)
 
-3. Unduh file `.msi`
+3. Unduh file installer `.msi` (atau `.exe`) untuk arsitektur x64.
 
 ### Instalasi
 
-1. *Double click* file `.msi` yang sudah diunduh
-2. Jika muncul peringatan Windows SmartScreen:
+1. Klik dua kali file installer yang sudah diunduh.
+2. Jika Windows SmartScreen menampilkan peringatan:
 
-<!-- TODO: screenshot peringatan SmartScreen 1 -->
+   ![Peringatan SmartScreen](img/warn1.png)
 
-- Klik **More info**
+   - Klik **More info**.
+   - Klik **Run anyway**.
 
-<!-- TODO: screenshot peringatan SmartScreen 2 -->
+   ![Tombol Run anyway](img/warn2.png)
 
-- Klik **Run anyway**
+3. Ikuti wizard instalasi (klik **Next** hingga **Finish**).
 
-3. Ikuti wizard instalasi (klik Next)
+   ![Wizard instalasi](img/install1.png)
 
-<!-- TODO: screenshot wizard instalasi 1-5 -->
-
-4. Klik **Finish** — aplikasi siap digunakan 🥳
+4. Setelah selesai, aplikasi siap digunakan.
 
 ### Update Otomatis
 
-Aplikasi mendukung update otomatis via Tauri updater. Saat ada versi baru:
-- Aplikasi akan mendeteksi update secara otomatis
-- Update diinstal secara *passive* (tanpa mengganggu)
-- Restart aplikasi untuk menggunakan versi baru
+Aplikasi mendukung update otomatis melalui Tauri updater. Saat ada versi baru, aplikasi mendeteksi dan memasang update secara pasif; restart aplikasi untuk memakai versi baru. Rilis dari push ke `master` dibuat sebagai **draft** dan perlu dipublikasikan dari halaman Releases.
 
 ### Lokasi Data
 
-Semua data disimpan di:
-```
+Semua data lokal disimpan di:
+
+```text
 %LOCALAPPDATA%/com.kassir.app/
 ```
-Termasuk database SQLite (`data.db`, `tx.db`), file konfigurasi (`store.json`), dan log aplikasi.
+
+Termasuk database SQLite `data.db` (katalog, transaksi, keranjang aktif `tx_*`, laporan, aktivitas), `store.json` (preferensi perangkat), gambar di `AppData/images/`, dan log aplikasi. Token sinkronisasi tidak ditulis ke `store.json` bila OS keyring tersedia.

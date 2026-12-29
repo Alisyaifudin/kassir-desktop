@@ -1,8 +1,8 @@
 {
   "label": "Uang",
-  "position": 10,
+  "position": 11,
   "link": {
     "type": "generated-index",
-    "description": "Informasi mengenai halaman Uang — manajemen keuangan dan kategori."
+    "description": "Kantong uang, catatan keuangan, dan saldo berjalan."
   }
 }

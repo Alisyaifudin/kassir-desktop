@@ -1,8 +1,8 @@
 {
   "label": "Pengaturan",
-  "position": 11,
+  "position": 12,
   "link": {
     "type": "generated-index",
-    "description": "Informasi mengenai halaman Pengaturan — konfigurasi aplikasi."
+    "description": "Konfigurasi aplikasi: profil, toko, data, gambar, sinkronisasi, printer, dan aktivitas."
   }
 }

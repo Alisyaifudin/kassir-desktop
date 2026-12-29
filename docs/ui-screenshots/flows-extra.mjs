@@ -1219,7 +1219,7 @@ export const EXTRA_FLOWS = [
           expect: "Daftar terurut menurut total dan header/tombol Total menunjukkan arah aktif.",
         });
       }
-      const search = page.getByPlaceholder(vp.isPhone ? "Cari kasir, barang, catatan..." : "Cari...").first();
+      const search = page.getByPlaceholder(/Cari barang atau tambahan/).first();
       if (await search.count()) {
         await search.fill("Kopi");
         await wait(page, 500);

@@ -2,68 +2,37 @@
 sidebar_position: 1
 ---
 
-# Stok Barang
+# Stok & Restock
 
-Halaman **Stok** adalah tempat mengelola inventori produk.
+Menu **Stok** di Beranda membuka halaman `/restock`: layar pembelian (restock) dengan bentuk yang sama seperti Toko, tetapi menambah stok dan mencatat harga modal. Untuk mengelola katalog produk, lihat [Produk](./produk.md).
 
-<!-- TODO: screenshot halaman Stok -->
+![Stok / Restock](/img/screens/restock.png)
 
-## Daftar Produk
+## Tiga Tahap Pembelian
 
-Halaman menampilkan daftar semua produk dengan informasi:
+1. **Barang** — cari listing/kombo, klik untuk menambah baris pembelian, isi kuantitas dan harga modal. Tombol **Manual** menambah baris bebas.
+2. **Tambahan** — preset **Biaya Lainnya** yang dibebankan pada seluruh pembelian (mis. ongkos kirim, kemasan).
+3. **Pembayaran** — pilih **Supplier**, metode pembayaran (satu atau split), jumlah bayar, pembulatan, atau tandai **Kredit** untuk mencatat pembelian sebagai utang supplier.
 
-- **Gambar** (thumbnail)
-- **Nama** produk
-- **Barcode** (auto-generated jika kosong)
-- **Harga** jual
-- **Stok** saat ini
-- **Harga Beli** (capital)
+Di desktop ketiga tahap tampil berurutan dengan tombol **Berikutnya**/**Sebelumnya** di strip bawah; di phone tahap yang sama tampil sebagai tab langkah. Di tahap pembayaran, tombol **Bayar** menyimpan pembelian dan menambah lot stok baru dengan modal per pcs.
 
-### Pencarian
+## Lot Stok & Modal
 
-Cari produk berdasarkan nama atau barcode menggunakan kolom pencarian di bagian atas.
+Setiap pembelian membuat lot stok (`stocks`) dengan nilai dan modal per pcs. Penjualan mengurangi stok dari lot yang tersedia, dan riwayat pergerakan (`product_events`) mencatat penambahan/pengurangan beserta tautan ke transaksinya. Halaman detail produk menampilkan riwayat ini dan tombol **Hitung ulang stok** untuk merekonsiliasi saldo.
 
-### Tambah Produk
+## Tampilan Phone
 
-Klik tombol **+** (FAB) untuk membuat produk baru.
+Di phone, Stok memakai tab tahap **Barang → Tambahan → Pembayaran**, sheet pencarian, dan konfirmasi **Catat sebagai utang?** saat transaksi ditandai kredit.
 
-## Detail Produk
+| Stok phone | Pembayaran phone |
+| --- | --- |
+| ![Stok phone](/img/screens/phone-restock.png) | ![Pembayaran pembelian](/img/screens/phone-restock-payment.png) |
 
-Klik produk untuk melihat dan mengedit detailnya. Halaman detail memiliki tiga tab:
+## Pintasan Keyboard
 
-### Tab Info
-
-Formulir edit produk:
-- **Nama** — nama produk
-- **Barcode** — kode barcode (otomatis terisi jika dikosongkan)
-- **Harga Jual** — harga satuan
-- **Harga Beli** — modal/capital
-- **Catatan** — catatan opsional
-
-### Tab Riwayat Stok
-
-Menampilkan timeline perubahan stok (event-sourced). Setiap perubahan dicatat sebagai:
-- **Manual** — perubahan manual
-- **Inc** — stok bertambah (dari transaksi beli)
-- **Dec** — stok berkurang (dari transaksi jual)
-
-Anda bisa menambah/kurangi stok secara manual dari tab ini.
-
-### Tab Gambar
-
-- Upload gambar dengan drag-and-drop atau file picker
-- Format yang didukung: PNG, JPEG
-- Urutan gambar bisa diatur (drag untuk reorder)
-- Hapus gambar yang tidak diperlukan
-
-## Extra (Biaya Tambahan)
-
-Selain produk, halaman Stok juga mengelola **Extra** — biaya tambahan yang bisa dikenakan pada transaksi:
-
-- **Nama** — nama biaya (contoh: "Pajak", "Biaya Layanan")
-- **Nilai** — jumlah biaya
-- **Jenis** — `number` (nominal tetap) atau `percent` (persentase dari subtotal)
-
-### Tambah Extra
-
-Klik tab **Extra** lalu tombol **+** untuk membuat extra baru.
+| Tombol | Fungsi |
+| --- | --- |
+| `F1` | Fokus ke pencarian barang |
+| `F2` | Fokus ke tahap Tambahan |
+| `F3` | Buka tahap Pembayaran |
+| `F12` | Buat tab pembelian baru |

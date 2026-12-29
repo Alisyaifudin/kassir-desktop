@@ -4,38 +4,30 @@ sidebar_position: 3
 
 # Metode Pembayaran
 
-Halaman **Metode** untuk mengelola metode pembayaran. Hanya bisa diakses oleh **admin**.
+Halaman **Metode** (`/method`, admin) mengelola daftar metode pembayaran yang muncul di layar Toko, Stok, dan Transaksi manual.
 
-<!-- TODO: screenshot halaman Metode -->
+![Metode Pembayaran](/img/screens/method.png)
 
-## Metode Bawaan
+## Jenis Metode
 
-Aplikasi memiliki 4 metode bawaan:
+Metode dikelompokkan berdasarkan jenis:
 
-| ID | Metode | Deskripsi |
-|----|--------|-----------|
-| `1000` | **Tunai** | Pembayaran cash |
-| `1001` | **Transfer** | Transfer bank |
-| `1002` | **Debit** | Kartu debit |
-| `1003` | **QRIS** | Pembayaran QR code |
+| Jenis | Contoh |
+| --- | --- |
+| **Tunai** (`cash`) | Uang fisik |
+| **QRIS** (`qris`) | Pembayaran kode QR |
+| **Transfer** (`transfer`) | Transfer bank |
+| **Debit** (`debit`) | Kartu debit |
 
-## Kustomisasi
+Aplikasi menyemai metode bawaan (Tunai, QRIS, Transfer Bank, Debit) yang dapat diganti nama. Setiap jenis dapat memiliki satu metode **default** yang terpilih otomatis di layar pembayaran.
 
-### Tambah Metode
+## Menambah & Mengubah
 
-Buat metode baru dengan:
-- **Nama** — label metode (contoh: "GoPay", "ShopeePay")
-- **Jenis** — pilih dari 4 jenis yang tersedia
-
-### Edit & Hapus
-
-- Edit nama metode
-- Hapus metode (soft delete — data transaksi tetap ada)
-
-:::info
-Metode yang sudah digunakan dalam transaksi tidak bisa dihapus permanen. Sistem menggunakan soft delete (method_deleted_at).
-:::
+- Klik **Tambah** untuk membuat metode baru: isi **Nama**, pilih **Jenis**, simpan.
+- Tab jenis menyaring daftar metode.
+- Klik metode untuk mengganti nama atau menjadikannya default.
+- **Hapus** melakukan soft delete; transaksi lama tetap menyimpan snapshot metode lewat `record_methods`.
 
 ## Sinkronisasi
 
-Metode pembayaran disinkronkan ke cloud backend.
+Metode termasuk grup `method` pada sinkronisasi v2.

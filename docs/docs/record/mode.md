@@ -2,52 +2,59 @@
 sidebar_position: 1
 ---
 
-# Riwayat Transaksi
+# Riwayat & Detail Transaksi
 
-Halaman **Riwayat** menampilkan daftar semua transaksi yang telah selesai.
+Halaman **Riwayat** (`/records`) menampilkan transaksi yang sudah tercatat, per hari. Di desktop layoutnya split-pane: daftar transaksi di kiri, pratinjau ledger transaksi terpilih di kanan. Di phone daftar tampil penuh dan detail dibuka sebagai layer tersendiri.
 
-<!-- TODO: screenshot halaman Riwayat -->
+![Riwayat — daftar transaksi](/img/screens/records.png)
 
 ## Daftar Transaksi
 
-Setiap transaksi menampilkan:
+Header menyediakan:
 
-- **Tanggal** — kapan transaksi dilakukan
-- **Metode** — badge metode pembayaran (Tunai, Transfer, Debit, QRIS)
-- **Total** — nilai transaksi
-- **Kasir** — nama kasir yang melayani
-- **Mode** — indikator Jual (sell) atau Beli (buy)
-- **Status Kredit** — jika transaksi kredit
+- **Mode** — tab **Masuk** (penjualan) dan **Keluar** (pembelian), masing-masing dengan totalnya.
+- **Filter** — rentang tanggal/jenis metode pembayaran, pelanggan, dan status.
+- **Pencarian** — cari nama barang atau biaya tambahan di daftar hari itu.
+- **Navigasi hari** — panah sebelumnya/berikutnya dan kalender pemilih hari.
+- **Pencarian komprehensif** — tombol kaca pembesar untuk membuka `/records/search`.
 
-### Filter
-
-Filter transaksi berdasarkan:
-- **Rentang Tanggal** — dari/tanggal
-- **Metode Pembayaran** — pilih metode tertentu
-- **Pelanggan** — nama atau telepon pelanggan
-- **Mode** — jual atau beli
-
-## Pencarian Lanjutan
-
-Klik **Cari** untuk membuka pencarian lanjutan dengan filter yang lebih lengkap.
+Setiap baris menampilkan waktu, kasir, metode, total, dan status; transaksi kredit ditandai **Kredit**.
 
 ## Detail Transaksi
 
-Klik transaksi untuk melihat detail lengkap:
+Membuka transaksi menampilkan dua tab: **Detail** dan **Resi**.
 
-<!-- TODO: screenshot detail transaksi -->
+![Detail transaksi](/img/screens/record-detail.png)
 
-- **Daftar Produk** — nama, qty, harga satuan, diskon, subtotal
-- **Extra** — biaya tambahan yang dikenakan
-- **Total** — ringkasan pembayaran
-- **Pelanggan** — nama dan telepon (jika ada)
-- **Catatan** — catatan transaksi
+Tab **Detail** memuat:
 
-### Edit Transaksi
+- **Identitas** — mode, status lunas/kredit, nomor transaksi (ULID), kasir, waktu dibuat/dibayar/tempo, dan nomor meja bila ada.
+- **Daftar barang** — nama, qty, satuan, harga, modal (untuk admin), diskon di bawah baris, dan subtotal.
+- **Biaya tambahan** — baris biaya/potongan beserta efeknya.
+- **Ringkasan** — subtotal, pembulatan, total, pembayaran per metode, dan kembalian.
+- **Pihak & catatan** — pelanggan atau supplier dan catatan transaksi.
 
-Dari halaman detail, Anda bisa:
-- **Edit Catatan** — ubah catatan transaksi
-- **Ubah Mode** — ganti jual ↔ beli
-- **Ubah Metode** — ganti metode pembayaran
-- **Tandai Kredit** — tandai transaksi sebagai kredit
-- **Bayar Kredit** — catat pembayaran kredit
+### Aksi & Koreksi
+
+| Aksi | Peran | Keterangan |
+| --- | --- | --- |
+| **Edit** | semua | Mengubah catatan; admin juga dapat mengubah mode (membuat catatan baru dengan isi sama lalu menghapus yang lama) atau menandai pembelian sebagai kredit. |
+| **Ubah pembayaran** | semua | Dari ikon pensil di band uang; mengubah rincian metode dan jumlah bayar. |
+| **Ubah tanggal** | admin | Memindahkan tanggal bayar/tempo transaksi. |
+| **Bayar Kredit** | admin | Mencatat pelunasan utang; transaksi keluar dari daftar utang setelah lunas. |
+| **Jadikan Transaksi** | semua | Menyalin barang transaksi ke keranjang baru untuk diulang. Nonaktif bila transaksi tidak punya barang. |
+| **Hapus** | admin | Menghapus catatan (dengan konfirmasi); pergerakan stok terkait ikut ditombstone. |
+
+### Resi
+
+Tab **Resi** mereproduksi keluaran printer pada lembar selebar 400px: identitas toko, nomor, kasir, daftar barang dan diskon, biaya tambahan, ringkasan pembayaran, status kredit, kontak sosial, dan footer. Tombol **Cetak** mengirim struk ke printer yang dipilih di Pengaturan.
+
+![Resi transaksi](/img/screens/record-receipt.png)
+
+## Tampilan Phone
+
+Di phone, daftar riwayat memakai kartu dan pemilih tanggal bottom sheet; detail transaksi menampilkan section yang sama dengan bilah aksi bawah, dan sheet terpisah untuk aksi seperti Ubah pembayaran, Ubah mode, Bayar Kredit, dan Hapus.
+
+| Riwayat phone | Detail phone |
+| --- | --- |
+| ![Riwayat phone](/img/screens/phone-records.png) | ![Detail phone](/img/screens/phone-record-detail.png) |

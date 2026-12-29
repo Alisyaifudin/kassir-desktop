@@ -4,61 +4,66 @@ sidebar_position: 1
 
 # Pengaturan
 
-Halaman **Pengaturan** berisi semua konfigurasi aplikasi dengan navigasi sub-halaman.
+Halaman **Pengaturan** (`/setting`) adalah daftar tujuan berisi semua konfigurasi aplikasi, dikelompokkan per bagian. Di desktop sidebar menampilkan grup; di phone tampil sebagai daftar bertingkat di atas dock bawah.
 
-<!-- TODO: screenshot halaman Pengaturan -->
+![Pengaturan — hub](/img/screens/setting.png)
 
-## Sub-Halaman
+## Bagian
 
-| Sub-Halaman | Deskripsi |
-|-------------|-----------|
-| **Profil** | Profil pengguna dan ganti kata sandi |
-| **Toko** | Informasi toko untuk struk |
-| **Data** | Manajemen data (ekspor/impor) |
-| **Log** | Log aplikasi |
-| **Printer** | Pengaturan printer struk |
-| **Sinkronisasi** | Sinkronisasi data ke cloud |
+| Bagian | Tujuan | Peran |
+| --- | --- | --- |
+| **Akun** | **Profil** — nama dan kata sandi | Admin & Kasir |
+| **Toko** | **Toko** — identitas struk dan opsi kasir | Admin |
+| **Sistem** | **Data** — cadangan, ekspor/impor | Admin |
+| | **Gambar** — optimasi dan pemeriksaan gambar | Admin |
+| | **Sinkronisasi** — server, manual, langsung | Admin |
+| | **Printer** — printer, lebar struk, tes cetak | Admin |
+| | **Aktivitas** — audit trail | Admin |
+| **Tampilan** | Perbesaran antarmuka dan Mode gelap | Semua |
 
 ## Profil
 
-<!-- TODO: screenshot Profil -->
+- **Nama** — mengubah nama tampilan akun yang sedang login.
+- **Kata Sandi** — formulir ganti kata sandi (kata sandi lama, baru, dan konfirmasi).
 
-- Lihat nama akun yang sedang login
-- **Ganti Kata Sandi** — ubah kata sandi login
+![Profil](/img/screens/setting-profile.png)
 
 ## Toko
 
-<!-- TODO: screenshot Pengaturan Toko -->
+Mengatur identitas yang tercetak di struk dan dipakai aplikasi:
 
-Pengaturan yang mempengaruhi tampilan struk:
-- **Nama Toko** — muncul di header struk
-- **Alamat** — muncul di header struk
-- **Header Struk** — teks tambahan di header
-- **Footer Struk** — teks di bagian bawah struk (contoh: "Terima Kasih")
-- **Tampilkan Kasir** — toggle untuk menampilkan/menyembunyikan nama kasir di struk
+- **Nama Toko** (owner), **Alamat**, **Deskripsi Atas** (header struk), **Deskripsi Bawah** (footer struk).
+- **Tampilkan Nama Kasir** — checkbox yang langsung tersimpan; menentukan apakah nama kasir muncul di struk.
+
+![Pengaturan Toko](/img/screens/setting-shop.png)
 
 ## Data
 
-- **Ekspor** — ekspor data ke format CSV
-- **Impor** — impor data dari file
-- **Hapus Data** — hapus semua data (hati-hati!)
+![Data](/img/screens/setting-data.png)
 
-## Log
+- **Cadangan** — **Simpan Cadangan** membuat satu file `.zip` berisi database, pengaturan aplikasi, dan seluruh foto. Token sinkronisasi **tidak** ikut; setelah memulihkan cadangan, isi ulang token di Sinkronisasi. Cadangan lama dari versi sebelumnya mungkin masih memuat token.
+- **Unduh Data** — **Produk** mengekspor katalog ke file JSON; **Riwayat** mengekspor transaksi pada rentang tanggal terpilih ke JSON.
+- **Unggah Data** — **Produk** dan **Riwayat** memvalidasi struktur file JSON terlebih dahulu, menampilkan ringkasan baris yang akan masuk/dilewati, lalu mengimpor dalam transaksi. File yang tidak sesuai skema ditolak sebelum menulis apa pun.
 
-Menampilkan log aplikasi yang dicatat oleh sistem. Berguna untuk debugging jika ada masalah.
+## Gambar
+
+![Gambar](/img/screens/setting-image.png)
+
+- **Gambar tersimpan** — statistik disk: ukuran, jumlah gambar, kandidat konversi WebP, duplikat, dan berkas tak terpakai.
+- **Optimalkan** — **Jalankan Optimasi** mengubah PNG/JPEG menjadi WebP bila lebih kecil, mengecilkan sisi terpanjang ke 1600 px, dan menggabungkan gambar dengan isi sama. Dapat dibatalkan; gambar yang berubah ditandai untuk sinkronisasi ulang.
+- **Periksa berkas** — **Periksa & Perbaiki** membaca ulang setiap gambar produk dan sampul combo, membandingkan isi dengan nama berkas (nama adalah kunci bersama sinkronisasi), dan menyimpan ulang berkas yang rusak/tidak cocok.
 
 ## Printer
 
-<!-- TODO: screenshot Pengaturan Printer -->
+![Printer](/img/screens/setting-printer.png)
 
-- **Pilih Printer** — daftar printer yang tersedia di Windows
-- **Lebar Struk** — jumlah karakter per baris untuk format struk
+- **Printer Terpilih** — daftar printer yang terpasang di sistem operasi.
+- **Lebar Struk (mm)** — lebar kertas thermal (mis. 58 atau 80).
+- **Tes Cetak** — mencetak struk percobaan.
 
-## Sinkronisasi
+## Tampilan
 
-<!-- TODO: screenshot Sinkronisasi -->
+- **Perbesaran** — memperbesar/memperkecil seluruh antarmuka; pilihan disimpan per perangkat.
+- **Mode gelap** — mengikuti sistem atau paksa terang/gelap. Tersedia di desktop dan phone.
 
-- **Token** — token untuk autentikasi ke cloud API
-- **Sinkronkan** — tombol untuk sync manual
-- **Status** — status sync per entitas (produk, record, metode, dll)
-- **Terakhir Sync** — timestamp sync terakhir per entitas
+Lihat juga [Sinkronisasi](./otomatis.md) dan [Aktivitas](./aktivitas.md).

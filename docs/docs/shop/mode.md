@@ -4,69 +4,68 @@ sidebar_position: 1
 
 # Toko (POS)
 
-Halaman **Toko** adalah antarmuka utama Point of Sale untuk membuat transaksi. Halaman ini menggunakan sistem **tab** — setiap tab adalah satu transaksi independen.
+Halaman **Toko** (`/pos`) adalah antarmuka utama Point of Sale untuk membuat transaksi penjualan. Setiap **tab** adalah satu keranjang independen yang tersimpan di database, sehingga beberapa transaksi bisa disusun bersamaan dan tetap aman saat aplikasi ditutup.
 
-<!-- TODO: screenshot halaman Toko -->
+![Toko — keranjang kosong](/img/screens/pos.png)
 
-## Layout
+## Layout Desktop
 
 Halaman terbagi dua panel:
 
-### Panel Kiri: Daftar Barang
+### Panel Kiri: Barang
+- **Pencarian** — cari barang berdasarkan nama, kode/barcode, alias produk, atau nama komponen kombo; hasil mencakup produk dan **Kombo**.
+- **Kartu katalog** — produk/listing dengan nama, kode, harga, stok, dan gambar.
+- **Biaya Lainnya (Tambahan)** — preset biaya atau potongan (nominal/persen) yang dapat ditambahkan ke transaksi.
+- Tombol **Manual** untuk menambahkan baris barang bebas yang tidak ada di katalog.
 
-- **Pencarian**: Cari barang berdasarkan nama atau barcode
-- **Daftar Produk**: Grid/kartu produk dengan gambar, nama, harga, stok
-- **Daftar Extra**: Biaya tambahan yang bisa ditambahkan ke transaksi
-- Klik produk untuk menambahkannya ke transaksi aktif
-
-### Panel Kanan: Transaksi Aktif
-
-- **Barang**: Daftar item yang dibeli dengan qty, harga, diskon, subtotal
-- **Diskon**: Diskon per item — bisa nominal (Rp), persen (%), atau per-pcs
-- **Extra**: Biaya tambahan transaksi — pajak, biaya layanan (nominal atau persen)
-- **Ringkasan**: Subtotal, extra, pembulatan, total
-- **Pembayaran**: Input jumlah bayar + hitung kembalian
-- **Metode**: Pilih metode pembayaran (tunai, transfer, debit, QRIS)
-- **Catatan**: Catatan opsional untuk transaksi
+### Panel Kanan & Strip Bawah
+- **Tab transaksi** — `F12` atau tombol `+` membuat tab baru; tab dapat diparkir dan dibuka kembali (*Transaksi tersimpan*).
+- **Baris keranjang** — qty, harga, diskon per baris, dan subtotal; baris dapat diubah, diurutkan, atau dihapus.
+- **Opsi transaksi** (tombol ikon di strip bawah) — **Waktu pembayaran** (termasuk tanggal mundur), **Pelanggan**, **Presisi** (jumlah desimal angka), **Catatan**, **Simpan keranjang**, dan **FlipMode** untuk memindahkan keranjang ini ke layar Stok sebagai pembelian.
+- **Pembayaran** — metode yang dapat dipecah (split), jumlah bayar per metode, pembulatan, dan **Kembalian**.
+- **Kredit** — catat transaksi sebagai utang pelanggan; bayar nanti dari halaman Riwayat atau Utang.
+- **Bayar** — menyimpan transaksi secara atomik dan menampilkan dialog **Pembayaran berhasil** dengan opsi **Cetak struk**, **Lihat detail**, dan mulai transaksi berikutnya.
 
 ## Mode Transaksi
 
-| Mode | Deskripsi |
-|------|-----------|
-| **Jual (Sell)** | Transaksi penjualan. Stok produk akan berkurang. |
-| **Beli (Buy)** | Transaksi pembelian/restock. Stok produk akan bertambah. |
+| Mode | Layar | Deskripsi |
+| --- | --- | --- |
+| **Masuk / Jual** (`incoming`) | Toko `/pos` | Penjualan; stok berkurang. |
+| **Keluar / Beli** (`outcoming`) | Stok `/restock` | Pembelian/restock; stok bertambah dan modal tercatat. |
+
+Kedua layar memakai mesin keranjang yang sama; perbedaannya adalah harga (jual vs modal), pihak lawan (pelanggan vs supplier), dan efek stok.
+
+## Diskon & Biaya Tambahan
+
+- **Diskon baris** — nominal (Rp), persen (%), atau per-pcs; dapat ditumpuk beberapa aturan pada satu baris.
+- **Biaya tambahan** — nominal atau persen dari subtotal; nilai negatif berfungsi sebagai potongan. Preset bisa ditandai **Dual**: transaksi penjualan yang memuatnya otomatis mencatat transaksi pengeluaran kedua (tanpa barang) untuk biaya tersebut.
+- **Pembulatan** — pembulatan total ke pecahan tertentu dan pembulatan kembalian.
 
 ## Menyelesaikan Transaksi
 
-1. Isi semua item dan extra
-2. Masukkan jumlah pembayaran
-3. Klik tombol **Bayar**
-4. Dialog selesai muncul menampilkan:
-   - Jumlah kembalian
-   - Opsi **Cetak Struk** — mencetak struk ke printer thermal (Windows)
-   - Opsi **Selesai** — menutup tab transaksi
-
-:::info
-Transaksi disimpan sebagai satu blok atomik (BEGIN/COMMIT) — jika terjadi error di tengah, semua perubahan dibatalkan.
-:::
+1. Isi barang, biaya tambahan, diskon, dan opsi bila perlu.
+2. Pilih metode pembayaran dan isi jumlah yang diterima (boleh lebih dari satu metode).
+3. Klik **Bayar**. Transaksi disimpan sebagai satu blok atomik (transaksi SQLite) — jika gagal di tengah, semua perubahan dibatalkan.
+4. Dialog selesai menampilkan kembalian; cetak struk atau lihat detail transaksi.
 
 ## Cetak Struk
 
-Struk dibuat dalam format PDF di sisi Rust (printpdf), lalu dikirim ke printer thermal Windows melalui winprint. Struk berisi:
+Struk dibuat di Rust (`printpdf`) memakai data toko dan kontak dari Pengaturan, lalu dikirim ke printer thermal Windows lewat `winprint`. Struk berisi header toko, nomor dan kasir, daftar barang beserta diskon, biaya tambahan, ringkasan pembayaran (bisa split), kembalian/status kredit, serta footer. Tab **Resi** di detail transaksi menampilkan reproduksi struk dengan lebar 400px.
 
-- Header toko (nama, alamat, tanggal)
-- Daftar produk (nama, qty, harga, diskon, subtotal)
-- Extra/biaya tambahan
-- Total, bayar, kembalian
-- Metode pembayaran
-- Footer (dapat dikustomisasi di Pengaturan)
+## Tampilan Phone
+
+Pada layar sempit, Toko memakai topbar, pemilih tab, navigasi tahap **Barang → Tambahan → Pembayaran**, baris Manual sejajar pencarian, dan bottom dock **Beranda · Toko · Pengaturan**. Baris keranjang membuka sheet **Ubah baris** (kuantitas, harga, kode, satuan, diskon, hapus). Pembayaran, info pembelian, dan daftar tab tampil sebagai bottom sheet.
+
+| Toko phone | Pembayaran phone |
+| --- | --- |
+| ![Toko phone](/img/screens/phone-pos.png) | ![Pembayaran](/img/screens/phone-pos-payment.png) |
 
 ## Pintasan Keyboard
 
-- `Alt+0` — Buka halaman Toko
-- `Alt+1` — Buka halaman Stok
-- `Alt+2` — Buka halaman Riwayat
-- `Alt+3` — Buka halaman Uang
-- `Alt+4` — Buka halaman Pengaturan
-
-Tekan `Alt` untuk menampilkan petunjuk pintasan.
+| Tombol | Fungsi |
+| --- | --- |
+| `F1` | Fokus ke pencarian barang (Toko) / tahap barang (Stok) |
+| `F2` | Fokus ke pembayaran (Toko) / tahap tambahan (Stok) |
+| `F3` | Buka tahap pembayaran (Stok) |
+| `F12` | Buat tab transaksi baru |
+| `Alt+0`–`Alt+5` | Pindah halaman utama |

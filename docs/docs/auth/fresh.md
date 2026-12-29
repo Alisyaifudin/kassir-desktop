@@ -4,25 +4,23 @@ sidebar_position: 1
 
 # Pertama Kali
 
-Saat pertama kali membuka aplikasi setelah instalasi, Anda akan melihat halaman **Buat Toko** untuk membuat akun admin pertama.
+Saat pertama kali membuka aplikasi (belum ada akun kasir), Anda akan melihat halaman **Selamat datang di Kassir** untuk membuat akun admin pertama.
 
-<!-- TODO: screenshot halaman Buat Toko -->
+![Form akun admin pertama](/img/screens/first-run.png)
 
-## Membuat Toko Baru
+## Membuat Akun Admin
 
-Masukkan tiga data berikut:
+Isi:
 
-1. **Nama Toko** — nama toko Anda (akan muncul di struk dan judul aplikasi)
-2. **Nama Pemilik** — nama Anda sebagai pemilik/admin
-3. **Kata Sandi** — kata sandi untuk login
+1. **Nama** — nama yang tampil di aplikasi dan struk.
+2. **Kata sandi** — kata sandi untuk login.
+3. **Ulangi kata sandi** — harus sama dengan kata sandi.
 
-Klik tombol **Buat Toko** untuk menyelesaikan setup.
+Klik **Buat Akun**. Aplikasi akan:
 
-Aplikasi akan:
-- Menyimpan akun admin ke database lokal
-- Meng-hash kata sandi menggunakan bcrypt (dijalankan di Rust backend)
-- Membuat sesi login (JWT dengan masa berlaku 5 hari)
-- Mengarahkan ke halaman **Beranda**
+- Menyimpan akun admin ke database lokal;
+- Meng-hash kata sandi dengan bcrypt (dijalankan di Rust backend);
+- Membuat sesi login dan membuka halaman **Pengaturan** untuk melengkapi identitas toko.
 
 :::info
 Kata sandi disimpan dalam bentuk hash bcrypt, bukan teks biasa. Tidak ada yang bisa melihat kata sandi Anda, termasuk pembuat aplikasi.
@@ -30,4 +28,4 @@ Kata sandi disimpan dalam bentuk hash bcrypt, bukan teks biasa. Tidak ada yang b
 
 ## Setelah Setup
 
-Setelah setup selesai, Anda bisa langsung menggunakan aplikasi. Pada kunjungan berikutnya, halaman **Login** yang akan muncul.
+Akun admin pertama tidak bisa dihapus. Kasir lain dapat ditambahkan dari halaman **Kasir** (lihat [Buat Kasir Baru](./new.md)). Pada kunjungan berikutnya, halaman **Login** yang muncul; jika sesi tersimpan masih valid, aplikasi langsung membuka Beranda.

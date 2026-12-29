@@ -4,29 +4,27 @@ sidebar_position: 4
 
 # Kontak & Sosial
 
-Halaman **Kontak** untuk mengelola informasi toko dan media sosial. Hanya bisa diakses oleh **admin**.
+Halaman **Kontak** (`/social`, admin) menyimpan informasi kontak toko yang dicetak di struk (dan dapat dipakai sebagai info toko).
 
-<!-- TODO: screenshot halaman Kontak -->
+![Kontak](/img/screens/social.png)
 
 ## Data yang Disimpan
 
-Setiap entri berbentuk key-value:
-- **Nama** — label (contoh: "Facebook", "Instagram", "WhatsApp")
-- **Nilai** — URL atau teks (contoh: "https://facebook.com/tokosaya")
+Setiap entri berupa pasangan key-value:
+
+- **Nama** — label, mis. WhatsApp, Instagram, Toko Online.
+- **Isian** — nomor telepon, username, atau URL.
+
+## Mengelola
+
+- **Tambah** — buat entri baru.
+- Klik baris untuk mengubah nama/nilai.
+- **Hapus** — soft delete; struk lama tidak berubah.
 
 ## Penggunaan
 
-Data kontak bisa digunakan untuk:
-- Menampilkan info toko di struk
-- Referensi dari halaman pengaturan
-- Sinkronisasi ke cloud backend
-
-## Kelola Kontak
-
-- **Tambah** — buat entri baru
-- **Edit** — ubah nama atau nilai
-- **Hapus** — hapus entri
+Kontak yang tersimpan tampil di bagian footer struk (tab Resi di detail transaksi) dan ikut tercetak saat struk dicetak.
 
 ## Sinkronisasi
 
-Data kontak disinkronkan ke cloud backend.
+Kontak termasuk grup `social` pada sinkronisasi v2.

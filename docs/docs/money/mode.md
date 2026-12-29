@@ -2,50 +2,43 @@
 sidebar_position: 1
 ---
 
-# Keuangan (Uang)
+# Uang
 
-Halaman **Uang** untuk melacak arus kas toko. Hanya bisa diakses oleh **admin**.
+Halaman **Uang** (`/money`, khusus admin) mencatat saldo kantong-kantong uang toko. Setiap kantong punya riwayat catatan keuangan sendiri dan dapat diurutkan.
 
-<!-- TODO: screenshot halaman Uang -->
+![Uang — kartu kantong](/img/screens/money.png)
 
-## Kategori Uang (Money Kind)
+## Kartu Kantong
 
-Panel kiri menampilkan daftar kategori uang. Setiap kategori memiliki:
+Halaman utama menampilkan grid kartu kantong yang dapat diurutkan dengan drag:
 
-- **Nama** — label kategori (contoh: "Kas", "Tabungan", "Utang")
-- **Tipe** — `absolute` (input manual) atau `change` (dihitung otomatis)
-- **Urutan** — urutan tampilan (bisa di-reorder)
+- **Nama kantong** dan **jenisnya** (`Mutlak` atau `Perubahan`).
+- **Saldo terakhir** dan waktu catatan terakhir.
+- Drag handle untuk mengubah urutan (urutan disimpan ke database dan ikut disinkronkan).
+- Tombol **Tambah kantong baru** membuka dialog nama dan jenis kantong.
 
-### Tipe Kategori
+## Dua Jenis Kantong
 
-| Tipe | Deskripsi |
-|------|-----------|
-| **Absolute** | Nilai diinput manual. Untuk mencatat uang fisik yang dihitung. |
-| **Change** | Nilai dihitung otomatis dari selisih kategori lain. Untuk menampilkan perubahan/pertumbuhan. |
+| Jenis | Perilaku |
+| --- | --- |
+| **Mutlak** (`absolute`) | Setiap catatan menyimpan saldo apa adanya seperti yang diketik. Cocok untuk kas fisik, rekening bank, atau saldo yang dihitung ulang. |
+| **Perubahan** (`change`) | Catatan menyimpan **selisih** yang ditambahkan ke saldo sebelumnya (running balance). Cocok untuk kas kecil yang bergerak naik-turun. Tabel menampilkan kolom **Selisih**. |
 
-### Kelola Kategori
+Jenis catatan dapat dipilih saat menambah catatan; jenis kantong mengikuti catatan terakhir.
 
-- **Tambah** — buat kategori baru
-- **Edit** — ganti nama, tipe, atau urutan
-- **Hapus** — hapus kategori
-- **Reorder** — atur ulang urutan tampilan
+## Riwayat Kantong
 
-## Entri Uang (Money)
+Klik kartu kantong untuk membuka riwayatnya (`/money/:id`):
 
-Panel kanan menampilkan entri uang yang dikelompokkan per kategori:
+![Riwayat kantong](/img/screens/money-history.png)
 
-- **Nilai** — jumlah uang (bisa positif atau negatif)
-- **Tanggal** — kapan dicatat
-- **Catatan** — keterangan opsional
+- Header menampilkan nama kantong (dapat diubah), pemilih rentang tanggal, dan tombol **Pengaturan kantong** (ubah jenis/nama, hapus kantong).
+- Tabel memuat **No · Hari · Tanggal · Waktu · Nilai · Catatan · Aksi** (plus **Selisih** untuk kantong *change*). Catatan panjang dapat diperluas dengan chevron.
+- Hanya catatan terbaru yang dapat dihapus (menghapus dari tengah akan mengubah saldo semua catatan di atasnya).
+- **Tambah catatan baru** membuka dialog Nilai, Jenis catatan (Perubahan/Mutlak), dan Catatan.
+- **Unduh** mengekspor seluruh catatan kantong ke file JSON (`timestamp`, `value`, `note`).
+- Phone menampilkan kartu catatan dengan ringkasan Saldo/Masuk/Keluar dan sheet urutkan.
 
-### Tambah Entri
+## Sinkronisasi
 
-Pilih kategori, isi nilai, dan catatan. Klik **Simpan**.
-
-### Riwayat per Kategori
-
-Klik kategori untuk melihat riwayat lengkap entri di kategori tersebut dengan grafik dan ringkasan.
-
-## Sinkronisasi Cloud
-
-Data kategori dan entri uang disinkronkan ke cloud backend untuk backup.
+Kantong dan catatan uang termasuk grup `money` pada sinkronisasi v2: `pocket` disinkronkan sebelum `money`, catatan uang bersifat append/edit/soft-delete dengan nilai yang tidak dapat ditulis ulang setelah tercatat.

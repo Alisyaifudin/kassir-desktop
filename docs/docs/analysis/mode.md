@@ -4,72 +4,33 @@ sidebar_position: 1
 
 # Analisis
 
-Halaman **Analisis** menyediakan laporan dan grafik performa toko.
+Halaman **Analisis** (`/analytics`) menyajikan enam pertanyaan atas satu rentang waktu yang sama. Rail di kiri memilih halaman; header menyimpan preset rentang, rentang kustom, dan interval sehingga berpindah halaman tidak mengatur ulang periode.
 
-<!-- TODO: screenshot halaman Analisis -->
+![Analisis — Arus kas](/img/screens/analytics-cashflow.png)
 
-## Sub-Halaman
+## Enam Halaman
 
-Analisis memiliki 5 sub-halaman yang bisa diakses dari navigasi tab:
+| Halaman | Path | Isi |
+| --- | --- | --- |
+| **Arus kas** | `/analytics` | Kartu omzet, pengeluaran, dan selisih; grafik masuk/keluar per bucket. |
+| **Laba** | `/analytics/profit` | Laba kotor, rasio laba, omzet; grafik laba per periode; panel **Penaksiran laba**. |
+| **Produk** | `/analytics/products` | Ringkasan omzet/laba, tabel per produk dengan pencarian, sort, paginasi, dan accordion baris transaksi; toggle Masuk/Keluar. |
+| **Waktu** | `/analytics/time` | Jam tersibuk dan hari tersibuk; histogram per jam dengan slider jendela jam. |
+| **Pembayaran** | `/analytics/payments` | Diterima, Lunas, Kredit, Utang berjalan; komposisi pie per metode dan daftar metode. |
+| **Jaringan** | `/network` | Graf pasangan produk yang sering dibeli bersama; snapshot dapat dibangun dan disimpan/dibuka dari file. |
 
-| Sub-Halaman | Deskripsi |
-|-------------|-----------|
-| **Arus Kas** | Grafik pemasukan vs pengeluaran |
-| **Utang** | Pelacakan pelanggan kredit |
-| **Laba Bersih** | Analisis keuntungan bersih |
-| **Keramaian** | Distribusi penjualan per jam |
-| **Produk** | Performa penjualan per produk |
+![Laba](/img/screens/analytics-profit.png)
 
-## Pemilih Interval
+![Produk](/img/screens/analytics-products.png)
 
-Semua sub-halaman memiliki pemilih interval waktu:
-- **Harian**
-- **Mingguan**
-- **Bulanan**
+## Penaksiran Laba
 
-Dan pemilih rentang tanggal untuk menentukan periode analisis.
+Baris transaksi lama kadang tidak menyimpan modal yang bisa dipercaya. Pada halaman **Laba** (dan **Produk**), baris seperti itu ditaksir memakai aturan yang ditampilkan terbuka di panel **Penaksiran laba**: persentase dari total baris, dibatasi nominal maksimum per baris. Jumlah baris yang ditaksir dan yang bermodal selalu disebut terpisah di kartu ringkasan — tidak ada angka yang diam-diam dicampur.
 
-## Arus Kas
+## Catatan Perhitungan
 
-<!-- TODO: screenshot Arus Kas -->
+- Uang keluar/masuk mengikuti definisi scope analitik yang sama dengan Laporan Keuangan; transaksi penyesuaian tanpa barang tidak dihitung sebagai penjualan/pembelian barang.
+- Laba dihitung dari harga jual dikurangi modal yang tersimpan di baris; diskon dan biaya tambahan memengaruhi omzet/total sesuai definisi transaksi.
+- Waktu memakai jendela jam perangkat yang dapat diatur dan disimpan di preferensi.
 
-Menampilkan grafik batang/garis pemasukan dan pengeluaran dalam periode tertentu. Panel ringkasan menampilkan total pemasukan, total pengeluaran, dan selisih.
-
-## Laba Bersih
-
-<!-- TODO: screenshot Laba Bersih -->
-
-Menampilkan grafik laba bersih (pendapatan dikurangi modal/biaya) dalam periode tertentu. Membantu melihat profitabilitas toko dari waktu ke waktu.
-
-## Keramaian
-
-<!-- TODO: screenshot Keramaian -->
-
-Menampilkan distribusi transaksi per jam dalam bentuk bar chart. Membantu mengidentifikasi jam sibuk toko.
-
-## Utang
-
-<!-- TODO: screenshot Utang -->
-
-Tabel pelanggan dengan status kredit:
-- Nama pelanggan
-- Total utang
-- Sisa utang
-- Pembayaran terakhir
-
-Klik kolom untuk mengurutkan data.
-
-## Produk
-
-<!-- TODO: screenshot Analisis Produk -->
-
-Tabel performa per produk:
-- Nama produk
-- Jumlah terjual
-- Total pendapatan
-- Total laba
-
-Fitur:
-- **Pencarian** — cari produk spesifik
-- **Sort** — urutkan berdasarkan kolom
-- **Paginasi** — navigasi halaman
+Lihat juga [Interval & Rentang Waktu](./otomatis.md).

@@ -2,28 +2,33 @@
 sidebar_position: 2
 ---
 
-# Pencarian & Filter
+# Pencarian & Filter Riwayat
 
-## Pencarian Cepat
+## Pencarian Cepat (dalam hari)
 
-Ketik di kolom pencarian untuk menyaring transaksi berdasarkan:
-- Nama pelanggan
-- Nomor telepon pelanggan
-- Nama kasir
+Kolom **Cari barang atau tambahan...** di header Riwayat menyaring daftar transaksi hari yang sedang dibuka berdasarkan nama barang/listing, biaya tambahan, pelanggan, dan catatan. Pencarian berjalan dengan debounce dan memakai indeks di memori untuk hari tersebut.
 
-## Pencarian Lanjutan
+## Filter
 
-Klik tombol **Cari** untuk membuka halaman pencarian dengan filter:
+Tombol **Filter** membuka pilihan penyaringan daftar:
 
-- **Dari Tanggal** / **Sampai Tanggal** — filter rentang waktu
-- **Metode Pembayaran** — pilih metode spesifik atau semua
-- **Nama Pelanggan** — cari berdasarkan nama
-- **Telepon Pelanggan** — cari berdasarkan nomor telepon
-- **Mode Transaksi** — jual atau beli
-- **Limit & Offset** — kontrol paginasi
+- **Kategori pembayaran** — metode yang digunakan (Tunai, QRIS, Transfer, Debit, dll.).
+- **Pelanggan** — nama atau nomor telepon.
+- **Mode** — masuk/keluar.
+- Status kredit/lunas dan rentang lain sesuai konteks halaman.
 
-Klik **Cari** untuk menerapkan filter.
+## Pencarian Komprehensif
 
-## Paginasi
+Tombol kaca pembesar (atau `#/records/search`) membuka pencarian lintas seluruh riwayat, bukan hanya hari ini.
 
-Hasil pencarian dibatasi per halaman. Gunakan navigasi paginasi di bagian bawah untuk berpindah halaman.
+![Pencarian komprehensif](/img/screens/records-search.png)
+
+- **Kata kunci** — nama barang, biaya tambahan, nama pelanggan, nomor telepon, catatan, nomor transaksi.
+- **Rentang tanggal** — dari/sampai.
+- **Mode** — semua, masuk, atau keluar.
+- Hasil dapat dimuat bertahap dan diklik untuk membuka detail transaksi.
+
+## Urutan & Tampilan
+
+- Di daftar harian, klik baris untuk memilih transaksi; di desktop detail tampil di pane kanan.
+- Di phone, gunakan pemilih tanggal untuk berpindah hari dan gulir untuk memuat daftar lebih panjang.

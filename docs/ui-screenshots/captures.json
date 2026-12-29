@@ -67,7 +67,7 @@
     "width": 1440,
     "height": 900,
     "file": "desktop-1440x900/005-pos.png",
-    "hash": "#/pos?stage=listing&draft=01MANHXRAK8NZTYDGEA0H4VE3C"
+    "hash": "#/pos?stage=listing&draft=01MB07Z6YEXW0RTWRQNC9HSTV4"
   },
   {
     "group": "Stok / Restock",
@@ -81,7 +81,7 @@
     "width": 1440,
     "height": 900,
     "file": "desktop-1440x900/006-restock.png",
-    "hash": "#/restock?stage=listing&draft=01MANHXRZNGPCEKA3TFTDXPEZ3"
+    "hash": "#/restock?stage=listing&draft=01MB07Z7K5FDJR312Y94VR1ZVX"
   },
   {
     "group": "Transaksi manual",
@@ -95,7 +95,7 @@
     "width": 1440,
     "height": 900,
     "file": "desktop-1440x900/007-transaction.png",
-    "hash": "#/transaction?draft=01MANHXSMQ0727Z4JXPKC5RW7R"
+    "hash": "#/transaction?draft=01MB07Z8865E2D9JH85BJFPEPR"
   },
   {
     "group": "Produk",
@@ -319,7 +319,7 @@
     "width": 1440,
     "height": 900,
     "file": "desktop-1440x900/023-analytics-time.png",
-    "hash": "#/analytics/time?from=1797840000000&to=1798444800000&interval=day"
+    "hash": "#/analytics/time?from=1798387200000&to=1798992000000&interval=day"
   },
   {
     "group": "Analisis",
@@ -523,13 +523,27 @@
     "title": "Pengaturan — hub",
     "route": "#/setting",
     "how": "Buka tab Pengaturan / hash #/setting.",
-    "expect": "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
+    "expect": "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer/Aktivitas, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
     "viewport": "desktop-1440x900",
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
     "file": "desktop-1440x900/038-setting.png",
     "hash": "#/setting"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity",
+    "title": "Pengaturan — Aktivitas",
+    "route": "#/setting/activity",
+    "how": "Buka #/setting/activity atau baris Aktivitas (admin).",
+    "expect": "Desktop: FilterBar (Cari, preset tanggal, Dari/Sampai, Pelaku, Grup aksi, Hasil, Sumber, Reset), tabel Riwayat Aktivitas dengan baris yang bisa diperluas dan paginasi, serta panel Arsip dengan tombol Arsipkan…. Phone: pencarian + tombol Filter (bottom sheet), kartu linimasa per hari, dan panel Arsip.",
+    "viewport": "desktop-1440x900",
+    "viewportLabel": "Desktop",
+    "width": 1440,
+    "height": 900,
+    "file": "desktop-1440x900/039-setting-activity.png",
+    "hash": "#/setting/activity"
   },
   {
     "group": "Pengaturan",
@@ -542,7 +556,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/039-setting-profile.png",
+    "file": "desktop-1440x900/040-setting-profile.png",
     "hash": "#/setting/profile"
   },
   {
@@ -556,7 +570,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/040-setting-shop.png",
+    "file": "desktop-1440x900/041-setting-shop.png",
     "hash": "#/setting/shop"
   },
   {
@@ -570,7 +584,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/041-setting-data.png",
+    "file": "desktop-1440x900/042-setting-data.png",
     "hash": "#/setting/data"
   },
   {
@@ -584,7 +598,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/042-setting-image.png",
+    "file": "desktop-1440x900/043-setting-image.png",
     "hash": "#/setting/image"
   },
   {
@@ -598,7 +612,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/043-setting-sync.png",
+    "file": "desktop-1440x900/044-setting-sync.png",
     "hash": "#/setting/sync"
   },
   {
@@ -612,7 +626,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/044-setting-printer.png",
+    "file": "desktop-1440x900/045-setting-printer.png",
     "hash": "#/setting/printer"
   },
   {
@@ -626,7 +640,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/045-product-detail-unpublished.png",
+    "file": "desktop-1440x900/046-product-detail-unpublished.png",
     "hash": "#/products/p-kopi-hitam"
   },
   {
@@ -640,7 +654,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/046-record-detail-credit.png",
+    "file": "desktop-1440x900/047-record-detail-credit.png",
     "hash": "#/records/r-credit-1?tab=detail"
   },
   {
@@ -654,7 +668,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/047-record-detail-purchase.png",
+    "file": "desktop-1440x900/048-record-detail-purchase.png",
     "hash": "#/records/r-purchase-1?tab=detail"
   },
   {
@@ -668,7 +682,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/048-record-detail-adjustment.png",
+    "file": "desktop-1440x900/049-record-detail-adjustment.png",
     "hash": "#/records/r-adjustment-1?tab=detail"
   },
   {
@@ -682,7 +696,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/049-money-history-change.png",
+    "file": "desktop-1440x900/050-money-history-change.png",
     "hash": "#/money/p-change"
   },
   {
@@ -696,7 +710,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/050-combo-edit-inactive.png",
+    "file": "desktop-1440x900/051-combo-edit-inactive.png",
     "hash": "#/combos/combo-lama"
   },
   {
@@ -710,7 +724,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/051-home-menu-scrolled.png",
+    "file": "desktop-1440x900/052-home-menu-scrolled.png",
     "hash": "#/"
   },
   {
@@ -724,8 +738,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/052-pos-listing-search.png",
-    "hash": "#/pos?stage=listing&draft=01MANHZDFT4EEMCSHYBKD8K94E"
+    "file": "desktop-1440x900/053-pos-listing-search.png",
+    "hash": "#/pos?stage=listing&draft=01MB080W1BZT00041BRAQZZTTF"
   },
   {
     "group": "POS / Toko",
@@ -738,8 +752,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/053-pos-cart-line.png",
-    "hash": "#/pos?stage=listing&draft=01MANHZDFT4EEMCSHYBKD8K94E"
+    "file": "desktop-1440x900/054-pos-cart-line.png",
+    "hash": "#/pos?stage=listing&draft=01MB080W1BZT00041BRAQZZTTF"
   },
   {
     "group": "POS / Toko",
@@ -752,8 +766,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/054-pos-options-dialog.png",
-    "hash": "#/pos?stage=listing&draft=01MANHZDFT4EEMCSHYBKD8K94E"
+    "file": "desktop-1440x900/055-pos-options-dialog.png",
+    "hash": "#/pos?stage=listing&draft=01MB080W1BZT00041BRAQZZTTF"
   },
   {
     "group": "POS / Toko",
@@ -766,8 +780,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/055-pos-extras.png",
-    "hash": "#/pos?stage=extra&draft=01MANHZDFT4EEMCSHYBKD8K94E"
+    "file": "desktop-1440x900/056-pos-extras.png",
+    "hash": "#/pos?stage=extra&draft=01MB080W1BZT00041BRAQZZTTF"
   },
   {
     "group": "Stok / Restock",
@@ -780,8 +794,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/056-restock-cart-line.png",
-    "hash": "#/restock?stage=listing&draft=01MANHZNN6P7SFSNHD7CK66G16"
+    "file": "desktop-1440x900/057-restock-cart-line.png",
+    "hash": "#/restock?stage=listing&draft=01MB08146KTZWEERZG14E39XE0"
   },
   {
     "group": "Stok / Restock",
@@ -794,8 +808,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/057-restock-extras-stage.png",
-    "hash": "#/restock?stage=extras&draft=01MANHZNN6P7SFSNHD7CK66G16"
+    "file": "desktop-1440x900/058-restock-extras-stage.png",
+    "hash": "#/restock?stage=extras&draft=01MB08146KTZWEERZG14E39XE0"
   },
   {
     "group": "Stok / Restock",
@@ -808,8 +822,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/058-restock-payment-stage.png",
-    "hash": "#/restock?stage=payment&draft=01MANHZNN6P7SFSNHD7CK66G16"
+    "file": "desktop-1440x900/059-restock-payment-stage.png",
+    "hash": "#/restock?stage=payment&draft=01MB08146KTZWEERZG14E39XE0"
   },
   {
     "group": "Transaksi manual",
@@ -822,8 +836,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/059-transaction-filled.png",
-    "hash": "#/transaction?draft=01MANHZWP8CXEPPTREYY6PYFK9"
+    "file": "desktop-1440x900/060-transaction-filled.png",
+    "hash": "#/transaction?draft=01MB081AT35PFYQ05WQYRB98JS"
   },
   {
     "group": "Transaksi manual",
@@ -836,8 +850,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/060-transaction-note-dialog.png",
-    "hash": "#/transaction?draft=01MANHZWP8CXEPPTREYY6PYFK9"
+    "file": "desktop-1440x900/061-transaction-note-dialog.png",
+    "hash": "#/transaction?draft=01MB081AT35PFYQ05WQYRB98JS"
   },
   {
     "group": "Produk",
@@ -850,7 +864,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/061-products-table.png",
+    "file": "desktop-1440x900/062-products-table.png",
     "hash": "#/products?view=table"
   },
   {
@@ -864,7 +878,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/062-products-filter-dialog.png",
+    "file": "desktop-1440x900/063-products-filter-dialog.png",
     "hash": "#/products?view=table"
   },
   {
@@ -878,7 +892,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/063-products-search.png",
+    "file": "desktop-1440x900/064-products-search.png",
     "hash": "#/products?view=grid&q=Kopi"
   },
   {
@@ -892,7 +906,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/064-product-detail-history-out.png",
+    "file": "desktop-1440x900/065-product-detail-history-out.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -906,7 +920,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/065-product-detail-help-popover.png",
+    "file": "desktop-1440x900/066-product-detail-help-popover.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -920,7 +934,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/066-product-new-help-popover.png",
+    "file": "desktop-1440x900/067-product-new-help-popover.png",
     "hash": "#/products/new"
   },
   {
@@ -934,7 +948,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/067-product-performance-week.png",
+    "file": "desktop-1440x900/068-product-performance-week.png",
     "hash": "#/products/p-kopi/performance?interval=week"
   },
   {
@@ -948,7 +962,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/068-records-row-selected.png",
+    "file": "desktop-1440x900/069-records-row-selected.png",
     "hash": "#/records?selected=r-sale-1"
   },
   {
@@ -962,7 +976,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/069-records-search-results.png",
+    "file": "desktop-1440x900/070-records-search-results.png",
     "hash": "#/records/search?query=Kopi"
   },
   {
@@ -976,7 +990,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/070-record-receipt.png",
+    "file": "desktop-1440x900/071-record-receipt.png",
     "hash": "#/records/r-sale-1?tab=receipt"
   },
   {
@@ -990,7 +1004,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/071-record-edit-dialog.png",
+    "file": "desktop-1440x900/072-record-edit-dialog.png",
     "hash": "#/records/r-sale-1?tab=detail"
   },
   {
@@ -1004,7 +1018,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/072-report-created.png",
+    "file": "desktop-1440x900/073-report-created.png",
     "hash": "#/report"
   },
   {
@@ -1018,7 +1032,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/073-report-classifier.png",
+    "file": "desktop-1440x900/074-report-classifier.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -1032,7 +1046,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/074-report-viewer.png",
+    "file": "desktop-1440x900/075-report-viewer.png",
     "hash": "#/report?selected=r-purchase-1&view=laporan"
   },
   {
@@ -1046,7 +1060,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/075-report-categories-add-dialog.png",
+    "file": "desktop-1440x900/076-report-categories-add-dialog.png",
     "hash": "#/report/categories"
   },
   {
@@ -1060,7 +1074,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/076-money-new-pocket-dialog.png",
+    "file": "desktop-1440x900/077-money-new-pocket-dialog.png",
     "hash": "#/money"
   },
   {
@@ -1074,7 +1088,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/077-money-new-entry-dialog.png",
+    "file": "desktop-1440x900/078-money-new-entry-dialog.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -1088,7 +1102,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/078-money-pocket-settings-dialog.png",
+    "file": "desktop-1440x900/079-money-pocket-settings-dialog.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -1102,8 +1116,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/079-analytics-7d.png",
-    "hash": "#/analytics?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "desktop-1440x900/080-analytics-7d.png",
+    "hash": "#/analytics?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -1116,8 +1130,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/080-analytics-date-range-picker.png",
-    "hash": "#/analytics?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "desktop-1440x900/081-analytics-date-range-picker.png",
+    "hash": "#/analytics?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -1130,8 +1144,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/081-analytics-profit-week.png",
-    "hash": "#/analytics/profit?from=1795593600000&to=1798185600000&interval=week"
+    "file": "desktop-1440x900/082-analytics-profit-week.png",
+    "hash": "#/analytics/profit?from=1795968000000&to=1798560000000&interval=week"
   },
   {
     "group": "Analisis",
@@ -1144,7 +1158,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/082-analytics-products-out.png",
+    "file": "desktop-1440x900/083-analytics-products-out.png",
     "hash": "#/analytics/products"
   },
   {
@@ -1158,8 +1172,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/083-analytics-time-next-week.png",
-    "hash": "#/analytics/time?from=1798444800000&to=1799049600000&interval=day"
+    "file": "desktop-1440x900/084-analytics-time-next-week.png",
+    "hash": "#/analytics/time?from=1798992000000&to=1799596800000&interval=day"
   },
   {
     "group": "Analisis",
@@ -1172,8 +1186,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/084-analytics-payments-7d.png",
-    "hash": "#/analytics/payments?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "desktop-1440x900/085-analytics-payments-7d.png",
+    "hash": "#/analytics/payments?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -1186,8 +1200,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/085-analytics-network-preset.png",
-    "hash": "#/network?from=1798099200000&to=1798185600000&preset=today&interval=day"
+    "file": "desktop-1440x900/086-analytics-network-preset.png",
+    "hash": "#/network?from=1798473600000&to=1798560000000&preset=today&interval=day"
   },
   {
     "group": "Utang",
@@ -1200,7 +1214,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/086-debt-sorted-total.png",
+    "file": "desktop-1440x900/087-debt-sorted-total.png",
     "hash": "#/debt?sort-by=total&sort-dir=desc"
   },
   {
@@ -1214,7 +1228,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/087-cashier-add-dialog.png",
+    "file": "desktop-1440x900/088-cashier-add-dialog.png",
     "hash": "#/cashier"
   },
   {
@@ -1228,7 +1242,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/088-customer-add-dialog.png",
+    "file": "desktop-1440x900/089-customer-add-dialog.png",
     "hash": "#/customer"
   },
   {
@@ -1242,7 +1256,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/089-method-add-dialog.png",
+    "file": "desktop-1440x900/090-method-add-dialog.png",
     "hash": "#/method"
   },
   {
@@ -1256,7 +1270,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/090-social-add-dialog.png",
+    "file": "desktop-1440x900/091-social-add-dialog.png",
     "hash": "#/social"
   },
   {
@@ -1270,7 +1284,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/091-extras-search.png",
+    "file": "desktop-1440x900/092-extras-search.png",
     "hash": "#/extras?query=Ongkir"
   },
   {
@@ -1284,7 +1298,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/092-extras-new-filled.png",
+    "file": "desktop-1440x900/093-extras-new-filled.png",
     "hash": "#/extras/new"
   },
   {
@@ -1298,7 +1312,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/093-extra-delete-dialog.png",
+    "file": "desktop-1440x900/094-extra-delete-dialog.png",
     "hash": "#/extras/e-ongkir"
   },
   {
@@ -1312,7 +1326,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/094-categories-add-dialog.png",
+    "file": "desktop-1440x900/095-categories-add-dialog.png",
     "hash": "#/categories"
   },
   {
@@ -1326,7 +1340,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/095-combos-table.png",
+    "file": "desktop-1440x900/096-combos-table.png",
     "hash": "#/combos?view=table"
   },
   {
@@ -1340,7 +1354,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/096-combo-new-search.png",
+    "file": "desktop-1440x900/097-combo-new-search.png",
     "hash": "#/combos/new"
   },
   {
@@ -1354,8 +1368,36 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/097-combo-delete-dialog.png",
+    "file": "desktop-1440x900/098-combo-delete-dialog.png",
     "hash": "#/combos/combo-hemat"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity-expanded",
+    "title": "Aktivitas — baris aktivitas diperluas",
+    "route": "#/setting/activity",
+    "how": "Buka Pengaturan → Aktivitas lalu klik baris/kartu aktivitas teratas untuk membuka detail.",
+    "expect": "Detail baris menampilkan tabel perubahan (Kolom/Sebelum/Sesudah) atau ringkasan payload, metadata ID/Entitas/Pelaku/Sumber & hasil, dan Data mentah JSON; di phone detail berada di bawah kartu.",
+    "viewport": "desktop-1440x900",
+    "viewportLabel": "Desktop",
+    "width": 1440,
+    "height": 900,
+    "file": "desktop-1440x900/099-setting-activity-expanded.png",
+    "hash": "#/setting/activity"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity-search",
+    "title": "Aktivitas — pencarian 'Kopi'",
+    "route": "#/setting/activity",
+    "how": "Ketik 'Kopi' di kolom Cari.",
+    "expect": "Linimasa tersaring menampilkan aktivitas yang menyebut produk Kopi seperti stok masuk dan perubahan nama produk; penghitung menampilkan jumlah baris yang cocok.",
+    "viewport": "desktop-1440x900",
+    "viewportLabel": "Desktop",
+    "width": 1440,
+    "height": 900,
+    "file": "desktop-1440x900/100-setting-activity-search.png",
+    "hash": "#/setting/activity"
   },
   {
     "group": "Pengaturan",
@@ -1368,7 +1410,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/098-setting-dark-hub.png",
+    "file": "desktop-1440x900/101-setting-dark-hub.png",
     "hash": "#/setting"
   },
   {
@@ -1382,7 +1424,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/099-home-dark.png",
+    "file": "desktop-1440x900/102-home-dark.png",
     "hash": "#/"
   },
   {
@@ -1396,7 +1438,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/100-setting-sync-filled.png",
+    "file": "desktop-1440x900/103-setting-sync-filled.png",
     "hash": "#/setting/sync"
   },
   {
@@ -1410,7 +1452,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/101-setting-shop-cashier-off.png",
+    "file": "desktop-1440x900/104-setting-shop-cashier-off.png",
     "hash": "#/setting/shop"
   },
   {
@@ -1424,7 +1466,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/102-setting-printer-width-80.png",
+    "file": "desktop-1440x900/105-setting-printer-width-80.png",
     "hash": "#/setting/printer"
   },
   {
@@ -1438,7 +1480,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/103-home-menu-mid.png",
+    "file": "desktop-1440x900/106-home-menu-mid.png",
     "hash": "#/"
   },
   {
@@ -1452,7 +1494,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/104-home-menu-hover.png",
+    "file": "desktop-1440x900/107-home-menu-hover.png",
     "hash": "#/"
   },
   {
@@ -1466,7 +1508,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/105-role-home-cashier.png",
+    "file": "desktop-1440x900/108-role-home-cashier.png",
     "hash": "#/"
   },
   {
@@ -1480,7 +1522,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/106-role-products-cashier.png",
+    "file": "desktop-1440x900/109-role-products-cashier.png",
     "hash": "#/products"
   },
   {
@@ -1494,7 +1536,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/107-role-product-detail-cashier.png",
+    "file": "desktop-1440x900/110-role-product-detail-cashier.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1508,7 +1550,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/108-role-extras-cashier.png",
+    "file": "desktop-1440x900/111-role-extras-cashier.png",
     "hash": "#/extras"
   },
   {
@@ -1522,7 +1564,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/109-role-setting-cashier.png",
+    "file": "desktop-1440x900/112-role-setting-cashier.png",
     "hash": "#/setting"
   },
   {
@@ -1536,7 +1578,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/110-role-report-redirect.png",
+    "file": "desktop-1440x900/113-role-report-redirect.png",
     "hash": "#/records"
   },
   {
@@ -1550,8 +1592,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/111-pos-search-no-results.png",
-    "hash": "#/pos?stage=listing&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/114-pos-search-no-results.png",
+    "hash": "#/pos?stage=listing&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1564,8 +1606,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/112-pos-cart-two-lines.png",
-    "hash": "#/pos?stage=listing&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/115-pos-cart-two-lines.png",
+    "hash": "#/pos?stage=listing&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1578,8 +1620,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/113-pos-options-dialog-extra.png",
-    "hash": "#/pos?stage=listing&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/116-pos-options-dialog-extra.png",
+    "hash": "#/pos?stage=listing&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1592,8 +1634,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/114-pos-extras-empty.png",
-    "hash": "#/pos?stage=extra&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/117-pos-extras-empty.png",
+    "hash": "#/pos?stage=extra&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1606,8 +1648,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/115-pos-extras-search.png",
-    "hash": "#/pos?stage=extra&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/118-pos-extras-search.png",
+    "hash": "#/pos?stage=extra&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1620,8 +1662,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/116-pos-extras-one.png",
-    "hash": "#/pos?stage=extra&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/119-pos-extras-one.png",
+    "hash": "#/pos?stage=extra&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "POS / Toko",
@@ -1634,8 +1676,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/117-pos-extras-two.png",
-    "hash": "#/pos?stage=extra&draft=01MANJ5BDA2KYVW2630WPBRE75"
+    "file": "desktop-1440x900/120-pos-extras-two.png",
+    "hash": "#/pos?stage=extra&draft=01MB086RGMD610QMF8GD46PZBV"
   },
   {
     "group": "Stok / Restock",
@@ -1648,8 +1690,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/118-restock-search.png",
-    "hash": "#/restock?stage=listing&draft=01MANJ5NXXC5VGKN8F4ZDREXXR"
+    "file": "desktop-1440x900/121-restock-search.png",
+    "hash": "#/restock?stage=listing&draft=01MB0872RG2YXYPE84F04X4A6W"
   },
   {
     "group": "Transaksi manual",
@@ -1662,8 +1704,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/119-transaction-two-lines.png",
-    "hash": "#/transaction?draft=01MANJ5WKWYPY7YYX1VNRWCBRG"
+    "file": "desktop-1440x900/122-transaction-two-lines.png",
+    "hash": "#/transaction?draft=01MB08793RENES4RGJ3RFT4NRE"
   },
   {
     "group": "Produk",
@@ -1676,7 +1718,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/120-products-filter-open.png",
+    "file": "desktop-1440x900/123-products-filter-open.png",
     "hash": "#/products"
   },
   {
@@ -1690,7 +1732,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/121-products-filter-active.png",
+    "file": "desktop-1440x900/124-products-filter-active.png",
     "hash": "#/products?publish=unpublished"
   },
   {
@@ -1704,7 +1746,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/122-products-filtered-unpublished.png",
+    "file": "desktop-1440x900/125-products-filtered-unpublished.png",
     "hash": "#/products?publish=unpublished"
   },
   {
@@ -1718,7 +1760,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/123-products-search-empty.png",
+    "file": "desktop-1440x900/126-products-search-empty.png",
     "hash": "#/products?q=zzzz"
   },
   {
@@ -1732,7 +1774,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/124-products-search-reset.png",
+    "file": "desktop-1440x900/127-products-search-reset.png",
     "hash": "#/products"
   },
   {
@@ -1746,7 +1788,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/125-products-pagination-page2.png",
+    "file": "desktop-1440x900/128-products-pagination-page2.png",
     "hash": "#/products?size=10&page=2"
   },
   {
@@ -1760,7 +1802,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/126-product-detail-scrolled-bottom.png",
+    "file": "desktop-1440x900/129-product-detail-scrolled-bottom.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1774,7 +1816,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/127-product-detail-info-stok-help.png",
+    "file": "desktop-1440x900/130-product-detail-info-stok-help.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1788,7 +1830,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/128-product-detail-dirty-undo.png",
+    "file": "desktop-1440x900/131-product-detail-dirty-undo.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1802,7 +1844,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/129-product-detail-undo-restored.png",
+    "file": "desktop-1440x900/132-product-detail-undo-restored.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1816,7 +1858,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/130-product-detail-stock-adjust.png",
+    "file": "desktop-1440x900/133-product-detail-stock-adjust.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1830,7 +1872,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/131-product-detail-delete-confirm.png",
+    "file": "desktop-1440x900/134-product-detail-delete-confirm.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -1844,7 +1886,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/132-product-new-name-preview.png",
+    "file": "desktop-1440x900/135-product-new-name-preview.png",
     "hash": "#/products/new"
   },
   {
@@ -1858,7 +1900,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/133-product-new-validation.png",
+    "file": "desktop-1440x900/136-product-new-validation.png",
     "hash": "#/products/new"
   },
   {
@@ -1872,8 +1914,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/134-product-image-draft.png",
-    "hash": "#/products/p-kopi/image?selected-image=01MANJ6V07THDXMFXFPB88PSEJ"
+    "file": "desktop-1440x900/137-product-image-draft.png",
+    "hash": "#/products/p-kopi/image?selected-image=01MB0887VJ16N43H18Y3MXE5RT"
   },
   {
     "group": "Produk",
@@ -1886,8 +1928,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/135-product-image-leave-blocker.png",
-    "hash": "#/products/p-kopi/image?selected-image=01MANJ6V07THDXMFXFPB88PSEJ"
+    "file": "desktop-1440x900/138-product-image-leave-blocker.png",
+    "hash": "#/products/p-kopi/image?selected-image=01MB0887VJ16N43H18Y3MXE5RT"
   },
   {
     "group": "Kombo",
@@ -1900,7 +1942,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/136-combos-search.png",
+    "file": "desktop-1440x900/139-combos-search.png",
     "hash": "#/combos?q=Kopi"
   },
   {
@@ -1914,7 +1956,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/137-extras-search-empty.png",
+    "file": "desktop-1440x900/140-extras-search-empty.png",
     "hash": "#/extras?query=zzzz"
   },
   {
@@ -1928,7 +1970,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/138-extra-new-filled-details.png",
+    "file": "desktop-1440x900/141-extra-new-filled-details.png",
     "hash": "#/extras/new"
   },
   {
@@ -1942,7 +1984,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/139-categories-add-dialog-filled.png",
+    "file": "desktop-1440x900/142-categories-add-dialog-filled.png",
     "hash": "#/categories"
   },
   {
@@ -1956,7 +1998,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/140-records-mode-out.png",
+    "file": "desktop-1440x900/143-records-mode-out.png",
     "hash": "#/records?mode=outcoming"
   },
   {
@@ -1970,7 +2012,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/141-records-filter-open.png",
+    "file": "desktop-1440x900/144-records-filter-open.png",
     "hash": "#/records?mode=incoming"
   },
   {
@@ -1984,22 +2026,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/142-records-sort-total.png",
+    "file": "desktop-1440x900/145-records-sort-total.png",
     "hash": "#/records?mode=incoming&order=total&sort=desc"
-  },
-  {
-    "group": "Riwayat",
-    "slug": "records-search-query",
-    "title": "Riwayat — daftar tersaring pencarian 'Kopi'",
-    "route": "#/records?query=Kopi",
-    "how": "Ketik 'Kopi' di kolom pencarian Riwayat.",
-    "expect": "Hanya transaksi yang memuat Kopi yang tampil; tombol hapus pencarian muncul.",
-    "viewport": "desktop-1440x900",
-    "viewportLabel": "Desktop",
-    "width": 1440,
-    "height": 900,
-    "file": "desktop-1440x900/143-records-search-query.png",
-    "hash": "#/records?mode=incoming&order=total&sort=desc&query=Kopi"
   },
   {
     "group": "Riwayat",
@@ -2012,7 +2040,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/144-records-search-initial-extra.png",
+    "file": "desktop-1440x900/146-records-search-initial-extra.png",
     "hash": "#/records/search"
   },
   {
@@ -2026,7 +2054,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/145-records-search-results-typed.png",
+    "file": "desktop-1440x900/147-records-search-results-typed.png",
     "hash": "#/records/search?query=Kopi"
   },
   {
@@ -2040,7 +2068,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/146-records-search-no-results.png",
+    "file": "desktop-1440x900/148-records-search-no-results.png",
     "hash": "#/records/search?query=zzzz"
   },
   {
@@ -2054,7 +2082,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/147-record-delete-confirm.png",
+    "file": "desktop-1440x900/149-record-delete-confirm.png",
     "hash": "#/records/r-sale-1"
   },
   {
@@ -2068,7 +2096,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/148-record-credit-pay-dialog.png",
+    "file": "desktop-1440x900/150-record-credit-pay-dialog.png",
     "hash": "#/records/r-credit-1"
   },
   {
@@ -2082,7 +2110,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/149-record-credit-receipt.png",
+    "file": "desktop-1440x900/151-record-credit-receipt.png",
     "hash": "#/records/r-credit-1?tab=receipt"
   },
   {
@@ -2096,7 +2124,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/150-report-classifier-category-open.png",
+    "file": "desktop-1440x900/152-report-classifier-category-open.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -2110,7 +2138,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/151-report-classifier-category-chosen.png",
+    "file": "desktop-1440x900/153-report-classifier-category-chosen.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -2124,7 +2152,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/152-report-viewer-week.png",
+    "file": "desktop-1440x900/154-report-viewer-week.png",
     "hash": "#/report?view=laporan&period=week"
   },
   {
@@ -2138,7 +2166,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/153-report-categories-add-filled.png",
+    "file": "desktop-1440x900/155-report-categories-add-filled.png",
     "hash": "#/report/categories"
   },
   {
@@ -2152,7 +2180,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/154-money-add-pocket-filled.png",
+    "file": "desktop-1440x900/156-money-add-pocket-filled.png",
     "hash": "#/money"
   },
   {
@@ -2166,7 +2194,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/155-money-history-add-entry-filled.png",
+    "file": "desktop-1440x900/157-money-history-add-entry-filled.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -2180,7 +2208,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/156-money-history-delete-entry-confirm.png",
+    "file": "desktop-1440x900/158-money-history-delete-entry-confirm.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -2194,8 +2222,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/157-analytics-cashflow-30d.png",
-    "hash": "#/analytics?from=1795593600000&to=1798185600000&preset=30d&interval=day"
+    "file": "desktop-1440x900/159-analytics-cashflow-30d.png",
+    "hash": "#/analytics?from=1795968000000&to=1798560000000&preset=30d&interval=day"
   },
   {
     "group": "Analisis",
@@ -2208,7 +2236,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/158-analytics-profit-default.png",
+    "file": "desktop-1440x900/160-analytics-profit-default.png",
     "hash": "#/analytics/profit"
   },
   {
@@ -2222,8 +2250,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/159-analytics-time-scrolled.png",
-    "hash": "#/analytics/time?from=1797840000000&to=1798444800000&interval=day"
+    "file": "desktop-1440x900/161-analytics-time-scrolled.png",
+    "hash": "#/analytics/time?from=1798387200000&to=1798992000000&interval=day"
   },
   {
     "group": "Analisis",
@@ -2236,7 +2264,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/160-analytics-payments-default.png",
+    "file": "desktop-1440x900/162-analytics-payments-default.png",
     "hash": "#/analytics/payments"
   },
   {
@@ -2250,7 +2278,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/161-setting-hub-bottom.png",
+    "file": "desktop-1440x900/163-setting-hub-bottom.png",
     "hash": "#/setting"
   },
   {
@@ -2264,7 +2292,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/162-setting-sync-http-error.png",
+    "file": "desktop-1440x900/164-setting-sync-http-error.png",
     "hash": "#/setting/sync"
   },
   {
@@ -2278,7 +2306,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/163-setting-data-scrolled.png",
+    "file": "desktop-1440x900/165-setting-data-scrolled.png",
     "hash": "#/setting/data"
   },
   {
@@ -2292,7 +2320,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/164-dark-products.png",
+    "file": "desktop-1440x900/166-dark-products.png",
     "hash": "#/products"
   },
   {
@@ -2306,8 +2334,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/165-dark-pos.png",
-    "hash": "#/pos?stage=listing&draft=01MANJAGD6WKM0RVN4Z80G3X1Y"
+    "file": "desktop-1440x900/167-dark-pos.png",
+    "hash": "#/pos?stage=listing&draft=01MB08BT0HV9E9SYSDP60C8G7F"
   },
   {
     "group": "Data master",
@@ -2320,7 +2348,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/166-master-cashier-add-filled.png",
+    "file": "desktop-1440x900/168-master-cashier-add-filled.png",
     "hash": "#/cashier"
   },
   {
@@ -2334,7 +2362,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/167-master-method-qris-tab.png",
+    "file": "desktop-1440x900/169-master-method-qris-tab.png",
     "hash": "#/method?method=qris"
   },
   {
@@ -2348,7 +2376,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/168-master-method-add-open.png",
+    "file": "desktop-1440x900/170-master-method-add-open.png",
     "hash": "#/method?method=qris"
   },
   {
@@ -2362,7 +2390,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/169-products-scrolled-bottom.png",
+    "file": "desktop-1440x900/171-products-scrolled-bottom.png",
     "hash": "#/products"
   },
   {
@@ -2376,7 +2404,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/170-setting-sync-bottom.png",
+    "file": "desktop-1440x900/172-setting-sync-bottom.png",
     "hash": "#/setting/sync"
   },
   {
@@ -2390,7 +2418,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/171-records-row-hover.png",
+    "file": "desktop-1440x900/173-records-row-hover.png",
     "hash": "#/records?selected=r-sale-1"
   },
   {
@@ -2404,7 +2432,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/172-setting-row-hover.png",
+    "file": "desktop-1440x900/174-setting-row-hover.png",
     "hash": "#/setting"
   },
   {
@@ -2418,7 +2446,7 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/173-record-receipt-print-error.png",
+    "file": "desktop-1440x900/175-record-receipt-print-error.png",
     "hash": "#/records/r-sale-1?tab=receipt"
   },
   {
@@ -2432,8 +2460,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/174-pos-desktop-payment-dialog.png",
-    "hash": "#/pos?stage=listing&draft=01MANJBJZJBT9R5MK3YJ1R3SYN"
+    "file": "desktop-1440x900/176-pos-desktop-payment-dialog.png",
+    "hash": "#/pos?stage=listing&draft=01MB08CVVG23H8Y65R4A9CCNVF"
   },
   {
     "group": "POS / Toko",
@@ -2446,8 +2474,8 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/175-pos-desktop-payment-filled.png",
-    "hash": "#/pos?stage=listing&draft=01MANJBJZJBT9R5MK3YJ1R3SYN"
+    "file": "desktop-1440x900/177-pos-desktop-payment-filled.png",
+    "hash": "#/pos?stage=listing&draft=01MB08CVVG23H8Y65R4A9CCNVF"
   },
   {
     "group": "POS / Toko",
@@ -2460,8 +2488,22 @@
     "viewportLabel": "Desktop",
     "width": 1440,
     "height": 900,
-    "file": "desktop-1440x900/176-pos-desktop-complete-dialog.png",
-    "hash": "#/pos?stage=listing&draft=01MANJBJZJBT9R5MK3YJ1R3SYN"
+    "file": "desktop-1440x900/178-pos-desktop-complete-dialog.png",
+    "hash": "#/pos?stage=listing&draft=01MB08CVVG23H8Y65R4A9CCNVF"
+  },
+  {
+    "group": "Riwayat",
+    "slug": "records-search-query",
+    "title": "Riwayat — daftar tersaring pencarian 'Kopi'",
+    "route": "#/records?query=Kopi",
+    "how": "Ketik 'Kopi' di kolom pencarian Riwayat.",
+    "expect": "Hanya transaksi yang memuat Kopi yang tampil; tombol hapus pencarian muncul.",
+    "viewport": "desktop-1440x900",
+    "viewportLabel": "Desktop",
+    "width": 1440,
+    "height": 900,
+    "file": "desktop-1440x900/179-records-search-query.png",
+    "hash": "#/records?mode=incoming&order=total&sort=desc&query=Kopi"
   },
   {
     "group": "Login",
@@ -2531,7 +2573,7 @@
     "width": 390,
     "height": 844,
     "file": "phone-390x844/005-pos.png",
-    "hash": "#/pos?stage=listing&draft=01MANHGKZPZPQFC7Y14SEYQFJ2"
+    "hash": "#/pos?stage=listing&draft=01MB07GBCJWX1RTGNZR714C926"
   },
   {
     "group": "Stok / Restock",
@@ -2545,7 +2587,7 @@
     "width": 390,
     "height": 844,
     "file": "phone-390x844/006-restock.png",
-    "hash": "#/restock?stage=listing&draft=01MANHGMMRKRR6Q9E7XWMF16GW"
+    "hash": "#/restock?stage=listing&draft=01MB07GC05ZYCXRX69EJ414RCC"
   },
   {
     "group": "Transaksi manual",
@@ -2559,7 +2601,7 @@
     "width": 390,
     "height": 844,
     "file": "phone-390x844/007-transaction.png",
-    "hash": "#/transaction?draft=01MANHGN915VSH2G6Q4EZDXT3M"
+    "hash": "#/transaction?draft=01MB07GCMFR2305SZDCNSNP34Z"
   },
   {
     "group": "Produk",
@@ -2783,7 +2825,7 @@
     "width": 390,
     "height": 844,
     "file": "phone-390x844/023-analytics-time.png",
-    "hash": "#/analytics/time?from=1797840000000&to=1798444800000&interval=day"
+    "hash": "#/analytics/time?from=1798387200000&to=1798992000000&interval=day"
   },
   {
     "group": "Analisis",
@@ -2987,13 +3029,27 @@
     "title": "Pengaturan — hub",
     "route": "#/setting",
     "how": "Buka tab Pengaturan / hash #/setting.",
-    "expect": "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
+    "expect": "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer/Aktivitas, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
     "viewport": "phone-390x844",
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
     "file": "phone-390x844/038-setting.png",
     "hash": "#/setting"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity",
+    "title": "Pengaturan — Aktivitas",
+    "route": "#/setting/activity",
+    "how": "Buka #/setting/activity atau baris Aktivitas (admin).",
+    "expect": "Desktop: FilterBar (Cari, preset tanggal, Dari/Sampai, Pelaku, Grup aksi, Hasil, Sumber, Reset), tabel Riwayat Aktivitas dengan baris yang bisa diperluas dan paginasi, serta panel Arsip dengan tombol Arsipkan…. Phone: pencarian + tombol Filter (bottom sheet), kartu linimasa per hari, dan panel Arsip.",
+    "viewport": "phone-390x844",
+    "viewportLabel": "Phone",
+    "width": 390,
+    "height": 844,
+    "file": "phone-390x844/039-setting-activity.png",
+    "hash": "#/setting/activity"
   },
   {
     "group": "Pengaturan",
@@ -3006,7 +3062,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/039-setting-profile.png",
+    "file": "phone-390x844/040-setting-profile.png",
     "hash": "#/setting/profile"
   },
   {
@@ -3020,7 +3076,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/040-setting-shop.png",
+    "file": "phone-390x844/041-setting-shop.png",
     "hash": "#/setting/shop"
   },
   {
@@ -3034,7 +3090,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/041-setting-data.png",
+    "file": "phone-390x844/042-setting-data.png",
     "hash": "#/setting/data"
   },
   {
@@ -3048,7 +3104,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/042-setting-image.png",
+    "file": "phone-390x844/043-setting-image.png",
     "hash": "#/setting/image"
   },
   {
@@ -3062,7 +3118,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/043-setting-sync.png",
+    "file": "phone-390x844/044-setting-sync.png",
     "hash": "#/setting/sync"
   },
   {
@@ -3076,7 +3132,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/044-setting-printer.png",
+    "file": "phone-390x844/045-setting-printer.png",
     "hash": "#/setting/printer"
   },
   {
@@ -3090,7 +3146,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/045-product-detail-history.png",
+    "file": "phone-390x844/046-product-detail-history.png",
     "hash": "#/products/p-kopi/history"
   },
   {
@@ -3104,7 +3160,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/046-product-detail-unpublished.png",
+    "file": "phone-390x844/047-product-detail-unpublished.png",
     "hash": "#/products/p-kopi-hitam"
   },
   {
@@ -3118,7 +3174,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/047-record-detail-credit.png",
+    "file": "phone-390x844/048-record-detail-credit.png",
     "hash": "#/records/r-credit-1?tab=detail"
   },
   {
@@ -3132,7 +3188,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/048-record-detail-purchase.png",
+    "file": "phone-390x844/049-record-detail-purchase.png",
     "hash": "#/records/r-purchase-1?tab=detail"
   },
   {
@@ -3146,7 +3202,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/049-record-detail-adjustment.png",
+    "file": "phone-390x844/050-record-detail-adjustment.png",
     "hash": "#/records/r-adjustment-1?tab=detail"
   },
   {
@@ -3160,7 +3216,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/050-money-history-change.png",
+    "file": "phone-390x844/051-money-history-change.png",
     "hash": "#/money/p-change"
   },
   {
@@ -3174,7 +3230,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/051-combo-edit-inactive.png",
+    "file": "phone-390x844/052-combo-edit-inactive.png",
     "hash": "#/combos/combo-lama"
   },
   {
@@ -3188,7 +3244,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/052-home-menu-scrolled.png",
+    "file": "phone-390x844/053-home-menu-scrolled.png",
     "hash": "#/"
   },
   {
@@ -3202,8 +3258,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/053-pos-listing-search.png",
-    "hash": "#/pos?stage=listing&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/054-pos-listing-search.png",
+    "hash": "#/pos?stage=listing&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "POS / Toko",
@@ -3216,8 +3272,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/054-pos-cart-line.png",
-    "hash": "#/pos?stage=listing&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/055-pos-cart-line.png",
+    "hash": "#/pos?stage=listing&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "POS / Toko",
@@ -3230,8 +3286,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/055-pos-line-edit-dialog.png",
-    "hash": "#/pos?stage=listing&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/056-pos-line-edit-dialog.png",
+    "hash": "#/pos?stage=listing&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "POS / Toko",
@@ -3244,8 +3300,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/056-pos-tabs-dialog.png",
-    "hash": "#/pos?stage=listing&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/057-pos-tabs-dialog.png",
+    "hash": "#/pos?stage=listing&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "POS / Toko",
@@ -3258,8 +3314,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/057-pos-extras.png",
-    "hash": "#/pos?stage=extra&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/058-pos-extras.png",
+    "hash": "#/pos?stage=extra&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "POS / Toko",
@@ -3272,8 +3328,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/058-pos-payment.png",
-    "hash": "#/pos?stage=payment&draft=01MANHJ603AJ8MJGF0PRF6R4B5"
+    "file": "phone-390x844/059-pos-payment.png",
+    "hash": "#/pos?stage=payment&draft=01MB07HYB3B0XKGG5Z1KQE1JF1"
   },
   {
     "group": "Stok / Restock",
@@ -3286,8 +3342,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/059-restock-cart-line.png",
-    "hash": "#/restock?stage=listing&draft=01MANHJDPYV34068X5TPFPNX7W"
+    "file": "phone-390x844/060-restock-cart-line.png",
+    "hash": "#/restock?stage=listing&draft=01MB07J6JC1T902AEGX8WBN8CG"
   },
   {
     "group": "Stok / Restock",
@@ -3300,8 +3356,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/060-restock-extras-stage.png",
-    "hash": "#/restock?stage=extras&draft=01MANHJDPYV34068X5TPFPNX7W"
+    "file": "phone-390x844/061-restock-extras-stage.png",
+    "hash": "#/restock?stage=extras&draft=01MB07J6JC1T902AEGX8WBN8CG"
   },
   {
     "group": "Stok / Restock",
@@ -3314,8 +3370,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/061-restock-payment-stage.png",
-    "hash": "#/restock?stage=payment&draft=01MANHJDPYV34068X5TPFPNX7W"
+    "file": "phone-390x844/062-restock-payment-stage.png",
+    "hash": "#/restock?stage=payment&draft=01MB07J6JC1T902AEGX8WBN8CG"
   },
   {
     "group": "Transaksi manual",
@@ -3328,8 +3384,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/062-transaction-filled.png",
-    "hash": "#/transaction?draft=01MANHJM460HNDSCN34ERQKWV5"
+    "file": "phone-390x844/063-transaction-filled.png",
+    "hash": "#/transaction?draft=01MB07JDR3D0X1WTN27NK7X8YC"
   },
   {
     "group": "Transaksi manual",
@@ -3342,8 +3398,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/063-transaction-note-dialog.png",
-    "hash": "#/transaction?draft=01MANHJM460HNDSCN34ERQKWV5"
+    "file": "phone-390x844/064-transaction-note-dialog.png",
+    "hash": "#/transaction?draft=01MB07JDR3D0X1WTN27NK7X8YC"
   },
   {
     "group": "Produk",
@@ -3356,7 +3412,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/064-products-filter-dialog.png",
+    "file": "phone-390x844/065-products-filter-dialog.png",
     "hash": "#/products"
   },
   {
@@ -3370,7 +3426,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/065-products-search.png",
+    "file": "phone-390x844/066-products-search.png",
     "hash": "#/products?q=Kopi"
   },
   {
@@ -3384,7 +3440,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/066-product-detail-history-out.png",
+    "file": "phone-390x844/067-product-detail-history-out.png",
     "hash": "#/products/p-kopi/history"
   },
   {
@@ -3398,7 +3454,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/067-product-detail-help-popover.png",
+    "file": "phone-390x844/068-product-detail-help-popover.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -3412,7 +3468,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/068-product-new-help-popover.png",
+    "file": "phone-390x844/069-product-new-help-popover.png",
     "hash": "#/products/new"
   },
   {
@@ -3426,7 +3482,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/069-product-performance-week.png",
+    "file": "phone-390x844/070-product-performance-week.png",
     "hash": "#/products/p-kopi/performance?interval=week"
   },
   {
@@ -3440,7 +3496,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/070-records-search-results.png",
+    "file": "phone-390x844/071-records-search-results.png",
     "hash": "#/records/search?query=Kopi"
   },
   {
@@ -3454,7 +3510,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/071-record-receipt.png",
+    "file": "phone-390x844/072-record-receipt.png",
     "hash": "#/records/r-sale-1?tab=receipt"
   },
   {
@@ -3468,7 +3524,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/072-record-edit-dialog.png",
+    "file": "phone-390x844/073-record-edit-dialog.png",
     "hash": "#/records/r-sale-1?tab=detail"
   },
   {
@@ -3482,7 +3538,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/073-report-created.png",
+    "file": "phone-390x844/074-report-created.png",
     "hash": "#/report"
   },
   {
@@ -3496,7 +3552,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/074-report-classifier.png",
+    "file": "phone-390x844/075-report-classifier.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -3510,7 +3566,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/075-report-viewer.png",
+    "file": "phone-390x844/076-report-viewer.png",
     "hash": "#/report?view=laporan"
   },
   {
@@ -3524,7 +3580,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/076-report-categories-add-dialog.png",
+    "file": "phone-390x844/077-report-categories-add-dialog.png",
     "hash": "#/report/categories"
   },
   {
@@ -3538,7 +3594,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/077-money-new-pocket-dialog.png",
+    "file": "phone-390x844/078-money-new-pocket-dialog.png",
     "hash": "#/money"
   },
   {
@@ -3552,7 +3608,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/078-money-new-entry-dialog.png",
+    "file": "phone-390x844/079-money-new-entry-dialog.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -3566,7 +3622,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/079-money-pocket-settings-dialog.png",
+    "file": "phone-390x844/080-money-pocket-settings-dialog.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -3580,8 +3636,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/080-analytics-7d.png",
-    "hash": "#/analytics?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "phone-390x844/081-analytics-7d.png",
+    "hash": "#/analytics?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -3594,8 +3650,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/081-analytics-date-range-picker.png",
-    "hash": "#/analytics?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "phone-390x844/082-analytics-date-range-picker.png",
+    "hash": "#/analytics?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -3608,8 +3664,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/082-analytics-profit-week.png",
-    "hash": "#/analytics/profit?from=1795593600000&to=1798185600000&interval=week"
+    "file": "phone-390x844/083-analytics-profit-week.png",
+    "hash": "#/analytics/profit?from=1795968000000&to=1798560000000&interval=week"
   },
   {
     "group": "Analisis",
@@ -3622,7 +3678,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/083-analytics-products-out.png",
+    "file": "phone-390x844/084-analytics-products-out.png",
     "hash": "#/analytics/products"
   },
   {
@@ -3636,8 +3692,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/084-analytics-time-next-week.png",
-    "hash": "#/analytics/time?from=1798444800000&to=1799049600000&interval=day"
+    "file": "phone-390x844/085-analytics-time-next-week.png",
+    "hash": "#/analytics/time?from=1798992000000&to=1799596800000&interval=day"
   },
   {
     "group": "Analisis",
@@ -3650,8 +3706,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/085-analytics-payments-7d.png",
-    "hash": "#/analytics/payments?from=1797580800000&to=1798185600000&preset=7d&interval=day"
+    "file": "phone-390x844/086-analytics-payments-7d.png",
+    "hash": "#/analytics/payments?from=1797955200000&to=1798560000000&preset=7d&interval=day"
   },
   {
     "group": "Analisis",
@@ -3664,8 +3720,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/086-analytics-network-preset.png",
-    "hash": "#/network?from=1798099200000&to=1798185600000&preset=today&interval=day"
+    "file": "phone-390x844/087-analytics-network-preset.png",
+    "hash": "#/network?from=1798473600000&to=1798560000000&preset=today&interval=day"
   },
   {
     "group": "Utang",
@@ -3678,7 +3734,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/087-debt-sorted-total.png",
+    "file": "phone-390x844/088-debt-sorted-total.png",
     "hash": "#/debt?sort-by=total&sort-dir=desc"
   },
   {
@@ -3692,7 +3748,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/088-cashier-add-dialog.png",
+    "file": "phone-390x844/089-cashier-add-dialog.png",
     "hash": "#/cashier"
   },
   {
@@ -3706,7 +3762,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/089-customer-add-dialog.png",
+    "file": "phone-390x844/090-customer-add-dialog.png",
     "hash": "#/customer"
   },
   {
@@ -3720,7 +3776,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/090-method-add-dialog.png",
+    "file": "phone-390x844/091-method-add-dialog.png",
     "hash": "#/method"
   },
   {
@@ -3734,7 +3790,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/091-social-add-dialog.png",
+    "file": "phone-390x844/092-social-add-dialog.png",
     "hash": "#/social"
   },
   {
@@ -3748,7 +3804,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/092-extras-search.png",
+    "file": "phone-390x844/093-extras-search.png",
     "hash": "#/extras?query=Ongkir"
   },
   {
@@ -3762,7 +3818,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/093-extras-new-filled.png",
+    "file": "phone-390x844/094-extras-new-filled.png",
     "hash": "#/extras/new"
   },
   {
@@ -3776,7 +3832,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/094-extra-delete-dialog.png",
+    "file": "phone-390x844/095-extra-delete-dialog.png",
     "hash": "#/extras/e-ongkir"
   },
   {
@@ -3790,7 +3846,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/095-categories-add-dialog.png",
+    "file": "phone-390x844/096-categories-add-dialog.png",
     "hash": "#/categories"
   },
   {
@@ -3804,7 +3860,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/096-combo-new-search.png",
+    "file": "phone-390x844/097-combo-new-search.png",
     "hash": "#/combos/new"
   },
   {
@@ -3818,8 +3874,50 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/097-combo-delete-dialog.png",
+    "file": "phone-390x844/098-combo-delete-dialog.png",
     "hash": "#/combos/combo-hemat"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity-expanded",
+    "title": "Aktivitas phone — kartu aktivitas diperluas",
+    "route": "#/setting/activity",
+    "how": "Buka Pengaturan → Aktivitas lalu klik baris/kartu aktivitas teratas untuk membuka detail.",
+    "expect": "Detail baris menampilkan tabel perubahan (Kolom/Sebelum/Sesudah) atau ringkasan payload, metadata ID/Entitas/Pelaku/Sumber & hasil, dan Data mentah JSON; di phone detail berada di bawah kartu.",
+    "viewport": "phone-390x844",
+    "viewportLabel": "Phone",
+    "width": 390,
+    "height": 844,
+    "file": "phone-390x844/099-setting-activity-expanded.png",
+    "hash": "#/setting/activity"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity-search",
+    "title": "Aktivitas — pencarian 'Kopi'",
+    "route": "#/setting/activity",
+    "how": "Ketik 'Kopi' di kolom Cari.",
+    "expect": "Linimasa tersaring menampilkan aktivitas yang menyebut produk Kopi seperti stok masuk dan perubahan nama produk; penghitung menampilkan jumlah baris yang cocok.",
+    "viewport": "phone-390x844",
+    "viewportLabel": "Phone",
+    "width": 390,
+    "height": 844,
+    "file": "phone-390x844/100-setting-activity-search.png",
+    "hash": "#/setting/activity"
+  },
+  {
+    "group": "Pengaturan",
+    "slug": "setting-activity-filter-sheet",
+    "title": "Aktivitas phone — sheet Filter aktivitas",
+    "route": "#/setting/activity",
+    "how": "Di phone, ketuk tombol Filter.",
+    "expect": "Bottom sheet Filter aktivitas berisi Pelaku, Grup aksi, Hasil, Sumber, Dari/Sampai, serta tombol Reset/Selesai.",
+    "viewport": "phone-390x844",
+    "viewportLabel": "Phone",
+    "width": 390,
+    "height": 844,
+    "file": "phone-390x844/101-setting-activity-filter-sheet.png",
+    "hash": "#/setting/activity"
   },
   {
     "group": "Pengaturan",
@@ -3832,7 +3930,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/098-setting-dark-hub.png",
+    "file": "phone-390x844/102-setting-dark-hub.png",
     "hash": "#/setting"
   },
   {
@@ -3846,7 +3944,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/099-home-dark.png",
+    "file": "phone-390x844/103-home-dark.png",
     "hash": "#/"
   },
   {
@@ -3860,7 +3958,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/100-setting-sync-filled.png",
+    "file": "phone-390x844/104-setting-sync-filled.png",
     "hash": "#/setting/sync"
   },
   {
@@ -3874,7 +3972,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/101-setting-shop-cashier-off.png",
+    "file": "phone-390x844/105-setting-shop-cashier-off.png",
     "hash": "#/setting/shop"
   },
   {
@@ -3888,7 +3986,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/102-setting-printer-width-80.png",
+    "file": "phone-390x844/106-setting-printer-width-80.png",
     "hash": "#/setting/printer"
   },
   {
@@ -3902,7 +4000,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/103-home-menu-mid.png",
+    "file": "phone-390x844/107-home-menu-mid.png",
     "hash": "#/"
   },
   {
@@ -3916,7 +4014,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/104-role-home-cashier.png",
+    "file": "phone-390x844/108-role-home-cashier.png",
     "hash": "#/"
   },
   {
@@ -3930,7 +4028,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/105-role-products-cashier.png",
+    "file": "phone-390x844/109-role-products-cashier.png",
     "hash": "#/products"
   },
   {
@@ -3944,7 +4042,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/106-role-product-detail-cashier.png",
+    "file": "phone-390x844/110-role-product-detail-cashier.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -3958,7 +4056,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/107-role-extras-cashier.png",
+    "file": "phone-390x844/111-role-extras-cashier.png",
     "hash": "#/extras"
   },
   {
@@ -3972,7 +4070,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/108-role-setting-cashier.png",
+    "file": "phone-390x844/112-role-setting-cashier.png",
     "hash": "#/setting"
   },
   {
@@ -3986,8 +4084,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/109-pos-search-no-results.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/113-pos-search-no-results.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4000,8 +4098,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/110-pos-cart-two-lines.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/114-pos-cart-two-lines.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4014,8 +4112,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/111-pos-product-peek.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/115-pos-product-peek.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4028,8 +4126,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/112-pos-line-edit.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/116-pos-line-edit.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4042,8 +4140,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/113-pos-line-discount.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/117-pos-line-discount.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4056,8 +4154,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/114-pos-delete-confirm.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/118-pos-delete-confirm.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4070,8 +4168,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/115-pos-tabs-sheet-extra.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/119-pos-tabs-sheet-extra.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4084,8 +4182,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/116-pos-tab-new.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQNV81XMDG8JX57S9J669"
+    "file": "phone-390x844/120-pos-tab-new.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R8281811Q0CNGTNCKA8N"
   },
   {
     "group": "POS / Toko",
@@ -4098,8 +4196,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/117-pos-tabs-two.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQNV81XMDG8JX57S9J669"
+    "file": "phone-390x844/121-pos-tabs-two.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R8281811Q0CNGTNCKA8N"
   },
   {
     "group": "POS / Toko",
@@ -4112,8 +4210,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/118-pos-extras-empty.png",
-    "hash": "#/pos?stage=extra&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/122-pos-extras-empty.png",
+    "hash": "#/pos?stage=extra&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4126,8 +4224,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/119-pos-extras-search.png",
-    "hash": "#/pos?stage=extra&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/123-pos-extras-search.png",
+    "hash": "#/pos?stage=extra&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4140,8 +4238,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/120-pos-extras-one.png",
-    "hash": "#/pos?stage=extra&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/124-pos-extras-one.png",
+    "hash": "#/pos?stage=extra&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4154,8 +4252,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/121-pos-extras-two.png",
-    "hash": "#/pos?stage=extra&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/125-pos-extras-two.png",
+    "hash": "#/pos?stage=extra&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4168,8 +4266,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/122-pos-payment-empty.png",
-    "hash": "#/pos?stage=payment&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/126-pos-payment-empty.png",
+    "hash": "#/pos?stage=payment&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4182,8 +4280,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/123-pos-payment-info-open.png",
-    "hash": "#/pos?stage=payment&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/127-pos-payment-info-open.png",
+    "hash": "#/pos?stage=payment&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4196,8 +4294,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/124-pos-payment-filled.png",
-    "hash": "#/pos?stage=payment&draft=01MANHQF5CJ5PV8V455D5HHKY8"
+    "file": "phone-390x844/128-pos-payment-filled.png",
+    "hash": "#/pos?stage=payment&draft=01MB07R11KG8GMCDY2595G3TK5"
   },
   {
     "group": "POS / Toko",
@@ -4210,8 +4308,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/125-pos-complete-sheet.png",
-    "hash": "#/pos?stage=listing&draft=01MANHQNV81XMDG8JX57S9J669"
+    "file": "phone-390x844/129-pos-complete-sheet.png",
+    "hash": "#/pos?stage=listing&draft=01MB07R8281811Q0CNGTNCKA8N"
   },
   {
     "group": "Stok / Restock",
@@ -4224,8 +4322,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/126-restock-search.png",
-    "hash": "#/restock?stage=listing&draft=01MANHQZZH7XBHXQT8J6F0Z719"
+    "file": "phone-390x844/130-restock-search.png",
+    "hash": "#/restock?stage=listing&draft=01MB07RK8QEY0HTXKZVPGPDCJW"
   },
   {
     "group": "Stok / Restock",
@@ -4238,8 +4336,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/127-restock-payment-info-open.png",
-    "hash": "#/restock?stage=payment&draft=01MANHQZZH7XBHXQT8J6F0Z719"
+    "file": "phone-390x844/131-restock-payment-info-open.png",
+    "hash": "#/restock?stage=payment&draft=01MB07RK8QEY0HTXKZVPGPDCJW"
   },
   {
     "group": "Stok / Restock",
@@ -4252,8 +4350,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/128-restock-payment-credit.png",
-    "hash": "#/restock?stage=payment&draft=01MANHQZZH7XBHXQT8J6F0Z719"
+    "file": "phone-390x844/132-restock-payment-credit.png",
+    "hash": "#/restock?stage=payment&draft=01MB07RK8QEY0HTXKZVPGPDCJW"
   },
   {
     "group": "Stok / Restock",
@@ -4266,8 +4364,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/129-restock-credit-complete.png",
-    "hash": "#/restock?stage=payment&draft=01MANHQZZH7XBHXQT8J6F0Z719"
+    "file": "phone-390x844/133-restock-credit-complete.png",
+    "hash": "#/restock?stage=payment&draft=01MB07RK8QEY0HTXKZVPGPDCJW"
   },
   {
     "group": "Transaksi manual",
@@ -4280,8 +4378,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/130-transaction-two-lines.png",
-    "hash": "#/transaction?draft=01MANHR7ZRMHWB4HMD2F3F0HR8"
+    "file": "phone-390x844/134-transaction-two-lines.png",
+    "hash": "#/transaction?draft=01MB07RVR7HVW9C8SFVKQ461X0"
   },
   {
     "group": "Transaksi manual",
@@ -4294,8 +4392,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/131-transaction-payment.png",
-    "hash": "#/transaction?draft=01MANHR7ZRMHWB4HMD2F3F0HR8"
+    "file": "phone-390x844/135-transaction-payment.png",
+    "hash": "#/transaction?draft=01MB07RVR7HVW9C8SFVKQ461X0"
   },
   {
     "group": "Transaksi manual",
@@ -4308,8 +4406,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/132-transaction-note-filled.png",
-    "hash": "#/transaction?draft=01MANHR7ZRMHWB4HMD2F3F0HR8"
+    "file": "phone-390x844/136-transaction-note-filled.png",
+    "hash": "#/transaction?draft=01MB07RVR7HVW9C8SFVKQ461X0"
   },
   {
     "group": "Produk",
@@ -4322,7 +4420,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/133-products-filter-active.png",
+    "file": "phone-390x844/137-products-filter-active.png",
     "hash": "#/products?publish=unpublished"
   },
   {
@@ -4336,7 +4434,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/134-products-filtered-unpublished.png",
+    "file": "phone-390x844/138-products-filtered-unpublished.png",
     "hash": "#/products?publish=unpublished"
   },
   {
@@ -4350,7 +4448,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/135-products-search-empty.png",
+    "file": "phone-390x844/139-products-search-empty.png",
     "hash": "#/products?q=zzzz"
   },
   {
@@ -4364,7 +4462,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/136-products-search-reset.png",
+    "file": "phone-390x844/140-products-search-reset.png",
     "hash": "#/products"
   },
   {
@@ -4378,7 +4476,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/137-products-pagination-page2.png",
+    "file": "phone-390x844/141-products-pagination-page2.png",
     "hash": "#/products?size=10&page=2"
   },
   {
@@ -4392,7 +4490,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/138-products-sort-open.png",
+    "file": "phone-390x844/142-products-sort-open.png",
     "hash": "#/products?size=10&page=2"
   },
   {
@@ -4406,7 +4504,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/139-product-detail-scrolled-bottom.png",
+    "file": "phone-390x844/143-product-detail-scrolled-bottom.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -4420,7 +4518,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/140-product-detail-dirty-undo.png",
+    "file": "phone-390x844/144-product-detail-dirty-undo.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -4434,7 +4532,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/141-product-detail-undo-restored.png",
+    "file": "phone-390x844/145-product-detail-undo-restored.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -4448,7 +4546,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/142-product-detail-stock-adjust.png",
+    "file": "phone-390x844/146-product-detail-stock-adjust.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -4462,7 +4560,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/143-product-detail-delete-confirm.png",
+    "file": "phone-390x844/147-product-detail-delete-confirm.png",
     "hash": "#/products/p-kopi"
   },
   {
@@ -4476,7 +4574,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/144-product-new-name-preview.png",
+    "file": "phone-390x844/148-product-new-name-preview.png",
     "hash": "#/products/new"
   },
   {
@@ -4490,36 +4588,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/145-product-new-validation.png",
+    "file": "phone-390x844/149-product-new-validation.png",
     "hash": "#/products/new"
-  },
-  {
-    "group": "Produk",
-    "slug": "product-image-draft",
-    "title": "Produk — draft gambar ditambahkan",
-    "route": "#/products/p-kopi/image",
-    "how": "Pilih file PNG kecil lewat tile Tambah gambar.",
-    "expect": "Draft thumbnail berbingkai merah muncul di strip, preview menampilkan gambar, dan tombol/pill Belum disimpan + Simpan/Batal tersedia.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/146-product-image-draft.png",
-    "hash": "#/products/p-kopi/image?selected-image=01MANHS4P6FRNJT0FF80GF6NNS"
-  },
-  {
-    "group": "Produk",
-    "slug": "product-image-leave-blocker",
-    "title": "Produk — dialog blocker gambar belum disimpan",
-    "route": "#/products/p-kopi/image",
-    "how": "Setelah menambah draft, klik tab Info untuk pindah halaman.",
-    "expect": "Dialog/sheet Gambar belum disimpan muncul dengan pilihan Batal/Buang/Simpan; navigasi tertahan.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/147-product-image-leave-blocker.png",
-    "hash": "#/products/p-kopi/image?selected-image=01MANHS4P6FRNJT0FF80GF6NNS"
   },
   {
     "group": "Kombo",
@@ -4532,7 +4602,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/148-combos-search.png",
+    "file": "phone-390x844/150-combos-search.png",
     "hash": "#/combos?q=Kopi"
   },
   {
@@ -4546,7 +4616,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/149-combo-new-listing-added.png",
+    "file": "phone-390x844/151-combo-new-listing-added.png",
     "hash": "#/combos/new"
   },
   {
@@ -4560,7 +4630,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/150-extras-search-empty.png",
+    "file": "phone-390x844/152-extras-search-empty.png",
     "hash": "#/extras?query=zzzz"
   },
   {
@@ -4574,7 +4644,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/151-extra-new-filled-details.png",
+    "file": "phone-390x844/153-extra-new-filled-details.png",
     "hash": "#/extras/new"
   },
   {
@@ -4588,7 +4658,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/152-categories-add-dialog-filled.png",
+    "file": "phone-390x844/154-categories-add-dialog-filled.png",
     "hash": "#/categories"
   },
   {
@@ -4602,7 +4672,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/153-categories-delete-confirm.png",
+    "file": "phone-390x844/155-categories-delete-confirm.png",
     "hash": "#/categories"
   },
   {
@@ -4616,7 +4686,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/154-records-mode-out.png",
+    "file": "phone-390x844/156-records-mode-out.png",
     "hash": "#/records?mode=outcoming"
   },
   {
@@ -4630,7 +4700,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/155-records-filter-open.png",
+    "file": "phone-390x844/157-records-filter-open.png",
     "hash": "#/records?mode=incoming"
   },
   {
@@ -4644,22 +4714,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/156-records-sort-total.png",
+    "file": "phone-390x844/158-records-sort-total.png",
     "hash": "#/records?mode=incoming&order=total&sort=desc"
-  },
-  {
-    "group": "Riwayat",
-    "slug": "records-search-query",
-    "title": "Riwayat — daftar tersaring pencarian 'Kopi'",
-    "route": "#/records?query=Kopi",
-    "how": "Ketik 'Kopi' di kolom pencarian Riwayat.",
-    "expect": "Hanya transaksi yang memuat Kopi yang tampil; tombol hapus pencarian muncul.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/157-records-search-query.png",
-    "hash": "#/records?mode=incoming&order=total&sort=desc&query=Kopi"
   },
   {
     "group": "Riwayat",
@@ -4672,8 +4728,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/158-records-day-calendar.png",
-    "hash": "#/records?mode=incoming&order=total&sort=desc&query=Kopi"
+    "file": "phone-390x844/159-records-day-calendar.png",
+    "hash": "#/records?mode=incoming&order=total&sort=desc"
   },
   {
     "group": "Riwayat",
@@ -4686,7 +4742,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/159-records-search-no-results.png",
+    "file": "phone-390x844/160-records-search-no-results.png",
     "hash": "#/records/search?query=zzzz"
   },
   {
@@ -4700,49 +4756,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/160-record-detail-scrolled-bottom.png",
-    "hash": "#/records/r-sale-1"
-  },
-  {
-    "group": "Riwayat",
-    "slug": "record-payment-edit",
-    "title": "Detail transaksi phone — sheet Sunting pembayaran",
-    "route": "#/records/r-sale-1",
-    "how": "Ketuk ikon pensil Pembayaran.",
-    "expect": "Sheet Sunting pembayaran menampilkan kartu Pembayaran 1..n, method picker, jumlah, tambah metode, dan total/kembalian.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/161-record-payment-edit.png",
-    "hash": "#/records/r-sale-1"
-  },
-  {
-    "group": "Riwayat",
-    "slug": "record-mode-confirm",
-    "title": "Detail transaksi phone — konfirmasi Ubah mode",
-    "route": "#/records/r-sale-1",
-    "how": "Di sheet Sunting catatan, klik Ubah jadi Masuk/Keluar.",
-    "expect": "Sheet konfirmasi Ubah jadi ...? muncul dengan peringatan taruhan dan tombol Batal/konfirmasi.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/162-record-mode-confirm.png",
-    "hash": "#/records/r-sale-1"
-  },
-  {
-    "group": "Riwayat",
-    "slug": "record-delete-confirm",
-    "title": "Detail transaksi — konfirmasi Hapus catatan",
-    "route": "#/records/r-sale-1",
-    "how": "Klik tombol Hapus catatan / Hapus.",
-    "expect": "Dialog/sheet Hapus catatan riwayat? menampilkan peringatan permanen dan tombol Batal/Hapus.",
-    "viewport": "phone-390x844",
-    "viewportLabel": "Phone",
-    "width": 390,
-    "height": 844,
-    "file": "phone-390x844/163-record-delete-confirm.png",
+    "file": "phone-390x844/161-record-detail-scrolled-bottom.png",
     "hash": "#/records/r-sale-1"
   },
   {
@@ -4756,7 +4770,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/164-record-credit-pay-dialog.png",
+    "file": "phone-390x844/162-record-credit-pay-dialog.png",
     "hash": "#/records/r-credit-1"
   },
   {
@@ -4770,7 +4784,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/165-record-credit-receipt.png",
+    "file": "phone-390x844/163-record-credit-receipt.png",
     "hash": "#/records/r-credit-1?tab=receipt"
   },
   {
@@ -4784,7 +4798,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/166-report-classifier-category-open.png",
+    "file": "phone-390x844/164-report-classifier-category-open.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -4798,7 +4812,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/167-report-classifier-category-chosen.png",
+    "file": "phone-390x844/165-report-classifier-category-chosen.png",
     "hash": "#/report?selected=r-purchase-1"
   },
   {
@@ -4812,7 +4826,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/168-report-viewer-week.png",
+    "file": "phone-390x844/166-report-viewer-week.png",
     "hash": "#/report?view=laporan&period=week"
   },
   {
@@ -4826,7 +4840,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/169-report-categories-add-filled.png",
+    "file": "phone-390x844/167-report-categories-add-filled.png",
     "hash": "#/report/categories"
   },
   {
@@ -4840,7 +4854,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/170-money-add-pocket-filled.png",
+    "file": "phone-390x844/168-money-add-pocket-filled.png",
     "hash": "#/money"
   },
   {
@@ -4854,7 +4868,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/171-money-history-sort-sheet.png",
+    "file": "phone-390x844/169-money-history-sort-sheet.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -4868,7 +4882,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/172-money-history-sorted.png",
+    "file": "phone-390x844/170-money-history-sorted.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -4882,7 +4896,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/173-money-history-add-entry-filled.png",
+    "file": "phone-390x844/171-money-history-add-entry-filled.png",
     "hash": "#/money/p-cash"
   },
   {
@@ -4896,8 +4910,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/174-analytics-cashflow-30d.png",
-    "hash": "#/analytics?from=1795593600000&to=1798185600000&preset=30d&interval=day"
+    "file": "phone-390x844/172-analytics-cashflow-30d.png",
+    "hash": "#/analytics?from=1795968000000&to=1798560000000&preset=30d&interval=day"
   },
   {
     "group": "Analisis",
@@ -4910,8 +4924,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/175-analytics-cashflow-scrolled.png",
-    "hash": "#/analytics?from=1795593600000&to=1798185600000&preset=30d&interval=day"
+    "file": "phone-390x844/173-analytics-cashflow-scrolled.png",
+    "hash": "#/analytics?from=1795968000000&to=1798560000000&preset=30d&interval=day"
   },
   {
     "group": "Analisis",
@@ -4924,7 +4938,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/176-analytics-profit-estimate-collapsed.png",
+    "file": "phone-390x844/174-analytics-profit-estimate-collapsed.png",
     "hash": "#/analytics/profit"
   },
   {
@@ -4938,7 +4952,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/177-analytics-profit-estimate-open.png",
+    "file": "phone-390x844/175-analytics-profit-estimate-open.png",
     "hash": "#/analytics/profit"
   },
   {
@@ -4952,8 +4966,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/178-analytics-time-scrolled.png",
-    "hash": "#/analytics/time?from=1797840000000&to=1798444800000&interval=day"
+    "file": "phone-390x844/176-analytics-time-scrolled.png",
+    "hash": "#/analytics/time?from=1798387200000&to=1798992000000&interval=day"
   },
   {
     "group": "Pengaturan",
@@ -4966,7 +4980,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/179-setting-hub-bottom.png",
+    "file": "phone-390x844/177-setting-hub-bottom.png",
     "hash": "#/setting"
   },
   {
@@ -4980,7 +4994,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/180-setting-sync-http-error.png",
+    "file": "phone-390x844/178-setting-sync-http-error.png",
     "hash": "#/setting/sync"
   },
   {
@@ -4994,7 +5008,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/181-setting-data-scrolled.png",
+    "file": "phone-390x844/179-setting-data-scrolled.png",
     "hash": "#/setting/data"
   },
   {
@@ -5008,7 +5022,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/182-dark-products.png",
+    "file": "phone-390x844/180-dark-products.png",
     "hash": "#/products"
   },
   {
@@ -5022,8 +5036,8 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/183-dark-pos.png",
-    "hash": "#/pos?stage=listing&draft=01MANHWGT06AZH85CHM0Q29WVR"
+    "file": "phone-390x844/181-dark-pos.png",
+    "hash": "#/pos?stage=listing&draft=01MB07XZ27TX6ZBHND14AVX99T"
   },
   {
     "group": "Data master",
@@ -5036,7 +5050,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/184-master-cashier-add-filled.png",
+    "file": "phone-390x844/182-master-cashier-add-filled.png",
     "hash": "#/cashier"
   },
   {
@@ -5050,7 +5064,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/185-master-customer-search.png",
+    "file": "phone-390x844/183-master-customer-search.png",
     "hash": "#/customer"
   },
   {
@@ -5064,7 +5078,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/186-master-customer-search-empty.png",
+    "file": "phone-390x844/184-master-customer-search-empty.png",
     "hash": "#/customer"
   },
   {
@@ -5078,7 +5092,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/187-master-method-qris-tab.png",
+    "file": "phone-390x844/185-master-method-qris-tab.png",
     "hash": "#/method?method=qris"
   },
   {
@@ -5092,7 +5106,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/188-master-method-add-open.png",
+    "file": "phone-390x844/186-master-method-add-open.png",
     "hash": "#/method?method=qris"
   },
   {
@@ -5106,7 +5120,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/189-products-scrolled-bottom.png",
+    "file": "phone-390x844/187-products-scrolled-bottom.png",
     "hash": "#/products"
   },
   {
@@ -5120,7 +5134,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/190-setting-sync-bottom.png",
+    "file": "phone-390x844/188-setting-sync-bottom.png",
     "hash": "#/setting/sync"
   },
   {
@@ -5134,7 +5148,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/191-report-list-scrolled-bottom.png",
+    "file": "phone-390x844/189-report-list-scrolled-bottom.png",
     "hash": "#/report"
   },
   {
@@ -5148,7 +5162,7 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/192-products-search-focus.png",
+    "file": "phone-390x844/190-products-search-focus.png",
     "hash": "#/products"
   },
   {
@@ -5162,7 +5176,21 @@
     "viewportLabel": "Phone",
     "width": 390,
     "height": 844,
-    "file": "phone-390x844/193-record-receipt-print-error.png",
+    "file": "phone-390x844/191-record-receipt-print-error.png",
     "hash": "#/records/r-sale-1?tab=receipt"
+  },
+  {
+    "group": "Riwayat",
+    "slug": "records-search-query",
+    "title": "Riwayat — daftar tersaring pencarian 'Kopi'",
+    "route": "#/records?query=Kopi",
+    "how": "Ketik 'Kopi' di kolom pencarian Riwayat.",
+    "expect": "Hanya transaksi yang memuat Kopi yang tampil; tombol hapus pencarian muncul.",
+    "viewport": "phone-390x844",
+    "viewportLabel": "Phone",
+    "width": 390,
+    "height": 844,
+    "file": "phone-390x844/192-records-search-query.png",
+    "hash": "#/records?mode=incoming&order=total&sort=desc&query=Kopi"
   }
 ]

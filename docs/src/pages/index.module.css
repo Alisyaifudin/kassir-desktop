@@ -1,23 +1,125 @@
-/**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
- */
-
 .heroBanner {
-  padding: 4rem 0;
+  padding: 4.5rem 0 4rem;
   text-align: center;
   position: relative;
   overflow: hidden;
-}
-
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    padding: 2rem;
-  }
+  background: linear-gradient(135deg, #0f766e 0%, #115e59 55%, #1e3a8a 100%);
 }
 
 .buttons {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.heroBanner .buttons {
+  margin-top: 1.5rem;
+}
+
+.features {
+  padding: 3.5rem 0 2rem;
+}
+
+.featureCard {
+  margin-bottom: 1.5rem;
+  padding: 0 1rem;
+}
+
+.featureCard h3 {
+  margin-bottom: 0.4rem;
+  font-size: 1.15rem;
+}
+
+.featureCard p {
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.featureIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.75rem;
+  border-radius: 0.9rem;
+  background: var(--ifm-color-primary-lightest);
+  font-size: 1.5rem;
+}
+
+[data-theme="dark"] .featureIcon {
+  background: rgba(37, 194, 160, 0.15);
+}
+
+.showcase {
+  padding: 2.5rem 0 3.5rem;
+  background: var(--ifm-color-emphasis-100);
+}
+
+.showcase h2,
+.cta h2 {
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+.showcaseLead {
+  text-align: center;
+  color: var(--ifm-color-emphasis-700);
+  margin-bottom: 2rem;
+}
+
+.shotGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+.shotGrid figure {
+  margin: 0;
+  border-radius: 0.9rem;
+  overflow: hidden;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  background: var(--ifm-background-color);
+}
+
+.shotGrid img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shotGrid figcaption {
+  padding: 0.6rem 0.9rem;
+  font-size: 0.85rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.shotWide {
+  grid-column: span 2;
+}
+
+.cta {
+  padding: 3rem 0 4rem;
+  text-align: center;
+}
+
+.cta p {
+  color: var(--ifm-color-emphasis-700);
+  margin-bottom: 1.5rem;
+}
+
+@media screen and (max-width: 996px) {
+  .heroBanner {
+    padding: 2.5rem 1rem;
+  }
+
+  .shotGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .shotWide {
+    grid-column: span 1;
+  }
 }

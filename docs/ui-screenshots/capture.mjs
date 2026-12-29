@@ -455,7 +455,16 @@ const PAGE_ROUTES = [
     title: "Pengaturan — hub",
     how: "Buka tab Pengaturan / hash #/setting.",
     expect:
-      "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
+      "Kartu akun Raisya (Admin, ID perangkat dev-ui-docs-001), daftar Profil/Toko/Data/Gambar/Sinkronisasi/Printer/Aktivitas, serta Mode gelap dan Perbesaran (disembunyikan bila layar terlalu kecil).",
+  },
+  {
+    group: "Pengaturan",
+    slug: "setting-activity",
+    path: "/setting/activity",
+    title: "Pengaturan — Aktivitas",
+    how: "Buka #/setting/activity atau baris Aktivitas (admin).",
+    expect:
+      "Desktop: FilterBar (Cari, preset tanggal, Dari/Sampai, Pelaku, Grup aksi, Hasil, Sumber, Reset), tabel Riwayat Aktivitas dengan baris yang bisa diperluas dan paginasi, serta panel Arsip dengan tombol Arsipkan…. Phone: pencarian + tombol Filter (bottom sheet), kartu linimasa per hari, dan panel Arsip.",
   },
   {
     group: "Pengaturan",
@@ -1489,6 +1498,56 @@ const ACTION_FLOWS = [
         expect:
           "Dialog Hapus combo menjelaskan combo dihapus dari pencarian Toko tanpa mengubah riwayat transaksi, dengan tombol Batal/Hapus.",
       });
+    },
+  },
+
+  {
+    group: "Pengaturan",
+    slug: "activity-flow",
+    async run(page, vp, cap) {
+      await go(page, "/setting/activity");
+      await page.waitForTimeout(850);
+      await page.locator('button[aria-expanded="false"]').first().click();
+      await page.waitForTimeout(300);
+      await cap({
+        group: "Pengaturan",
+        slug: "setting-activity-expanded",
+        title: vp.isPhone
+          ? "Aktivitas phone — kartu aktivitas diperluas"
+          : "Aktivitas — baris aktivitas diperluas",
+        route: "#/setting/activity",
+        how: "Buka Pengaturan → Aktivitas lalu klik baris/kartu aktivitas teratas untuk membuka detail.",
+        expect:
+          "Detail baris menampilkan tabel perubahan (Kolom/Sebelum/Sesudah) atau ringkasan payload, metadata ID/Entitas/Pelaku/Sumber & hasil, dan Data mentah JSON; di phone detail berada di bawah kartu.",
+      });
+      await page
+        .getByPlaceholder(/Cari nama, entitas, atau aksi/)
+        .fill("Kopi");
+      await page.waitForTimeout(500);
+      await cap({
+        group: "Pengaturan",
+        slug: "setting-activity-search",
+        title: "Aktivitas — pencarian 'Kopi'",
+        route: "#/setting/activity",
+        how: "Ketik 'Kopi' di kolom Cari.",
+        expect:
+          "Linimasa tersaring menampilkan aktivitas yang menyebut produk Kopi seperti stok masuk dan perubahan nama produk; penghitung menampilkan jumlah baris yang cocok.",
+      });
+      if (vp.isPhone) {
+        await page.getByRole("button", { name: "Filter", exact: true }).click();
+        await page.getByRole("dialog").waitFor({ state: "visible" });
+        await page.waitForTimeout(250);
+        await cap({
+          group: "Pengaturan",
+          slug: "setting-activity-filter-sheet",
+          title: "Aktivitas phone — sheet Filter aktivitas",
+          route: "#/setting/activity",
+          how: "Di phone, ketuk tombol Filter.",
+          expect:
+            "Bottom sheet Filter aktivitas berisi Pelaku, Grup aksi, Hasil, Sumber, Dari/Sampai, serta tombol Reset/Selesai.",
+        });
+        await page.keyboard.press("Escape");
+      }
     },
   },
 

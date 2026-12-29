@@ -4,66 +4,55 @@ sidebar_position: 1
 
 # Selayang Pandang
 
-**Kassir** adalah aplikasi desktop Point of Sale (POS) untuk Windows yang membantu pemilik toko mencatat transaksi jual-beli, mengelola stok, melacak keuangan, dan menganalisis performa toko. Aplikasi bekerja secara offline-first dan dapat menyinkronkan data ke cloud backend.
+**Kassir** adalah aplikasi desktop Point of Sale (POS) untuk toko kecil: mencatat penjualan dan pembelian, menjaga stok dan harga modal, melacak utang pelanggan, mencatat uang kantong, membuat laporan keuangan, dan mencetak struk thermal. Aplikasi bekerja **offline-first** di satu mesin dengan database SQLite lokal, lalu dapat disinkronkan ke server secara manual atau langsung.
 
-<!-- TODO: screenshot beranda aplikasi -->
+![Beranda Kassir](/img/screens/home.png)
 
 ## Fitur Utama
 
-### Transaksi (Toko)
-- Membuat transaksi penjualan (`sell`) dan pembelian (`buy`)
-- Mendukung multi-tab untuk transaksi bersamaan
-- Pencarian produk otomatis berdasarkan nama atau barcode
-- Diskon per item (nominal, persen, atau per-pcs)
-- Biaya tambahan (extra) per transaksi (pajak, biaya layanan)
-- Pembulatan otomatis
-- Pilihan metode pembayaran: tunai, transfer, debit, QRIS
-- Cetak struk via printer thermal (Windows)
+### Transaksi
+- **Toko** (`/pos`) — penjualan: keranjang multi-tab, pencarian produk dan kombo, diskon per baris (nominal/persen/per-pcs), biaya tambahan (nominal/persen, opsi *dual*), pembulatan, pembayaran split multi-metode, kredit, parkir keranjang, dan catatan.
+- **Stok** (`/restock`) — pembelian/restock dengan alur yang sama, harga modal per satuan, supplier, biaya tambahan, serta pembayaran tunai atau kredit.
+- **Transaksi manual** (`/transaction`) — mencatat transaksi arbitrer tanpa katalog (biaya sewa, penyesuaian, dll.).
+- **Cetak struk** — struk dirender di Rust lalu dikirim ke printer thermal Windows; lebar kertas 58/80 mm.
 
-### Stok
-- Manajemen inventori barang lengkap
-- Barcode otomatis atau manual
-- Gambar produk (drag-drop, reorder)
-- Riwayat perubahan stok (event-sourced)
-- Biaya tambahan/extra (pajak, biaya layanan)
+### Produk & Katalog
+- **Produk** (`/products`) — beberapa listing per produk (retail/grosir, satuan, kode), lot stok dengan modal per pcs, riwayat pergerakan stok (event-sourced), properti, nama alternatif, kategori, gambar, dan halaman **Performa** per produk.
+- **Kategori** (`/categories`) — pengelompokan produk.
+- **Biaya Lainnya** (`/extras`) — preset biaya/potongan (nominal atau persen) termasuk flag *dual*.
+- **Kombo** (`/combos`) — paket listing dengan diskon per komponen dan preset biaya; dapat dicari di Toko dan Stok.
 
-### Riwayat
-- Daftar semua transaksi dengan filter (tanggal, metode, pelanggan, mode)
-- Detail transaksi lengkap
-- Edit catatan, mode, metode pembayaran, status kredit
-- Pencarian lanjutan
+### Riwayat, Resi & Utang
+- **Riwayat** (`/records`) — daftar transaksi per hari, filter, pencarian cepat, dan pencarian komprehensif (`/records/search`).
+- **Detail transaksi** — ledger lengkap, tab **Resi** yang mereproduksi keluaran printer, edit catatan, ubah pembayaran/tanggal/mode (admin), bayar kredit, salin menjadi keranjang baru (*Jadikan Transaksi*), dan hapus (admin).
+- **Utang** (`/debt`) — ringkasan semua catatan kredit yang belum lunas.
 
-### Keuangan (Uang)
-- Manajemen kategori uang (kas, tabungan, utang, dll)
-- Tipe kategori: absolut (input manual) dan change (dihitung otomatis)
-- Entri uang masuk/keluar dengan catatan
-- Pengurutan kategori
+### Laporan, Analisis & Uang
+- **Laporan** (`/report`, admin) — klasifikasi baris transaksi ke kategori akuntansi, mulai laporan harian, lihat laporan periode Hari/Minggu/Bulan/Kuartal/Tahun, unduh PDF/JSON, dan kelola **Kategori Laporan**.
+- **Analisis** (`/analytics`) — Arus kas, Laba, Produk, Waktu, Pembayaran, dan Jaringan produk, dengan preset 7/30/90 hari, Bulan, Tahun, atau rentang kustom.
+- **Uang** (`/money`, admin) — kantong absolut dan *change*, riwayat catatan, saldo berjalan, dan pengurutan kartu.
 
-### Analisis
-- **Arus Kas**: Grafik pemasukan vs pengeluaran
-- **Laba Bersih**: Analisis keuntungan
-- **Keramaian**: Distribusi penjualan per jam
-- **Produk**: Analisis per produk (terjual, pendapatan, laba)
-- **Utang**: Pelacakan utang/pelanggan kredit
+### Pengaturan & Audit
+- **Profil** — nama dan kata sandi.
+- **Toko** — identitas struk dan opsi menampilkan nama kasir.
+- **Data** — cadangan `.zip` seluruh instalasi, ekspor/impor produk dan riwayat.
+- **Gambar** — optimasi WebP, penggabungan duplikat, dan pemeriksaan integritas berkas.
+- **Sinkronisasi** — alamat server, token di OS keyring, sinkronisasi manual, dan **Sinkronisasi Langsung** (WebSocket).
+- **Printer** — pilih printer, lebar struk, tes cetak.
+- **Aktivitas** — audit trail lokal (pelaku, aksi, perubahan sebelum/sesudah, arsip `.sqlite`).
+- **Tampilan** — mode gelap dan perbesaran; layout **desktop** dan **phone** (layar sempit) didukung.
 
-### Pengaturan
-- Profil pengguna dan ganti kata sandi
-- Info toko (nama, alamat, header/footer struk)
-- Manajemen data (ekspor, impor, hapus)
-- Log aplikasi
-- Pengaturan printer
-- Sinkronisasi manual
+## Peran
 
-### Manajemen (Admin)
-- **Kasir**: Kelola akun kasir (admin/user)
-- **Pelanggan**: Data pelanggan (nama, telepon)
-- **Metode**: Metode pembayaran
-- **Kontak**: Profil toko dan media sosial
+| Peran | Akses |
+| --- | --- |
+| **Admin** | Semua halaman dan pengaturan, termasuk Uang, Laporan, data master, serta sinkronisasi. |
+| **Kasir** (`user`) | Toko, Stok, Transaksi manual, Produk (baca), Biaya Lainnya, Riwayat, Analisis, Utang, dan Pengaturan → Profil serta tampilan. |
 
 ## Teknologi
 
-- **Frontend**: React 19, TypeScript, Tailwind CSS 4, Radix UI
-- **Backend**: Tauri v2 (Rust)
-- **Database**: SQLite (offline-first)
-- **Sync**: Timestamp-based pull/push ke cloud API
-- **Print**: winprint (Windows PDF printing)
+- **Frontend**: React 19, TypeScript, Tailwind CSS 4, Radix UI, Effect-TS 3, XState Store, TanStack Form/Table, React Router 7 (hash router)
+- **Backend**: Tauri v2 (Rust), `tauri-plugin-sql` (SQLite), `printpdf`/`winprint`, `bcrypt`
+- **Sinkronisasi**: protokol v2 berbasis NDJSON lewat transport Rust, dengan vault token OS keyring
+
+Selanjutnya: [Instalasi](./install.md) atau [Arsitektur & Teknis](./architecture.md).

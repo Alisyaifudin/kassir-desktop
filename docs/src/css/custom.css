@@ -39,3 +39,21 @@
   --ifm-color-primary-lightest: #4fddbf;
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
 }
+
+/* Documentation screenshots: crisp borders in both themes, never wider than the column. */
+.markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.65rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+}
+
+.markdown table img {
+  border-radius: 0.45rem;
+}
+
+[data-theme="dark"] .markdown img {
+  border-color: var(--ifm-color-emphasis-400);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
