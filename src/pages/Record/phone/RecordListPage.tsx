@@ -29,9 +29,9 @@ import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
-import { useLocation, useNavigate, useSearchParams } from "~/services/route/react";
+import { useLocation, useNavigate } from "~/services/route/react";
 import type { Method } from "~/services/method";
-import type { Record as RecordModel } from "~/services/record";
+import type { Record as RecordModel, RecordLineName } from "~/services/record";
 import { pageData, recordsSource } from "../data";
 import {
   matchesMethod,
@@ -42,8 +42,9 @@ import {
 } from "../method-filter";
 import { useMethodFilter } from "../use-method";
 import { useMode } from "../use-mode";
-import { useOrder } from "../use-order";
+import { useOrder, type Order } from "../use-order";
 import { useQuery } from "../use-query";
+import { useRecordSearch } from "../use-search";
 import { recordsTotal } from "../z-Record/total";
 import { PhoneRecordItemPage } from "./RecordItemPage";
 
@@ -61,16 +62,14 @@ const KIND_ICON: Record<MethodKind, typeof Banknote> = {
  */
 export function PhoneRecordListPage() {
   const [day] = useTime();
-  const [search] = useSearchParams();
-  const query = search.get("query") ?? "";
 
   const sources = useMemo(
-    () => ({ records: recordsSource(day.start, day.end, query) }),
-    [day.start, day.end, query],
+    () => ({ records: recordsSource(day.start, day.end) }),
+    [day.start, day.end],
   );
 
   return (
-    <pageData.Provider sources={sources} deps={[day.start, day.end, query]}>
+    <pageData.Provider sources={sources} deps={[day.start, day.end]}>
       <Screen />
     </pageData.Provider>
   );
@@ -158,7 +157,7 @@ function Screen() {
                   setQueryInput(value);
                   debounced(value);
                 }}
-                placeholder="Cari kasir, barang, catatan..."
+                placeholder="Cari barang atau tambahan..."
                 aria-label="Cari transaksi"
                 className="h-11 min-h-11 w-full min-w-0 rounded-none border-0 border-border bg-transparent pl-10 pr-11 shadow-none focus-visible:ring-0"
               />
@@ -284,7 +283,8 @@ function Screen() {
           >
             {({ records }) => (
               <PhoneRecordsBody
-                records={records}
+                records={records.records}
+                lineNames={records.lineNames}
                 mode={mode}
                 selection={filter.selection}
                 order={order}
@@ -356,6 +356,7 @@ function DayStep() {
 
 function PhoneRecordsBody({
   records,
+  lineNames,
   mode,
   selection,
   order,
@@ -366,9 +367,10 @@ function PhoneRecordsBody({
   onReset,
 }: {
   records: RecordModel[];
+  lineNames: RecordLineName[];
   mode: "incoming" | "outcoming";
   selection: MethodSelection;
-  order: "time" | "total";
+  order: Order;
   sort: "asc" | "desc";
   selected: string | null;
   onSelect: (id: string) => void;
@@ -377,11 +379,13 @@ function PhoneRecordsBody({
 }) {
   const { pathname: recPathname, search: recSearch } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(recPathname, recSearch, "records-list"));
+  const matched = useRecordSearch(records, lineNames, query);
   const filtered = useMemo(
-    () => records.filter((record) => record.mode === mode && matchesMethod(record, selection)),
-    [records, mode, selection],
+    () => matched.filter((record) => record.mode === mode && matchesMethod(record, selection)),
+    [matched, mode, selection],
   );
   const sorted = useMemo(() => {
+    if (order === "score") return filtered;
     const sign = sort === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) =>
       order === "time" ? sign * (a.date - b.date) : sign * (a.grandTotal - b.grandTotal),

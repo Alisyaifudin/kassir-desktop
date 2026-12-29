@@ -28,7 +28,7 @@ import { formatTime } from "~/lib/date";
 import type { Record as RecordModel } from "~/services/record";
 import { useSelected } from "~/hooks/use-selected";
 import { useTime } from "~/hooks/use-time";
-import { useOrder } from "../use-order";
+import { useOrder, type Order } from "../use-order";
 import { useScrollAnchor } from "../use-scroll-anchor";
 import {
   EMPTY_SELECTION,
@@ -36,9 +36,6 @@ import {
   type MethodSelection,
   type PaymentLine,
 } from "../method-filter";
-
-/** The two columns that order the list — the pair `useOrder` stores. */
-type Order = "time" | "total";
 
 /**
  * How tall one line of the table is: `py-2` twice, the `text-base` line box and
@@ -119,7 +116,7 @@ export function List({
   // The URL is the source of truth for the order (see `useOrder`), so the table
   // is told what it is rather than keeping its own copy.
   const sorting = useMemo<SortingState>(
-    () => [{ id: order, desc: sort === "desc" }],
+    () => (order === "score" ? [] : [{ id: order, desc: sort === "desc" }]),
     [order, sort],
   );
 
@@ -136,7 +133,7 @@ export function List({
       const next = typeof updater === "function" ? updater(sorting) : updater;
       const picked = next[0];
       if (picked === undefined) return;
-      setOrder(picked.id as Order, picked.desc ? "desc" : "asc");
+      setOrder(picked.id as "time" | "total", picked.desc ? "desc" : "asc");
     },
     // A first click on either column adopts the direction already in use, so
     // the list keeps reading the same way when the operator changes what it is
@@ -245,7 +242,7 @@ export function List({
     () =>
       sorted.map((record) => ({
         id: record.id,
-        value: order === "time" ? record.date : record.grandTotal,
+        value: order === "total" ? record.grandTotal : record.date,
       })),
     [sorted, order],
   );
@@ -511,6 +508,9 @@ function useSorted(
   // Copy before sorting: `records` is a prop, and sorting it in place would
   // mutate the parent's array during render.
   return useMemo(() => {
+    // Relevance order is the query's own; sorting it by time or total would undo
+    // the ranking the search just produced.
+    if (order === "score") return records;
     const sign = sort === "asc" ? 1 : -1;
     return [...records].sort((a, b) =>
       order === "time" ? sign * (a.date - b.date) : sign * (a.grandTotal - b.grandTotal),

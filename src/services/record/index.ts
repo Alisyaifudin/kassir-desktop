@@ -192,6 +192,16 @@ export type DebtRecord = {
 };
 
 /**
+ * A listing or extra name on a record, used to build the day search index in
+ * memory instead of re-querying SQL for every keystroke.
+ */
+export type RecordLineName = {
+  recordId: string;
+  kind: "listing" | "extra";
+  name: string;
+};
+
+/**
  * One listing line with the date and mode of the record it belongs to — the row
  * shape behind the comprehensive search page.
  */
@@ -373,6 +383,11 @@ export class RecordService extends Context.Tag("RecordService")<
        * records carrying a listing whose name matches.
        */
       byRange: (start: number, end: number, query?: string) => Effect.Effect<Record[], RecordError>;
+      /**
+       * The listing and extra names carried by records in `[start, end)`, used by
+       * the day list to search in memory rather than re-querying SQL per keystroke.
+       */
+      lineNames: (start: number, end: number) => Effect.Effect<RecordLineName[], RecordError>;
       byId: (id: string) => Effect.Effect<RecordFull, RecordError | NotFound>;
       /** Unsettled credit records, newest first — the /debt table. */
       debt: () => Effect.Effect<DebtRecord[], RecordError>;

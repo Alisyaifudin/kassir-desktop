@@ -12,6 +12,7 @@ import {
   type Record,
   type RecordExtra,
   type RecordFull,
+  type RecordLineName,
   type RecordListing,
   type RecordMethod,
   type RecordMirrorInput,
@@ -104,6 +105,12 @@ type ListingHistoryRow = {
   record_listing_price: number;
   record_listing_qty: number;
   total_count: number;
+};
+
+type LineNameRow = {
+  record_id: string;
+  kind: "listing" | "extra";
+  name: string;
 };
 
 type ListingRow = {
@@ -341,6 +348,34 @@ const SELECT_LISTING_HISTORY = `
     AND rl.record_listing_name LIKE $4 ESCAPE '\\'
   ORDER BY COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) DESC
   LIMIT $5`;
+
+// Every searchable name on the day's records, listings and extras in one read.
+// The outer ORDER BY is deterministic so ranking ties keep the same day order.
+const SELECT_LINE_NAMES = `
+  SELECT record_id, kind, name FROM (
+    SELECT
+      rl.record_id AS record_id,
+      'listing' AS kind,
+      rl.record_listing_name AS name,
+      COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) AS record_date
+    FROM record_listings rl
+    JOIN records r ON r.record_id = rl.record_id
+    WHERE r.record_deleted_at IS NULL
+      AND COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) >= $1
+      AND COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) < $2
+    UNION ALL
+    SELECT
+      re.record_id AS record_id,
+      'extra' AS kind,
+      re.record_extra_name AS name,
+      COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) AS record_date
+    FROM record_extras re
+    JOIN records r ON r.record_id = re.record_id
+    WHERE r.record_deleted_at IS NULL
+      AND COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) >= $1
+      AND COALESCE(r.record_paid_at, r.record_credit_at, r.record_created_at) < $2
+  )
+  ORDER BY record_date DESC, record_id ASC, kind ASC, name ASC`;
 
 function dbErrorToRecordError(error: DbError): RecordError {
   return new RecordError({ message: error.message });
@@ -754,6 +789,24 @@ export const RecordLive = Layer.effect(
       );
     }
 
+    function lineNames(
+      start: number,
+      end: number,
+    ): Effect.Effect<RecordLineName[], RecordError> {
+      return db
+        .selectMany<LineNameRow>(SELECT_LINE_NAMES, [start, end])
+        .pipe(
+          Effect.mapError(dbErrorToRecordError),
+          Effect.map((rows) =>
+            rows.map((row): RecordLineName => ({
+              recordId: row.record_id,
+              kind: row.kind,
+              name: row.name,
+            })),
+          ),
+        );
+    }
+
     function byRange(
       start: number,
       end: number,
@@ -1148,6 +1201,7 @@ export const RecordLive = Layer.effect(
       get: {
         debt,
         byRange,
+        lineNames,
         byId,
         listingHistory(input): Effect.Effect<ListingHistoryPage, RecordError> {
           return Effect.gen(function* () {

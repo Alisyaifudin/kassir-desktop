@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useSearchParams } from "~/services/route/react";
 import { useDelayedFlag } from "~/components/Loader";
 import { cn } from "~/lib/utils";
 import { pageData, recordsSource } from "./data";
@@ -23,17 +22,14 @@ const GRID =
  */
 export default function Page() {
   const [day] = useTime();
-  const [search] = useSearchParams();
-  const query = search.get("query") ?? "";
 
-  const sources = useMemo(() => ({ records: recordsSource(day.start, day.end, query) }), [
+  const sources = useMemo(() => ({ records: recordsSource(day.start, day.end) }), [
     day.start,
     day.end,
-    query,
   ]);
 
   return (
-    <pageData.Provider sources={sources} deps={[day.start, day.end, query]}>
+    <pageData.Provider sources={sources} deps={[day.start, day.end]}>
       <Screen />
     </pageData.Provider>
   );
@@ -60,7 +56,9 @@ function Screen() {
               pulse={<RecordsLoading />}
               error={(error) => <RecordsErrorFallback error={error} />}
             >
-              {({ records }) => <Records records={records} />}
+              {({ records }) => (
+                <Records records={records.records} lineNames={records.lineNames} />
+              )}
             </pageData.Gate>
           </div>
           <div className="border-l h-full" />

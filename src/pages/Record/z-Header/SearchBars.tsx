@@ -29,7 +29,7 @@ export function SearchBars() {
           id="record-no"
           type="search"
           key="record"
-          placeholder="Cari..."
+          placeholder="Cari barang atau tambahan..."
           className={cn(
             "w-full pl-10 pr-3 h-10 rounded-lg border-border bg-muted/40 text-base font-medium transition-all duration-200",
             "focus-visible:ring-offset-0 focus-visible:ring-1 focus-visible:ring-primary/30 focus-visible:bg-background focus-visible:border-primary/40 shadow-none"

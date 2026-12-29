@@ -1,19 +1,29 @@
 import { useMemo } from "react";
-import type { Record as RecordModel } from "~/services/record";
+import type { Record as RecordModel, RecordLineName } from "~/services/record";
 import { matchesMethod } from "../method-filter";
 import { useMode } from "../use-mode";
 import { useMethodFilter } from "../use-method";
+import { useQuery } from "../use-query";
+import { useRecordSearch } from "../use-search";
 import { List } from "./List";
 import { recordsTotal } from "./total";
 
-export function Records({ records }: { records: RecordModel[] }) {
+export function Records({
+  records,
+  lineNames,
+}: {
+  records: RecordModel[];
+  lineNames: RecordLineName[];
+}) {
   const [mode] = useMode();
   const { selection } = useMethodFilter();
-  // The name search already happened in SQL, so this only narrows by the two
-  // controls the service doesn't know about.
+  const [query] = useQuery();
+  // The query searches the day's listing and extra names in memory; the two
+  // controls below narrow the matched records without disturbing its ranking.
+  const matched = useRecordSearch(records, lineNames, query);
   const filtered = useMemo(
-    () => records.filter((record) => record.mode === mode && matchesMethod(record, selection)),
-    [records, mode, selection],
+    () => matched.filter((record) => record.mode === mode && matchesMethod(record, selection)),
+    [matched, mode, selection],
   );
   // The footer adds up what the list actually shows — the filtered methods only,
   // change taken off the tender that handed it back — so the figure under the

@@ -30,6 +30,17 @@ describe("useOrder", () => {
     expect(harness().result.current[0]).toEqual({ order: "time", sort: "desc" });
   });
 
+  test("a query defaults to relevance until a column is picked", () => {
+    expect(harness("/records?query=kopi").result.current[0]).toEqual({
+      order: "score",
+      sort: "desc",
+    });
+    expect(harness("/records?query=kopi&order=time&sort=asc").result.current[0]).toEqual({
+      order: "time",
+      sort: "asc",
+    });
+  });
+
   test("reads both halves from the URL", () => {
     expect(harness("/records?order=total&sort=asc").result.current[0]).toEqual({
       order: "total",
