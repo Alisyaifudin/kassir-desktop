@@ -42,10 +42,14 @@ function renderHeader(progress: DayProgress) {
           day: Effect.succeed(EMPTY_DAY),
           progress: Effect.succeed(progress),
           categories: Effect.succeed([] as ReportCategory[]),
-          totals: Effect.succeed(EMPTY_TOTALS),
-          days: Effect.succeed([] as PeriodDay[]),
-          started: Effect.succeed(true),
-          info: Effect.succeed(EMPTY_INFO),
+          report: Effect.succeed({
+            kind: "day" as const,
+            range: { start: 0, end: 1 },
+            totals: EMPTY_TOTALS,
+            days: [] as PeriodDay[],
+            started: true,
+            info: EMPTY_INFO,
+          }),
         }}
       >
         <Header />

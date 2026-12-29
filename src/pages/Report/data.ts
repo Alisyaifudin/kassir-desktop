@@ -1,4 +1,4 @@
-import { Stream } from "effect";
+import { Effect, Stream } from "effect";
 import { createPageData } from "~/components/page-data";
 import { service } from "~/services";
 import type {
@@ -22,11 +22,32 @@ import type { Info, InfoError } from "~/services/info";
 export type ReportPageError = ReportError | RecordError | InfoError;
 
 /**
+ * One coherent snapshot of the report body.
+ *
+ * The totals, the day rows, `started` and the shop info are derived from the same
+ * range at the same moment, so they belong under one key: split into four keys
+ * they arrive one at a time, and a viewer subscribed to all four can paint a
+ * half-old, half-new report (and render a PDF from it) before the last one lands.
+ * The snapshot carries its own `kind` and `range` so a label can never describe a
+ * different range than the figures beside it.
+ */
+export type ReportSnapshot = {
+  kind: PeriodKind;
+  range: { start: number; end: number };
+  totals: ReportTotals;
+  days: PeriodDay[];
+  /** Whether a report row exists for this period (not just the day). */
+  started: boolean;
+  /** The shop, for the PDF's masthead. */
+  info: Info;
+};
+
+/**
  * The report screen's reads: the day's rail, how much of it is left, and the
  * category list every cell offers.
  *
- * Two independent reads rather than one, so the rail and the counter cannot hold
- * each other up — and so a failure in one leaves the other on screen. Same shape as
+ * Independent reads rather than one, so the rail and the counter cannot hold each
+ * other up — and so a failure in one leaves the other on screen. Same shape as
  * `/records` (`~/pages/Record/data.ts`), whose rail this one mirrors.
  */
 type ReportPageData = {
@@ -35,14 +56,8 @@ type ReportPageData = {
   /** What is left to classify in the day. */
   progress: DayProgress;
   categories: ReportCategory[];
-  /** The chosen period's figures — the report body the PDF is drawn from. */
-  totals: ReportTotals;
-  /** One row per day of the chosen period, for the `Laporan` rail. */
-  days: PeriodDay[];
-  /** Whether a report row exists for the chosen period (not just the day). */
-  started: boolean;
-  /** The shop, for the PDF's masthead. */
-  info: Info;
+  /** The chosen period's report body, as one atomic snapshot. */
+  report: ReportSnapshot;
 };
 
 // Cached per range (`deps`): returning to a day paints the answer you left, and
@@ -81,14 +96,23 @@ export function reportSources(
   return {
     day: revs.pipe(Stream.mapEffect(() => service.report.get.day(day.start, day.end))),
     progress: revs.pipe(Stream.mapEffect(() => service.report.get.progress(day.start, day.end))),
-    totals: revs.pipe(Stream.mapEffect(() => service.report.get.totals(range.start, range.end))),
-    days: revs.pipe(Stream.mapEffect(() => service.report.get.days(range.start, range.end))),
-    started: revs.pipe(
-      Stream.mapEffect(() => service.report.get.exists(kind, range.start)),
+    // One key, read with `Effect.all`: the viewer gets a complete report for a
+    // range or nothing new at all, never a mix of two dates.
+    report: revs.pipe(
+      Stream.mapEffect(() =>
+        Effect.all(
+          {
+            totals: service.report.get.totals(range.start, range.end),
+            days: service.report.get.days(range.start, range.end),
+            started: service.report.get.exists(kind, range.start),
+            info: service.info.info(),
+          },
+          { concurrency: "unbounded" },
+        ).pipe(Effect.map((values) => ({ kind, range, ...values }))),
+      ),
     ),
-    info: service.info.info(),
     // The categories, the day and the progress above still read the day; only
-    // `totals`, `days` and `started` scope to the period.
+    // `report` scopes to the period.
     //
     // `categories` is on the revision too, and that is load-bearing: adding one
     // from a cell bumps the revision, and a list read once at mount would hand

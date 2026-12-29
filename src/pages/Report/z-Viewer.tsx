@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Effect } from "effect";
 import { FileDown, FileJson } from "lucide-react";
 import { Button } from "~/components/ui/button";
@@ -6,15 +6,14 @@ import { useMutation } from "~/components/Loader";
 import { saveBytes, saveJson } from "~/lib/export";
 import { cn } from "~/lib/utils";
 import { useTime } from "~/hooks/use-time";
-import { labelOf, PERIOD_KINDS, rangeOf, type PeriodKind } from "~/services/report/period";
+import { labelOf, PERIOD_KINDS, type PeriodKind } from "~/services/report/period";
 import { service } from "~/services";
-import type { Info } from "~/services/info";
-import type { PeriodDay, ReportTotals } from "~/services/report";
-import { toReportData, toReportJson } from "~/services/report/print";
-import { pageData } from "./data";
+import { toReportJson } from "~/services/report/print";
+import { pageData, type ReportSnapshot } from "./data";
 import { PaneSkeleton } from "./z-Loading";
 import { ReportErrorFallback } from "./z-Error";
 import { usePeriod } from "./use-period";
+import { useReportData } from "./use-report-data";
 import { useReportPdf, renderReportPdf } from "./use-pdf";
 import { useView } from "./use-view";
 
@@ -42,48 +41,28 @@ const TAB_LABEL: Record<PeriodKind, string> = {
  * open and handed to `report_pdf`, which draws A4 in Rust. What is stored is only
  * the *claim* that a period was closed, which is what `started` reads.
  */
-export function Viewer({ kind, range }: { kind: PeriodKind; range: { start: number; end: number } }) {
+export function Viewer() {
   return (
     <pageData.Gate
-      keys={["totals", "days", "started", "info"]}
+      keys={["report"]}
       pulse={<PaneSkeleton />}
       error={(error) => <ReportErrorFallback error={error} />}
     >
-      {({ totals, days, started, info }) => (
-        <Body kind={kind} range={range} totals={totals} days={days} started={started} info={info} />
-      )}
+      {({ report }) => <Body report={report} />}
     </pageData.Gate>
   );
 }
 
-function Body({
-  kind,
-  range,
-  totals,
-  days,
-  started,
-  info,
-}: {
-  kind: PeriodKind;
-  range: { start: number; end: number };
-  totals: ReportTotals;
-  days: PeriodDay[];
-  started: boolean;
-  info: Info;
-}) {
+function Body({ report }: { report: ReportSnapshot }) {
   const [period, setPeriod] = usePeriod();
   const [, setTime] = useTime();
   const [, setView] = useView();
 
+  const { kind, range, totals, days, started } = report;
   const rangeLabel = labelOf(kind, range);
-  // Memoised on its inputs because it is `useReportPdf`'s dependency: a fresh
-  // object every render would re-render the PDF forever.
-  const data = useMemo(
-    () => toReportData({ kind, rangeLabel, totals, days, info }),
-    [kind, rangeLabel, totals, days, info],
-  );
+  const data = useReportData(report);
 
-  const { url, error } = useReportPdf(started ? data : null);
+  const { url, error } = useReportPdf(data);
   const close = useMutation(() =>
     kind === "day"
       ? service.report.set.startDay(range.start, range.end)
@@ -145,9 +124,7 @@ function Body({
         {!started ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
             <p className="text-base font-semibold">Laporan belum dibuat</p>
-            <p className="text-sm text-muted-foreground">
-              {labelOf(kind, rangeOf(kind, range.start))}
-            </p>
+            <p className="text-sm text-muted-foreground">{rangeLabel}</p>
             {incomplete > 0 ? (
               <p className="text-sm text-muted-foreground">
                 Selesaikan klasifikasinya dulu, lalu buat laporannya.

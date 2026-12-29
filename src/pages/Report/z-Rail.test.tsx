@@ -62,10 +62,14 @@ function renderRail(records: DayRecord[]) {
           // The rail reads `day` alone; the rest exist because the page's source
           // map is typed as a whole and a stand-in that omitted them would not be
           // the same contract.
-          totals: Effect.succeed(EMPTY_TOTALS),
-          days: Effect.succeed([]),
-          started: Effect.succeed(true),
-          info: Effect.succeed(EMPTY_INFO),
+          report: Effect.succeed({
+            kind: "day" as const,
+            range: { start: 0, end: 1 },
+            totals: EMPTY_TOTALS,
+            days: [],
+            started: true,
+            info: EMPTY_INFO,
+          }),
         }}
       >
         <Rail />

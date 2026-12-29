@@ -12,6 +12,13 @@ export function usePhoneReportPdf(data: ReportData | null) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Keep the previous document on screen until its replacement is ready; the
+  // iframe should never be unmounted just because a new render started.
+  useEffect(() => {
+    if (url === null) return;
+    return () => URL.revokeObjectURL(url);
+  }, [url]);
+
   useEffect(() => {
     if (data === null) {
       setUrl(null);
@@ -21,14 +28,15 @@ export function usePhoneReportPdf(data: ReportData | null) {
 
     let cancelled = false;
     let created: string | null = null;
+    let committed = false;
     setError(null);
-    setUrl(null);
 
     void (async () => {
       try {
         const bytes = await invoke<ArrayBuffer>("report_pdf", { data });
         if (cancelled) return;
         created = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        committed = true;
         setUrl(created);
       } catch (cause) {
         log.error(cause instanceof Error ? cause : String(cause));
@@ -40,7 +48,7 @@ export function usePhoneReportPdf(data: ReportData | null) {
 
     return () => {
       cancelled = true;
-      if (created !== null) URL.revokeObjectURL(created);
+      if (created !== null && !committed) URL.revokeObjectURL(created);
     };
   }, [data, attempt]);
 

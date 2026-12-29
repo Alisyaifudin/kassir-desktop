@@ -1,7 +1,7 @@
 {
   "name": "kassir",
   "private": true,
-  "version": "8.18.75",
+  "version": "8.18.76",
   "type": "module",
   "scripts": {
     "dev": "vite",

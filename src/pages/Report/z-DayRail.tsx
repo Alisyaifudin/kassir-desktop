@@ -20,11 +20,11 @@ import { useView } from "./use-view";
 export function DayRail() {
   return (
     <pageData.Gate
-      keys={["days"]}
+      keys={["report"]}
       pulse={<RailSkeleton />}
       error={(error) => <ReportErrorFallback error={error} />}
     >
-      {({ days }) => <Rows days={days} />}
+      {({ report }) => <Rows days={report.days} />}
     </pageData.Gate>
   );
 }

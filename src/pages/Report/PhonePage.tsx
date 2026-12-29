@@ -21,8 +21,7 @@ import { formatDate, formatTime } from "~/lib/date";
 import { capitalize, cn } from "~/lib/utils";
 import { Link, useLocation, useSearchParams } from "~/services/route/react";
 import { service } from "~/services";
-import type { Info as ShopInfo } from "~/services/info";
-import type { PeriodDay, ReportDay, ReportTotals } from "~/services/report";
+import type { ReportDay } from "~/services/report";
 import {
   labelOf,
   PERIOD_KINDS,
@@ -30,16 +29,17 @@ import {
   step,
   type PeriodKind,
 } from "~/services/report/period";
-import { toReportData, toReportJson } from "~/services/report/print";
+import { toReportJson } from "~/services/report/print";
 import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
 import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
-import { pageData, reportSources, startDay } from "./data";
+import { pageData, reportSources, startDay, type ReportSnapshot } from "./data";
 import { PhoneClassifier } from "./PhoneDetail";
 import { usePeriod } from "./use-period";
 import { renderReportPdf } from "./use-pdf";
 import { usePhoneReportPdf } from "./phone-pdf";
+import { useReportData } from "./use-report-data";
 import { useView } from "./use-view";
 
 const PERIOD_TAB: Record<PeriodKind, string> = {
@@ -100,19 +100,17 @@ export default function PhoneReportPage() {
 
   return (
     <pageData.Provider sources={sources} deps={[day.start, day.end, range.start, range.end]}>
-      <Screen time={time} range={range} view={view} period={period} />
+      <Screen time={time} view={view} period={period} />
     </pageData.Provider>
   );
 }
 
 function Screen({
   time,
-  range,
   view,
   period,
 }: {
   time: number;
-  range: { start: number; end: number };
   view: "klasifikasi" | "laporan";
   period: PeriodKind;
 }) {
@@ -133,7 +131,7 @@ function Screen({
       >
         <PhoneReportHeader time={time} view={view} period={period} />
         {view === "laporan" ? (
-          <PhoneViewer period={period} range={range} />
+          <PhoneViewer period={period} />
         ) : (
           <PhoneKlasifikasi time={time} />
         )}
@@ -429,41 +427,20 @@ function DayList({
   );
 }
 
-function PhoneViewer({
-  period,
-  range,
-}: {
-  period: PeriodKind;
-  range: { start: number; end: number };
-}) {
+function PhoneViewer({ period }: { period: PeriodKind }) {
   return (
     <pageData.Gate
-      keys={["totals", "days", "started", "info"]}
+      keys={["report"]}
       pulse={<PhoneViewerSkeleton />}
       error={(error) => <PhoneError error={error} />}
     >
-      {({ totals, days, started, info }) => (
-        <ViewerBody period={period} range={range} totals={totals} days={days} started={started} info={info} />
-      )}
+      {({ report }) => <ViewerBody period={period} report={report} />}
     </pageData.Gate>
   );
 }
 
-function ViewerBody({
-  period: activePeriod,
-  range,
-  totals,
-  days,
-  started,
-  info,
-}: {
-  period: PeriodKind;
-  range: { start: number; end: number };
-  totals: ReportTotals;
-  days: PeriodDay[];
-  started: boolean;
-  info: ShopInfo;
-}) {
+function ViewerBody({ period: activePeriod, report }: { period: PeriodKind; report: ReportSnapshot }) {
+  const { kind, range, totals, days, started } = report;
   const [, setPeriod] = usePeriod();
   const [, setView] = useView();
   const openKlasifikasiDay = useOpenKlasifikasiDay();
@@ -476,16 +453,13 @@ function ViewerBody({
     const active = periodRowRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     active?.scrollIntoView?.({ inline: "center", block: "nearest" });
   }, [activePeriod]);
-  const rangeLabel = labelOf(activePeriod, range);
-  const data = useMemo(
-    () => toReportData({ kind: activePeriod, rangeLabel, totals, days, info }),
-    [activePeriod, rangeLabel, totals, days, info],
-  );
+  const rangeLabel = labelOf(kind, range);
+  const data = useReportData(report);
   const { url, error, retry } = usePhoneReportPdf(started ? data : null);
   const close = useMutation(() =>
-    activePeriod === "day"
+    kind === "day"
       ? service.report.set.startDay(range.start, range.end)
-      : service.report.set.close(activePeriod, range.start, range.end),
+      : service.report.set.close(kind, range.start, range.end),
   );
 
   const incomplete = totals.unclassified + totals.stale;
@@ -744,7 +718,7 @@ function ViewerBody({
               disabled={close.pending || incomplete > 0}
               onClick={() => void close.mutate(undefined)}
             >
-              {close.pending ? "Menyiapkan…" : CLOSE_LABEL[activePeriod]}
+              {close.pending ? "Menyiapkan…" : CLOSE_LABEL[kind]}
             </Button>
           </>
         ) : (
@@ -828,7 +802,7 @@ function PhoneError({ error }: { error: { message: string } }) {
       title="Laporan bermasalah"
       description="Data laporan belum bisa dibaca. Coba lagi setelah masalahnya hilang."
       detail={error.message}
-      onRetry={() => refresh("day", "progress", "categories", "totals", "days", "started", "info")}
+      onRetry={() => refresh("day", "progress", "categories", "report")}
       className="mx-4 my-4"
     />
   );

@@ -59,19 +59,17 @@ export default function Page() {
     // `deps` carries both ranges: a week report whose *day* changed needs the
     // classifier's reads refreshed even though the week did not move.
     <pageData.Provider sources={sources} deps={[day.start, day.end, range.start, range.end]}>
-      <Screen time={time} range={range} view={view} period={period} />
+      <Screen time={time} view={view} period={period} />
     </pageData.Provider>
   );
 }
 
 function Screen({
   time,
-  range,
   view,
   period,
 }: {
   time: number;
-  range: { start: number; end: number };
   view: "klasifikasi" | "laporan";
   period: PeriodKind;
 }) {
@@ -94,7 +92,7 @@ function Screen({
           <div className="border-l h-full" />
           <div className="h-full overflow-hidden">
             {view === "laporan" ? (
-              <Viewer kind={period} range={range} />
+              <Viewer />
             ) : (
               <Pane selected={selected} time={time} />
             )}
