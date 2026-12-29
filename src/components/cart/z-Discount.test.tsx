@@ -86,15 +86,13 @@ function renderLive(kind: DiscountKind = "percent") {
   return { root, writes };
 }
 
-/** Leave the opened editor with Escape, leaving the value cell selected. */
+/** The opened dialog selects the value cell without entering edit mode. */
 async function selectValueCell() {
   const dialog = screen.getByRole("dialog");
-  const input = dialog.querySelector("input") as HTMLInputElement | null;
-  expect(input).not.toBeNull();
-  fireEvent.keyDown(input as HTMLInputElement, { key: "Escape" });
-  await waitFor(() => expect(dialog.querySelector("input")).toBeNull());
+  expect(dialog.querySelector("input")).toBeNull();
   const grid = dialog.querySelector('div[tabindex="0"]') as HTMLElement;
   expect(grid).not.toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(grid));
   return grid;
 }
 
@@ -123,6 +121,11 @@ describe("DiscountDialog typing and paste", () => {
       Object.defineProperty(globalThis.navigator, "clipboard", originalClipboard);
     }
     document.querySelectorAll("#root").forEach((node) => node.remove());
+  });
+
+  test("opening the dialog selects the last value cell without editing", async () => {
+    renderLive();
+    await selectValueCell();
   });
 
   test("a digit on the selected value cell replaces it and opens the editor", async () => {

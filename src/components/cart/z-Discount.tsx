@@ -141,7 +141,7 @@ function Body({
     row: Math.max(0, line.discounts.length - 1),
     col: COLUMNS[0],
   }));
-  const [editing, setEditing] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [seed, setSeed] = useState<string | null>(null);
   const [openKind, setOpenKind] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
