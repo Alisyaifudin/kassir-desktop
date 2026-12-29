@@ -6,25 +6,27 @@
 //! the glyphs the document actually draws.
 
 use printpdf::{
-    Color, FontId, Line, LineDashPattern, LinePoint, Op, ParsedFont, PdfDocument, PdfFontHandle,
-    PdfPage, PdfSaveOptions, Point, Pt, Rect, Rgb, TextItem,
+    Color, FontId, Line, LineDashPattern, LinePoint, Op, PaintMode, ParsedFont, PdfDocument,
+    PdfFontHandle, PdfPage, PdfSaveOptions, Point, Pt, Rect, Rgb, TextItem, WindingOrder,
 };
 
 use crate::pdf_text::{face, fonts, subset_face, text_width, ROBOTO_BOLD, ROBOTO_REGULAR};
 
-use super::layout::{LEFT, RIGHT};
+use super::layout::{Fill, Ink, Rule, LEFT, RIGHT};
 use super::{lay_out, Art, Page, ReportData, PAGE_H, PAGE_W};
 
 /// What the operator sees if the PDF could not be built. The cause goes to the
 /// app log; a dialog is no place for a font parser error.
 const RENDER_FAILED: &str = "Gagal menyiapkan laporan.";
 
-const BLACK: Rgb = Rgb {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    icc_profile: None,
-};
+fn color(ink: Ink) -> Color {
+    Color::Rgb(Rgb {
+        r: ink.r,
+        g: ink.g,
+        b: ink.b,
+        icc_profile: None,
+    })
+}
 
 /// Every character the pages will draw at one weight.
 ///
@@ -44,6 +46,9 @@ fn used_text(pages: &[Page], bold: bool) -> String {
 }
 
 fn push_text(ops: &mut Vec<Op>, font: &FontId, art: &Art) {
+    ops.push(Op::SetFillColor {
+        col: color(art.color),
+    });
     // One text object per run: `Td` inside a fresh `BT` is an absolute move, so no
     // cursor state has to be carried between marks.
     ops.push(Op::StartTextSection);
@@ -63,21 +68,27 @@ fn push_text(ops: &mut Vec<Op>, font: &FontId, art: &Art) {
     ops.push(Op::EndTextSection);
 }
 
-fn push_rule(ops: &mut Vec<Op>, y: f64) {
+fn push_rule(ops: &mut Vec<Op>, rule: &Rule) {
+    ops.push(Op::SetOutlineColor {
+        col: color(rule.color),
+    });
+    ops.push(Op::SetOutlineThickness {
+        pt: Pt(rule.weight as f32),
+    });
     ops.push(Op::DrawLine {
         line: Line {
             points: vec![
                 LinePoint {
                     p: Point {
                         x: Pt(LEFT as f32),
-                        y: Pt(y as f32),
+                        y: Pt(rule.y as f32),
                     },
                     bezier: false,
                 },
                 LinePoint {
                     p: Point {
                         x: Pt(RIGHT as f32),
-                        y: Pt(y as f32),
+                        y: Pt(rule.y as f32),
                     },
                     bezier: false,
                 },
@@ -87,18 +98,25 @@ fn push_rule(ops: &mut Vec<Op>, y: f64) {
     });
 }
 
-/// Draw one page's marks.
-fn draw(art: &[Art], rules: &[f64], regular: &FontId, bold: &FontId) -> Vec<Op> {
+fn push_fill(ops: &mut Vec<Op>, fill: &Fill) {
+    ops.push(Op::SetFillColor {
+        col: color(fill.color),
+    });
+    ops.push(Op::DrawRectangle {
+        rectangle: Rect {
+            x: Pt(fill.x as f32),
+            y: Pt(fill.y as f32),
+            width: Pt(fill.w as f32),
+            height: Pt(fill.h as f32),
+            mode: Some(PaintMode::Fill),
+            winding_order: Some(WindingOrder::NonZero),
+        },
+    });
+}
+
+/// Draw one page's marks: background fills, then rules, then text on top.
+fn draw(art: &[Art], rules: &[Rule], fills: &[Fill], regular: &FontId, bold: &FontId) -> Vec<Op> {
     let mut ops: Vec<Op> = vec![
-        // Black is the only colour the report uses, and both text and rules need it.
-        Op::SetFillColor {
-            col: Color::Rgb(BLACK),
-        },
-        Op::SetOutlineColor {
-            col: Color::Rgb(BLACK),
-        },
-        // A hairline. Thicker reads as a header band rather than a separator.
-        Op::SetOutlineThickness { pt: Pt(0.6) },
         // Rules are solid; the pattern is graphics state, so it is set once per
         // page rather than per rule and never has to be put back.
         Op::SetLineDashPattern {
@@ -106,8 +124,11 @@ fn draw(art: &[Art], rules: &[f64], regular: &FontId, bold: &FontId) -> Vec<Op> 
         },
     ];
 
-    for y in rules {
-        push_rule(&mut ops, *y);
+    for fill in fills {
+        push_fill(&mut ops, fill);
+    }
+    for rule in rules {
+        push_rule(&mut ops, rule);
     }
     for mark in art {
         let font = if mark.bold { bold } else { regular };
@@ -153,14 +174,11 @@ pub fn render_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
     let media = Rect::from_wh(Pt(PAGE_W as f32), Pt(PAGE_H as f32));
     let pdf_pages: Vec<PdfPage> = pages
         .iter()
-        .map(|page| {
-            let rules: Vec<f64> = page.rules.iter().map(|rule| rule.y).collect();
-            PdfPage {
-                media_box: media.clone(),
-                trim_box: media.clone(),
-                crop_box: media.clone(),
-                ops: draw(&page.art, &rules, &regular_id, &bold_id),
-            }
+        .map(|page| PdfPage {
+            media_box: media.clone(),
+            trim_box: media.clone(),
+            crop_box: media.clone(),
+            ops: draw(&page.art, &page.rules, &page.fills, &regular_id, &bold_id),
         })
         .collect();
     doc.with_pages(pdf_pages);

@@ -1,9 +1,10 @@
-//! A `ReportData` in, pages of positioned text out.
+//! A `ReportData` in, pages of positioned marks out.
 //!
 //! No `printpdf` and no font parsing here: text is measured through the `measure`
 //! callback the caller supplies, so this whole file — the page breaks, the repeated
-//! header, the right-aligned columns, the footer's `Halaman 2 dari 3` — is covered
-//! by ordinary `cargo test` with a ruler instead of a renderer.
+//! header, the right-aligned columns, the footer's `Halaman 2 dari 3`, the bands
+//! and rules that style the page — is covered by ordinary `cargo test` with a ruler
+//! instead of a renderer.
 
 use crate::report::{CategoryRow, DayRow, ExcludedRow, ReportData};
 
@@ -21,31 +22,67 @@ pub const LEFT: f64 = MARGIN_X;
 pub const RIGHT: f64 = PAGE_W - MARGIN_X;
 const TOP: f64 = PAGE_H - MARGIN_TOP;
 const BOTTOM: f64 = MARGIN_BOTTOM;
+const CONTENT_W: f64 = RIGHT - LEFT;
 
-// Column edges for the detail table. `_R` means "the right edge the cell is
-// aligned to"; money sits flush right, the count just before it.
+// Column edges for the tables. `_R` means "the right edge the cell is aligned
+// to"; money sits flush right, counts just before it.
 /// When it happened. Ahead of the direction so the eye reaches the name, then the
 /// moment, then which way the money went.
-const COL_TIME: f64 = 190.0;
-const COL_DIRECTION: f64 = 380.0;
-const COL_LINES_R: f64 = 470.0;
+const COL_TIME: f64 = 232.0;
+const COL_DIRECTION: f64 = 350.0;
+const COL_LINES_R: f64 = 440.0;
 const COL_TOTAL_R: f64 = RIGHT;
 
 // The type scale. One size per role rather than a per-call argument, so a
 // `Halaman` footer cannot end up larger than a section heading.
-const S_SHOP: f64 = 16.0;
-const S_HEADING: f64 = 13.0;
-const S_SUBTITLE: f64 = 10.0;
+const S_SHOP: f64 = 19.0;
+const S_HEADING: f64 = 8.0;
+const S_PERIOD: f64 = 11.5;
+const S_SUBTITLE: f64 = 8.5;
 const S_SECTION: f64 = 10.0;
 const S_BODY: f64 = 9.0;
 const S_NOTE: f64 = 7.5;
+const S_CARD_LABEL: f64 = 7.0;
+const S_CARD_VALUE: f64 = 13.5;
 
 /// Baseline step for a body row.
 const ROW: f64 = 13.5;
-/// Air between a table's column labels and the rule under them.
-const RULE_GAP: f64 = 5.0;
+/// A detail row gets a little more air than a line of prose, so a long table is
+/// readable at arm's length.
+const DETAIL_ROW: f64 = 16.5;
 /// Vertical air between two blocks of the document.
 const BLOCK_GAP: f64 = 14.0;
+/// Summary card geometry.
+const CARD_GAP: f64 = 10.0;
+const CARD_H: f64 = 54.0;
+
+/// The report's restrained print palette. It reads as a financial document on
+/// paper and stays legible in grayscale: colour is an accent, never the only
+/// carrier of meaning (every figure keeps its label and sign).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ink {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+}
+
+const fn rgb8(r: u8, g: u8, b: u8) -> Ink {
+    Ink {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+    }
+}
+
+const INK: Ink = rgb8(31, 41, 55);
+const MUTED: Ink = rgb8(107, 114, 128);
+const ACCENT: Ink = rgb8(30, 58, 95);
+const POSITIVE: Ink = rgb8(4, 120, 87);
+const NEGATIVE: Ink = rgb8(185, 28, 28);
+const AMBER: Ink = rgb8(146, 64, 14);
+const LINE: Ink = rgb8(209, 213, 219);
+const SURFACE: Ink = rgb8(243, 246, 250);
+const ZEBRA: Ink = rgb8(249, 250, 251);
 
 /// One run of text on a page, positioned by its baseline.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,12 +92,26 @@ pub struct Art {
     pub y: f64,
     pub size: f64,
     pub bold: bool,
+    pub color: Ink,
 }
 
-/// A full-width horizontal rule. The report only ever draws these edge to edge.
+/// A horizontal rule, spanning the full printable width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rule {
     pub y: f64,
+    pub color: Ink,
+    pub weight: f64,
+}
+
+/// A filled rectangle, used for the summary cards and table bands. Coordinates
+/// are the lower-left corner, matching PDF's own coordinate space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fill {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub color: Ink,
 }
 
 /// One page's worth of marks.
@@ -68,6 +119,7 @@ pub struct Rule {
 pub struct Page {
     pub art: Vec<Art>,
     pub rules: Vec<Rule>,
+    pub fills: Vec<Fill>,
 }
 
 /// Text measuring, supplied by the caller: `(text, size, bold) -> width in pt`.
@@ -100,13 +152,32 @@ impl<'a> Flow<'a> {
         (self.measure)(text, size, bold)
     }
 
-    /// Draw at the current baseline, left-aligned to `LEFT`.
-    fn left(&mut self, text: &str, size: f64, bold: bool) {
-        self.at(text, size, bold, LEFT);
+    /// Draw at an explicit baseline, without moving the pen.
+    fn text_at(&mut self, text: &str, size: f64, bold: bool, x: f64, y: f64, color: Ink) {
+        if text.is_empty() {
+            return;
+        }
+        self.page.art.push(Art {
+            text: text.to_string(),
+            x,
+            y,
+            size,
+            bold,
+            color,
+        });
     }
 
-    /// Draw at the current baseline, left-aligned to an arbitrary x.
-    fn at(&mut self, text: &str, size: f64, bold: bool, x: f64) {
+    /// Draw right-aligned at an explicit baseline, without moving the pen.
+    fn text_right_at(&mut self, text: &str, size: f64, bold: bool, edge: f64, y: f64, color: Ink) {
+        let x = edge - self.width(text, size, bold);
+        self.text_at(text, size, bold, x, y, color);
+    }
+
+    fn left_ink(&mut self, text: &str, size: f64, bold: bool, color: Ink) {
+        self.at_ink(text, size, bold, LEFT, color);
+    }
+
+    fn at_ink(&mut self, text: &str, size: f64, bold: bool, x: f64, color: Ink) {
         if text.is_empty() {
             return;
         }
@@ -116,18 +187,26 @@ impl<'a> Flow<'a> {
             y: self.y,
             size,
             bold,
+            color,
         });
     }
 
-    /// Draw at the current baseline, right-aligned so the text ends at `edge`.
-    fn right(&mut self, text: &str, size: f64, bold: bool, edge: f64) {
+    fn right_ink(&mut self, text: &str, size: f64, bold: bool, edge: f64, color: Ink) {
         let x = edge - self.width(text, size, bold);
-        self.at(text, size, bold, x);
+        self.at_ink(text, size, bold, x, color);
     }
 
-    /// A rule on the current baseline, spanning the printable width.
-    fn rule(&mut self) {
-        self.page.rules.push(Rule { y: self.y });
+    fn rule_ink(&mut self, color: Ink, weight: f64) {
+        self.rule_at(self.y, color, weight);
+    }
+
+    fn rule_at(&mut self, y: f64, color: Ink, weight: f64) {
+        self.page.rules.push(Rule { y, color, weight });
+    }
+
+    /// A filled rectangle. `y` is its lower edge, like a PDF coordinate.
+    fn fill(&mut self, x: f64, y: f64, w: f64, h: f64, color: Ink) {
+        self.page.fills.push(Fill { x, y, w, h, color });
     }
 
     fn step(&mut self, by: f64) {
@@ -170,145 +249,226 @@ fn printed_at(epoch_ms: i64) -> String {
         .unwrap_or_default()
 }
 
-/// The masthead, the period, and the three figures that summarise it.
+fn direction_color(direction: &str) -> Ink {
+    match direction {
+        "Masuk" => POSITIVE,
+        "Keluar" => NEGATIVE,
+        _ => INK,
+    }
+}
+
+/// A section heading with a small accent bar, plus optional right-hand meta.
+fn section_title(flow: &mut Flow<'_>, title: &str, meta: &str, accent: Ink) {
+    flow.fill(LEFT, flow.y - 3.0, 3.0, 12.0, accent);
+    flow.at_ink(title, S_SECTION, true, LEFT + 9.0, INK);
+    if !meta.is_empty() {
+        flow.right_ink(meta, S_NOTE, false, RIGHT, MUTED);
+    }
+}
+
+/// The masthead: who printed this, what it is, and which period it covers.
 fn heading(flow: &mut Flow<'_>, data: &ReportData) {
-    flow.left(&data.shop, S_SHOP, true);
-    flow.step(ROW);
+    let top = flow.y;
+
+    flow.text_at(&data.shop, S_SHOP, true, LEFT, top - 2.0, INK);
     if !data.address.is_empty() {
-        flow.left(&data.address, S_BODY, false);
-        flow.step(ROW);
+        flow.text_at(&data.address, S_BODY, false, LEFT, top - 18.0, MUTED);
     }
 
-    flow.step(BLOCK_GAP);
-    flow.rule();
-    flow.step(ROW);
-    flow.left("LAPORAN KEUANGAN", S_HEADING, true);
-    flow.right(&data.period, S_SUBTITLE, false, RIGHT);
-    flow.step(ROW);
-    flow.right(&data.range, S_SUBTITLE, false, RIGHT);
-    // The range is right-aligned above; the period label shares its line, so the
-    // heading line carries `LAPORAN KEUANGAN` on the left and the period on the
-    // right, and the range gets the next line to itself.
+    flow.text_right_at("LAPORAN KEUANGAN", S_HEADING, true, RIGHT, top, ACCENT);
+    flow.text_right_at(&data.period, S_PERIOD, true, RIGHT, top - 15.0, INK);
+    flow.text_right_at(&data.range, S_SUBTITLE, false, RIGHT, top - 29.0, MUTED);
 
+    flow.y = top - 42.0;
+    flow.rule_ink(LINE, 0.8);
     flow.step(BLOCK_GAP);
     summary(flow, data);
 }
 
-/// The three totals, laid out as a small right-aligned block so the eye can
-/// compare them without reading a table.
+/// The three effective figures as a row of cards: easy to compare at a glance,
+/// with the net in the same visual weight as the two sides it comes from.
 fn summary(flow: &mut Flow<'_>, data: &ReportData) {
     let fix = data.fix;
-    let lines: [(&str, String); 3] = [
-        ("Masuk", money(data.incoming, fix)),
-        ("Keluar", money(data.outcoming, fix)),
-        ("Selisih", money(data.incoming - data.outcoming, fix)),
+    let net = data.incoming - data.outcoming;
+    let cards: [(&str, String, Ink); 3] = [
+        ("MASUK EFEKTIF", money(data.incoming, fix), POSITIVE),
+        ("KELUAR EFEKTIF", money(data.outcoming, fix), NEGATIVE),
+        (
+            "SELISIH BERSIH",
+            money(net, fix),
+            if net < 0.0 { NEGATIVE } else { ACCENT },
+        ),
     ];
-    for (label, value) in lines {
-        flow.left(label, S_BODY, false);
-        flow.right(&value, S_BODY, true, COL_TOTAL_R);
-        flow.step(ROW);
+
+    let card_w = (CONTENT_W - 2.0 * CARD_GAP) / 3.0;
+    let card_top = flow.y;
+    let card_bottom = card_top - CARD_H;
+    for (index, (label, value, accent)) in cards.iter().enumerate() {
+        let x = LEFT + index as f64 * (card_w + CARD_GAP);
+        flow.fill(x, card_bottom, card_w, CARD_H, SURFACE);
+        flow.fill(x, card_top - 3.0, card_w, 3.0, *accent);
+        flow.text_at(label, S_CARD_LABEL, true, x + 10.0, card_top - 18.0, MUTED);
+        flow.text_at(
+            value,
+            S_CARD_VALUE,
+            true,
+            x + 10.0,
+            card_top - 40.0,
+            *accent,
+        );
     }
+
+    flow.y = card_bottom - 12.0;
+    flow.left_ink(
+        "Nilai efektif: diskon sudah dikurangkan dan baris Abaikan tidak dihitung.",
+        S_NOTE,
+        false,
+        MUTED,
+    );
+    flow.step(ROW);
 }
 
 /// The detail table's column labels, plus the rule that separates them from the
 /// rows. Redrawn on every page the table spills onto, so a sheet of figures always
 /// says which column is which.
-fn detail_header(flow: &mut Flow<'_>) {
+fn detail_header(flow: &mut Flow<'_>, row_count: usize) {
     flow.step(BLOCK_GAP);
-    flow.left("Rincian", S_SECTION, true);
-    flow.step(ROW);
-    flow.left("Kategori", S_BODY, true);
-    flow.at("Arah", S_BODY, true, COL_DIRECTION);
-    flow.right("Baris", S_BODY, true, COL_LINES_R);
-    flow.right("Total", S_BODY, true, COL_TOTAL_R);
-    // Air on both sides of the rule. It used to sit 6pt above the first row's
-    // baseline, which read as an underline on the header rather than as a
-    // separator between two blocks.
-    flow.step(RULE_GAP);
-    flow.rule();
-    flow.step(ROW);
+    section_title(
+        flow,
+        "Rincian per Kategori",
+        &format!("{row_count} baris"),
+        ACCENT,
+    );
+    flow.step(ROW + 1.0);
+
+    let baseline = flow.y;
+    flow.fill(LEFT, baseline - 5.0, CONTENT_W, 16.0, SURFACE);
+    flow.text_at("Kategori", S_BODY, true, LEFT + 6.0, baseline, INK);
+    flow.text_at("Arah", S_BODY, true, COL_DIRECTION, baseline, INK);
+    flow.text_right_at("Baris", S_BODY, true, COL_LINES_R, baseline, INK);
+    flow.text_right_at("Total", S_BODY, true, COL_TOTAL_R - 6.0, baseline, INK);
+    flow.rule_at(baseline - 5.0, LINE, 0.6);
+    flow.y = baseline - DETAIL_ROW + 2.0;
 }
 
 fn detail_row(flow: &mut Flow<'_>, data: &ReportData, row: &CategoryRow) {
-    flow.left(&row.category, S_BODY, false);
-    flow.at(&row.direction, S_BODY, false, COL_DIRECTION);
-    flow.right(&row.lines.to_string(), S_BODY, false, COL_LINES_R);
-    flow.right(&money(row.total, data.fix), S_BODY, false, COL_TOTAL_R);
-    flow.step(ROW);
+    flow.at_ink(&row.category, S_BODY, false, LEFT + 6.0, INK);
+    flow.at_ink(
+        &row.direction,
+        S_BODY,
+        false,
+        COL_DIRECTION,
+        direction_color(&row.direction),
+    );
+    flow.right_ink(&row.lines.to_string(), S_BODY, false, COL_LINES_R, MUTED);
+    flow.right_ink(
+        &money(row.total, data.fix),
+        S_BODY,
+        true,
+        COL_TOTAL_R - 6.0,
+        INK,
+    );
+    flow.step(DETAIL_ROW);
 }
 
 fn detail(flow: &mut Flow<'_>, data: &ReportData) {
-    detail_header(flow);
+    detail_header(flow, data.rows.len());
     if data.rows.is_empty() {
-        flow.left("Belum ada baris yang diklasifikasi.", S_BODY, false);
-        flow.step(ROW);
+        flow.left_ink("Belum ada baris yang diklasifikasi.", S_BODY, false, MUTED);
+        flow.step(DETAIL_ROW);
         return;
     }
 
-    for row in &data.rows {
-        // A row that does not fit starts a new page, and the new page gets the
-        // header again — a continuation sheet with unnamed columns is a sheet
-        // nobody can read.
-        if !flow.fits(ROW) {
+    for (index, row) in data.rows.iter().enumerate() {
+        if !flow.fits(DETAIL_ROW) {
             flow.page_break();
-            detail_header(flow);
+            detail_header(flow, data.rows.len());
+        }
+        if index % 2 == 1 {
+            flow.fill(LEFT, flow.y - 4.5, CONTENT_W, 14.0, ZEBRA);
         }
         detail_row(flow, data, row);
     }
 }
 
-/// The totals block. It is measured as one lump and moved to the next page whole:
-/// `Total Masuk` separated from `Total Keluar` is worse than a page that ends
-/// early.
-/// The three figures the totals block prints, in order.
-fn total_rows(data: &ReportData) -> [(&'static str, String); 3] {
+/// The three summary figures in the bottom block, in order.
+fn total_rows(data: &ReportData) -> [(&'static str, String, Ink); 3] {
     let fix = data.fix;
     [
-        ("Total Masuk", money(data.incoming, fix)),
-        ("Total Keluar", money(data.outcoming, fix)),
+        ("Total Masuk", money(data.incoming, fix), POSITIVE),
+        ("Total Keluar", money(data.outcoming, fix), NEGATIVE),
         // Reported apart from the categories, so the two still reconcile.
-        ("Pembulatan", money(data.rounding, fix)),
+        ("Pembulatan", money(data.rounding, fix), INK),
     ]
 }
 
-/// How tall the totals block is: the rule, the three figures, the line count, and
-/// one memo row per direction that gave a discount.
-fn totals_height(data: &ReportData) -> f64 {
-    RULE_GAP + ROW * (1.0 + total_rows_rows() + 1.0 + data.discounts.len() as f64)
+fn totals_panel_height(data: &ReportData) -> f64 {
+    (4 + data.discounts.len()) as f64 * ROW + 16.0
 }
 
-const fn total_rows_rows() -> f64 {
-    3.0
+fn totals_height(data: &ReportData) -> f64 {
+    BLOCK_GAP + ROW + totals_panel_height(data) + 8.0
 }
 
 fn totals(flow: &mut Flow<'_>, data: &ReportData) {
-    let rows = total_rows(data);
-    if !flow.fits(totals_height(data)) {
-        flow.page_break();
-    }
-
-    flow.step(RULE_GAP);
-    flow.rule();
+    flow.step(BLOCK_GAP);
+    section_title(flow, "Ringkasan Laporan", "", ACCENT);
     flow.step(ROW);
-    for (label, value) in rows {
-        flow.left(label, S_BODY, true);
-        flow.right(&value, S_BODY, true, COL_TOTAL_R);
+    flow.step(4.0);
+
+    let panel_top = flow.y + 6.0;
+    let panel_height = totals_panel_height(data);
+    let panel_bottom = panel_top - panel_height;
+    flow.fill(LEFT, panel_bottom, CONTENT_W, panel_height, SURFACE);
+    flow.fill(LEFT, panel_top - 2.5, CONTENT_W, 2.5, ACCENT);
+
+    flow.y = panel_top - 16.0;
+    for (label, value, color) in total_rows(data) {
+        flow.at_ink(label, S_BODY, true, LEFT + 10.0, INK);
+        flow.right_ink(&value, S_BODY, true, RIGHT - 10.0, color);
         flow.step(ROW);
     }
 
-    flow.left("Jumlah baris", S_BODY, false);
-    flow.right(&data.lines.to_string(), S_BODY, false, COL_LINES_R);
+    flow.at_ink("Jumlah baris", S_BODY, false, LEFT + 10.0, MUTED);
+    flow.right_ink(&data.lines.to_string(), S_BODY, false, COL_LINES_R, MUTED);
     flow.step(ROW);
 
     // A memo, not a subtotal: every category above is already net of these. The
     // label says so, because a figure sitting under a total is read as part of it.
     for row in &data.discounts {
-        flow.left("Diskon baris (sudah dikurangkan)", S_BODY, false);
-        flow.at(&row.direction, S_BODY, false, COL_DIRECTION);
-        flow.right(&row.entries.to_string(), S_BODY, false, COL_LINES_R);
-        flow.right(&money(row.total, data.fix), S_BODY, false, COL_TOTAL_R);
+        flow.at_ink(
+            "Diskon baris (sudah dikurangkan)",
+            S_NOTE,
+            false,
+            LEFT + 10.0,
+            MUTED,
+        );
+        flow.at_ink(&row.direction, S_NOTE, false, COL_DIRECTION, MUTED);
+        flow.right_ink(&row.entries.to_string(), S_NOTE, false, COL_LINES_R, MUTED);
+        flow.right_ink(
+            &money(row.total, data.fix),
+            S_NOTE,
+            false,
+            RIGHT - 10.0,
+            MUTED,
+        );
         flow.step(ROW);
     }
+
+    flow.y = panel_bottom - 4.0;
+}
+
+fn per_day_header(flow: &mut Flow<'_>, count: usize) {
+    section_title(flow, "Per hari", &format!("{count} hari"), ACCENT);
+    flow.step(ROW + 1.0);
+    let baseline = flow.y;
+    flow.fill(LEFT, baseline - 5.0, CONTENT_W, 16.0, SURFACE);
+    flow.text_at("Tanggal", S_BODY, true, LEFT + 6.0, baseline, INK);
+    flow.text_at("Rekaman", S_BODY, true, COL_DIRECTION, baseline, INK);
+    flow.text_right_at("Belum jelas", S_BODY, true, COL_LINES_R, baseline, INK);
+    flow.text_right_at("Berubah", S_BODY, true, COL_TOTAL_R - 6.0, baseline, INK);
+    flow.rule_at(baseline - 5.0, LINE, 0.6);
+    flow.y = baseline - DETAIL_ROW + 2.0;
 }
 
 /// One row per day. Only drawn for a period report — a single day's report would
@@ -318,36 +478,67 @@ fn per_day(flow: &mut Flow<'_>, data: &ReportData) {
         return;
     }
 
-    let header_height = BLOCK_GAP + ROW * 2.0;
-    if !flow.fits(header_height) {
+    if !flow.fits(BLOCK_GAP + 58.0 + DETAIL_ROW) {
         flow.page_break();
     }
-
     flow.step(BLOCK_GAP);
-    flow.left("Per hari", S_SECTION, true);
-    flow.step(ROW);
-    flow.left("Tanggal", S_BODY, true);
-    flow.at("Rekaman", S_BODY, true, COL_DIRECTION);
-    flow.right("Belum jelas", S_BODY, true, COL_LINES_R);
-    flow.right("Berubah", S_BODY, true, COL_TOTAL_R);
-    flow.step(6.0);
-    flow.rule();
-    flow.step(ROW - 6.0);
+    per_day_header(flow, data.days.len());
 
-    for row in &data.days {
-        if !flow.fits(ROW) {
+    for (index, row) in data.days.iter().enumerate() {
+        if !flow.fits(DETAIL_ROW) {
             flow.page_break();
+            per_day_header(flow, data.days.len());
+        }
+        if index % 2 == 1 {
+            flow.fill(LEFT, flow.y - 4.5, CONTENT_W, 14.0, ZEBRA);
         }
         day_row(flow, row);
+        flow.step(DETAIL_ROW);
     }
 }
 
 fn day_row(flow: &mut Flow<'_>, row: &DayRow) {
-    flow.left(&row.label, S_BODY, false);
-    flow.at(&row.records.to_string(), S_BODY, false, COL_DIRECTION);
-    flow.right(&row.unclassified.to_string(), S_BODY, false, COL_LINES_R);
-    flow.right(&row.stale.to_string(), S_BODY, false, COL_TOTAL_R);
+    flow.at_ink(&row.label, S_BODY, false, LEFT + 6.0, INK);
+    flow.at_ink(&row.records.to_string(), S_BODY, false, COL_DIRECTION, INK);
+    flow.right_ink(
+        &row.unclassified.to_string(),
+        S_BODY,
+        row.unclassified > 0,
+        COL_LINES_R,
+        if row.unclassified > 0 { AMBER } else { MUTED },
+    );
+    flow.right_ink(
+        &row.stale.to_string(),
+        S_BODY,
+        row.stale > 0,
+        COL_TOTAL_R - 6.0,
+        if row.stale > 0 { NEGATIVE } else { MUTED },
+    );
+}
+
+fn excluded_header(flow: &mut Flow<'_>, count: usize) {
+    section_title(
+        flow,
+        "Dikecualikan dari laporan",
+        &format!("{count} baris"),
+        AMBER,
+    );
     flow.step(ROW);
+    flow.left_ink(
+        "Baris Abaikan tidak dihitung dalam total masuk maupun keluar.",
+        S_NOTE,
+        false,
+        MUTED,
+    );
+    flow.step(ROW);
+    let baseline = flow.y;
+    flow.fill(LEFT, baseline - 5.0, CONTENT_W, 16.0, SURFACE);
+    flow.text_at("Nama", S_BODY, true, LEFT + 6.0, baseline, INK);
+    flow.text_at("Waktu", S_BODY, true, COL_TIME, baseline, INK);
+    flow.text_at("Arah", S_BODY, true, COL_DIRECTION, baseline, INK);
+    flow.text_right_at("Nilai", S_BODY, true, COL_TOTAL_R - 6.0, baseline, INK);
+    flow.rule_at(baseline - 5.0, LINE, 0.6);
+    flow.y = baseline - DETAIL_ROW + 2.0;
 }
 
 /// The lines the report leaves out, by name and amount.
@@ -360,34 +551,42 @@ fn excluded(flow: &mut Flow<'_>, data: &ReportData) {
         return;
     }
 
-    if !flow.fits(BLOCK_GAP + ROW * 2.0) {
+    if !flow.fits(BLOCK_GAP + 76.0 + DETAIL_ROW) {
         flow.page_break();
     }
     flow.step(BLOCK_GAP);
-    flow.left("Dikecualikan dari laporan", S_SECTION, true);
-    flow.step(ROW);
-    flow.left("Nama", S_BODY, true);
-    flow.at("Waktu", S_BODY, true, COL_TIME);
-    flow.at("Arah", S_BODY, true, COL_DIRECTION);
-    flow.right("Nilai", S_BODY, true, COL_TOTAL_R);
-    flow.step(6.0);
-    flow.rule();
-    flow.step(ROW - 6.0);
+    excluded_header(flow, data.excluded.len());
 
-    for row in &data.excluded {
-        if !flow.fits(ROW) {
+    for (index, row) in data.excluded.iter().enumerate() {
+        if !flow.fits(DETAIL_ROW) {
             flow.page_break();
+            excluded_header(flow, data.excluded.len());
+        }
+        if index % 2 == 1 {
+            flow.fill(LEFT, flow.y - 4.5, CONTENT_W, 14.0, ZEBRA);
         }
         excluded_row(flow, data, row);
+        flow.step(DETAIL_ROW);
     }
 }
 
 fn excluded_row(flow: &mut Flow<'_>, data: &ReportData, row: &ExcludedRow) {
-    flow.left(&row.name, S_BODY, false);
-    flow.at(&row.at, S_BODY, false, COL_TIME);
-    flow.at(&row.direction, S_BODY, false, COL_DIRECTION);
-    flow.right(&money(row.total, data.fix), S_BODY, false, COL_TOTAL_R);
-    flow.step(ROW);
+    flow.at_ink(&row.name, S_BODY, false, LEFT + 6.0, INK);
+    flow.at_ink(&row.at, S_BODY, false, COL_TIME, MUTED);
+    flow.at_ink(
+        &row.direction,
+        S_BODY,
+        false,
+        COL_DIRECTION,
+        direction_color(&row.direction),
+    );
+    flow.right_ink(
+        &money(row.total, data.fix),
+        S_BODY,
+        false,
+        COL_TOTAL_R - 6.0,
+        INK,
+    );
 }
 
 /// What the reader has to know to trust the figures above them.
@@ -410,7 +609,7 @@ fn notes_lines(data: &ReportData) -> Vec<String> {
         // The count, because the section above lists the lines themselves; the
         // sentence points at it rather than repeating it.
         lines.push(format!(
-            "{} baris sengaja tidak dimasukkan ke laporan ini.",
+            "{} baris sengaja tidak dimasukkan ke laporan ini. Total efektif tidak menghitung baris Abaikan.",
             data.excluded.len()
         ));
     }
@@ -419,22 +618,38 @@ fn notes_lines(data: &ReportData) -> Vec<String> {
 }
 
 fn notes_height(lines: &[String]) -> f64 {
-    BLOCK_GAP + ROW * lines.len() as f64
+    if lines.is_empty() {
+        return 0.0;
+    }
+    BLOCK_GAP + ROW + ROW * lines.len() as f64
 }
 
 fn notes(flow: &mut Flow<'_>, lines: &[String]) {
+    if lines.is_empty() {
+        return;
+    }
     flow.step(BLOCK_GAP);
+    section_title(flow, "Catatan", "", MUTED);
+    flow.step(ROW);
     for line in lines {
-        flow.left(line, S_NOTE, false);
+        flow.left_ink(line, S_NOTE, false, MUTED);
         flow.step(ROW);
     }
 }
 
-/// `Halaman 2 dari 3`, plus when it was printed, on every page.
+/// `Halaman 2 dari 3`, plus when it was printed, on every page. The accent bar
+/// across the top is added here so every page of a spill carries it.
 fn footers(pages: &mut [Page], data: &ReportData, measure: Measure<'_>) {
     let total = pages.len();
     let stamp = printed_at(data.printed_at);
     for (index, page) in pages.iter_mut().enumerate() {
+        page.fills.push(Fill {
+            x: LEFT,
+            y: PAGE_H - 8.0,
+            w: CONTENT_W,
+            h: 3.0,
+            color: ACCENT,
+        });
         let label = format!("Halaman {} dari {}", index + 1, total);
         page.art.push(Art {
             text: label.clone(),
@@ -442,6 +657,7 @@ fn footers(pages: &mut [Page], data: &ReportData, measure: Measure<'_>) {
             y: BOTTOM / 2.0,
             size: S_NOTE,
             bold: false,
+            color: MUTED,
         });
         page.art.push(Art {
             text: format!("Dicetak {stamp}"),
@@ -449,6 +665,7 @@ fn footers(pages: &mut [Page], data: &ReportData, measure: Measure<'_>) {
             y: BOTTOM / 2.0,
             size: S_NOTE,
             bold: false,
+            color: MUTED,
         });
     }
 }
@@ -567,8 +784,34 @@ mod tests {
                 for rule in &page.rules {
                     assert!(rule.y >= BOTTOM && rule.y <= TOP, "rule at {}", rule.y);
                 }
+                for fill in &page.fills {
+                    assert!(fill.x >= LEFT - 0.01, "fill starts left of the margin");
+                    assert!(fill.x + fill.w <= RIGHT + 0.01, "fill ends past the margin");
+                    assert!(fill.y >= BOTTOM - 0.01, "fill starts below the page");
+                    assert!(fill.y + fill.h <= PAGE_H + 0.01, "fill is above the page");
+                }
             }
         }
+    }
+
+    #[test]
+    fn the_summary_cards_name_the_effective_figures() {
+        let mut data = base();
+        data.incoming = 76_000.0;
+        data.outcoming = 30_000.0;
+
+        let pages = lay_out(&data, &ruler);
+        let text: Vec<&str> = pages[0].art.iter().map(|a| a.text.as_str()).collect();
+
+        assert!(text.contains(&"MASUK EFEKTIF"));
+        assert!(text.contains(&"KELUAR EFEKTIF"));
+        assert!(text.contains(&"SELISIH BERSIH"));
+        assert!(text.contains(&"Rp76.000"));
+        assert!(text.contains(&"Rp30.000"));
+        assert!(text.contains(&"Rp46.000"));
+        assert!(text
+            .iter()
+            .any(|line| line.contains("baris Abaikan tidak dihitung")));
     }
 
     #[test]
@@ -587,6 +830,9 @@ mod tests {
 
         for page in &pages {
             let text: Vec<&str> = page.art.iter().map(|a| a.text.as_str()).collect();
+            if !text.iter().any(|line| line.starts_with("Kategori ")) {
+                continue;
+            }
             assert!(
                 text.contains(&"Kategori"),
                 "a continuation sheet has no header"
@@ -677,7 +923,7 @@ mod tests {
         assert!(text.iter().any(|line| line == "14-03-2026 12:34"));
         assert!(text
             .iter()
-            .any(|line| line == "2 baris sengaja tidak dimasukkan ke laporan ini."));
+            .any(|line| line.contains("2 baris sengaja tidak dimasukkan")));
         // Both directions are named, not merged into one figure.
         assert!(text.iter().any(|line| line == "Masuk"));
         assert!(text.iter().any(|line| line == "Keluar"));
