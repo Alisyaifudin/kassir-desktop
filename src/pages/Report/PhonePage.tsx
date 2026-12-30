@@ -9,6 +9,7 @@ import {
   FileText,
   Info,
   ListChecks,
+  Sparkles,
   Tags,
 } from "lucide-react";
 import { useDelayedFlag, useMutation } from "~/components/Loader";
@@ -37,6 +38,7 @@ import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { pageData, reportSources, startDay, type ReportSnapshot } from "./data";
 import { PhoneClassifier } from "./PhoneDetail";
 import { usePeriod } from "./use-period";
+import { useAutoClassify } from "./use-auto-classify";
 import { renderReportPdf } from "./use-pdf";
 import { usePhoneReportPdf } from "./phone-pdf";
 import { useReportData } from "./use-report-data";
@@ -241,7 +243,29 @@ function PhoneReportHeader({
           </Link>
         </Button>
       </div>
+
+      <PhoneAutoClassify time={time} />
     </div>
+  );
+}
+
+/**
+ * Re-runs `Buat laporan`'s seed for this day: fills the goods lines that arrived
+ * after the report was opened, without overwriting what the operator chose.
+ */
+function PhoneAutoClassify({ time }: { time: number }) {
+  const { pending, run } = useAutoClassify(time);
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="min-h-11 w-full gap-1.5"
+      disabled={pending}
+      onClick={() => void run()}
+    >
+      <Sparkles className="size-4" />
+      {pending ? "Mengklasifikasi…" : "Klasifikasi otomatis"}
+    </Button>
   );
 }
 

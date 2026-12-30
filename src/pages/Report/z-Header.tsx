@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Tags } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, Tags } from "lucide-react";
 import { Calendar } from "~/components/Calendar";
 import { useDelayedFlag } from "~/components/Loader";
 import { Button } from "~/components/ui/button";
@@ -8,6 +8,7 @@ import { Link } from "~/services/route/react";
 import { labelOf, rangeOf, step } from "~/services/report/period";
 import { pageData } from "./data";
 import { usePeriod } from "./use-period";
+import { useAutoClassify } from "./use-auto-classify";
 import { useView, type ReportView } from "./use-view";
 
 /**
@@ -81,6 +82,7 @@ export function Header() {
 
       <div className="flex items-center gap-1.5">
         <Counter />
+        <AutoClassify time={time} />
         {/* A step *out* of this screen, so `push`: Back must return to the day the
             operator was classifying, not walk the categories. */}
         <Button variant="outline" className="h-10 gap-1.5 px-3" asChild>
@@ -91,6 +93,26 @@ export function Header() {
         </Button>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Re-runs `Buat laporan`'s seed for this day: fills the goods lines that arrived
+ * after the report was opened, without overwriting what the operator chose.
+ */
+function AutoClassify({ time }: { time: number }) {
+  const { pending, run } = useAutoClassify(time);
+  return (
+    <Button
+      variant="outline"
+      className="h-10 gap-1.5 px-3"
+      disabled={pending}
+      title="Isi kategori bawaan untuk baris barang yang belum jelas pada hari ini"
+      onClick={() => void run()}
+    >
+      <Sparkles className="size-4" />
+      {pending ? "Mengklasifikasi…" : "Klasifikasi otomatis"}
+    </Button>
   );
 }
 

@@ -29,6 +29,22 @@ beforeEach(async () => {
 });
 
 describe("phone report transitions", () => {
+  test("Klasifikasi otomatis re-runs the day's report seed", async () => {
+    render(
+      <MemoryRouter initialEntries={["/report"]}>
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const button = await screen.findByRole("button", { name: "Klasifikasi otomatis" });
+    expect(await screen.findByText(/baris belum jelas/)).toBeTruthy();
+    fireEvent.click(button);
+
+    await waitFor(() => expect(screen.getByText("Semua baris sudah jelas")).toBeTruthy());
+  });
+
   test("period tabs are visible, keep Minggu active, and switch period", async () => {
     render(
       <MemoryRouter initialEntries={["/report?view=laporan&period=week"]}>

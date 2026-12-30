@@ -59,6 +59,12 @@ function renderHeader(progress: DayProgress) {
 }
 
 describe("the day counter", () => {
+  test("offers Klasifikasi otomatis in the header", async () => {
+    renderHeader({ records: 1, lines: 5, unclassified: 3, stale: 0 });
+
+    await screen.findByRole("button", { name: "Klasifikasi otomatis" });
+  });
+
   test("says everything is clear only when nothing is unclassified or stale", async () => {
     renderHeader({ records: 1, lines: 5, unclassified: 0, stale: 0 });
 

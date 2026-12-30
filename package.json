@@ -1,7 +1,7 @@
 {
   "name": "kassir",
   "private": true,
-  "version": "8.18.77",
+  "version": "8.18.78",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,6 +21,7 @@
     "lint:fix": "eslint . --fix",
     "audit:loop": "bun scripts/audit-loop/index.ts",
     "audit:once": "bun scripts/audit-loop/index.ts --dry-run --max-iterations 1000",
+    "data:convert": "bun scripts/convert-server-data.ts",
     "eval:search": "bun src/lib/search/eval/run.ts"
   },
   "dependencies": {
