@@ -13,7 +13,7 @@ function setup() {
   const recordLayer = RecordLive.pipe(Layer.provide(Layer.mergeAll(base, productLayer)));
 
   db.exec(`
-    INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+    INSERT INTO methods (method_id, method_internal_name, method_kind, method_updated_at)
       VALUES ('cash', 'Tunai', 'cash', 1);
     INSERT INTO records (
       record_id, record_created_at, record_paid_at, record_rounding, record_credit_at,

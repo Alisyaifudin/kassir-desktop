@@ -22,7 +22,7 @@ const TO = today.add(Temporal.Duration.from({ days: 1 })).epochMilliseconds;
 function setup() {
   const { db, layer } = makeTestDatabase();
   db.exec(`
-    INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+    INSERT INTO methods (method_id, method_internal_name, method_kind, method_updated_at)
       VALUES ('cash', 'Tunai', 'cash', 1), ('qris', 'QRIS', 'qris', 1);
 
     -- today, paid sale

@@ -132,7 +132,11 @@ function MethodContent({
 }
 
 function MethodCard({ method, defVal }: { method: NamedMethod; defVal?: string }) {
-  const { handleSubmit, error, loading, name } = useRename(method.id, method.name);
+  const { handleSubmit, error, loading, dirty, internal, publicName } = useRename(
+    method.id,
+    method.internalName,
+    method.publicName,
+  );
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { error: deleteError, pending, mutate } = useMutation(service.method.delete.byId);
   const isDefault = method.id === defVal;
@@ -146,39 +150,44 @@ function MethodCard({ method, defVal }: { method: NamedMethod; defVal?: string }
   return (
     <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3">
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        <div className="flex items-end gap-2">
-          <PhoneField label="Nama metode" className="min-w-0 flex-1">
-            <Input
-              name="name"
-              value={name.value}
-              onChange={(event) => name.set(event.currentTarget.value)}
-              aria-label={`Nama metode ${method.name}`}
-              className="h-11 w-full min-w-0"
-            />
-          </PhoneField>
-          <Spinner when={loading} />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-11 shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            aria-label={`Hapus ${method.name}`}
-            title="Hapus"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="size-4" />
-          </Button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isDefault ? (
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                Bawaan
+              </span>
+            ) : null}
+            <span className="text-xs text-muted-foreground">{METHOD_NAMES[method.kind]}</span>
+          </div>
+          {dirty ? (
+            <Button type="submit" size="sm" className="h-11" disabled={loading}>
+              Simpan
+              <Spinner when={loading} className="size-4" />
+            </Button>
+          ) : (
+            <Spinner when={loading} />
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isDefault ? (
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-              Bawaan
-            </span>
-          ) : null}
-          <span className="text-xs text-muted-foreground">
-            {METHOD_NAMES[method.kind]} · ditampilkan di pembayaran
-          </span>
-        </div>
+        <PhoneField label="Nama internal" className="min-w-0">
+          <Input
+            name="internalName"
+            value={internal.value}
+            onChange={(event) => internal.set(event.currentTarget.value)}
+            aria-label={`Nama internal ${method.internalName}`}
+            placeholder="mis. BNI"
+            className="h-11 w-full min-w-0"
+          />
+        </PhoneField>
+        <PhoneField label="Nama publik" className="min-w-0">
+          <Input
+            name="publicName"
+            value={publicName.value}
+            onChange={(event) => publicName.set(event.currentTarget.value)}
+            aria-label={`Nama publik ${method.internalName}`}
+            placeholder="mis. BNI"
+            className="h-11 w-full min-w-0"
+          />
+        </PhoneField>
         <TextError>{error}</TextError>
       </form>
 
@@ -189,11 +198,24 @@ function MethodCard({ method, defVal }: { method: NamedMethod; defVal?: string }
             Tampil pertama saat pembayaran
           </span>
         </div>
-        <PhoneSwitch
-          checked={isDefault}
-          onCheckedChange={() => handleDefault()}
-          label={`Jadikan ${method.name} metode bawaan`}
-        />
+        <div className="flex shrink-0 items-center gap-1">
+          <PhoneSwitch
+            checked={isDefault}
+            onCheckedChange={() => handleDefault()}
+            label={`Jadikan ${method.internalName} metode bawaan`}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-11 shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label={`Hapus ${method.internalName}`}
+            title="Hapus"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </div>
       </div>
 
       <PhoneSheet
@@ -203,9 +225,15 @@ function MethodCard({ method, defVal }: { method: NamedMethod; defVal?: string }
           setDeleteOpen(open);
         }}
         title="Hapus metode?"
-        description={`Metode ${method.name} akan dihapus dari daftar pembayaran.`}
-        footer={
-          <div className="flex gap-2">
+        description={`Metode ${method.internalName} akan dihapus dari daftar pembayaran.`}
+      >
+        <div className="flex flex-col gap-2">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Metode <span className="font-medium text-foreground">{method.internalName}</span> akan
+            dihapus dari daftar pembayaran.
+          </p>
+          <TextError>{deleteError?.message}</TextError>
+          <div className="flex gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -226,14 +254,6 @@ function MethodCard({ method, defVal }: { method: NamedMethod; defVal?: string }
               <Spinner when={pending} />
             </Button>
           </div>
-        }
-      >
-        <div className="flex flex-col gap-2">
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Metode <span className="font-medium text-foreground">{method.name}</span> akan dihapus
-            dari daftar pembayaran.
-          </p>
-          <TextError>{deleteError?.message}</TextError>
         </div>
       </PhoneSheet>
     </div>
@@ -249,8 +269,10 @@ function AddMethodSheet({
   onOpenChange: (open: boolean) => void;
   kind: DefaultableKind;
 }) {
-  const { handleSubmit, error, loading, name } = useNew(() => onOpenChange(false));
-  const empty = name.value.trim() === "";
+  const { handleSubmit, error, loading, internal, publicName } = useNew(
+    () => onOpenChange(false),
+  );
+  const empty = internal.value.trim() === "";
 
   return (
     <PhoneSheet
@@ -285,13 +307,23 @@ function AddMethodSheet({
       }
     >
       <form id="phone-method-add" onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <PhoneField label="Nama" htmlFor="phone-method-name" error={error ?? undefined}>
+        <PhoneField label="Nama internal" htmlFor="phone-method-internal" error={error ?? undefined}>
           <Input
-            id="phone-method-name"
-            name="name"
-            placeholder="mis. Transfer Bank"
-            value={name.value}
-            onChange={(event) => name.set(event.currentTarget.value)}
+            id="phone-method-internal"
+            name="internalName"
+            placeholder="mis. BNI"
+            value={internal.value}
+            onChange={(event) => internal.set(event.currentTarget.value)}
+            className="h-11 w-full min-w-0"
+          />
+        </PhoneField>
+        <PhoneField label="Nama publik" htmlFor="phone-method-public">
+          <Input
+            id="phone-method-public"
+            name="publicName"
+            placeholder="Kosongkan bila sama dengan nama internal"
+            value={publicName.value}
+            onChange={(event) => publicName.set(event.currentTarget.value)}
             className="h-11 w-full min-w-0"
           />
         </PhoneField>

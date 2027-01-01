@@ -18,7 +18,7 @@ const NAME_COLUMN: Record<string, string> = {
   pocket: "pocket_name",
   customer: "customer_name",
   supplier: "supplier_name",
-  method: "method_name",
+  method: "method_internal_name",
   social: "social_name",
   extra: "extra_name",
   product: "product_name",

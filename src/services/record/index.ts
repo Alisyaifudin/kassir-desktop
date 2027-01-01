@@ -125,7 +125,10 @@ export type RecordMethod = {
   id: string;
   methodId: string;
   pay: number;
+  /** Snapshot of the method's internal name, used by the ledger and detail. */
   name: string | null;
+  /** Snapshot of the method's public name, used by the receipt. */
+  publicName: string | null;
   kind: MethodKind;
 };
 

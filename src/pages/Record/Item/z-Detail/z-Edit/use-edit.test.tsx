@@ -31,7 +31,7 @@ offerServiceStub({
 const { useSaveEdit } = await import("./use-edit");
 
 function method(methodId: string, pay: number): RecordMethod {
-  return { id: `rm-${methodId}`, methodId, pay, name: null, kind: "cash" };
+  return { id: `rm-${methodId}`, methodId, pay, name: null, publicName: null, kind: "cash" };
 }
 
 function recordFixture(methods: RecordMethod[]): RecordFull {

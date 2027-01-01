@@ -16,9 +16,9 @@ const calls: string[] = [];
 
 const catalog: MethodCatalog = {
   methods: [
-    { id: "1000", name: null, kind: "cash", deletedAt: null },
-    { id: "1003", name: null, kind: "qris", deletedAt: null },
-    { id: "2000", name: "Mandiri", kind: "transfer", deletedAt: null },
+    { id: "1000", internalName: null, publicName: null, kind: "cash", deletedAt: null },
+    { id: "1003", internalName: null, publicName: null, kind: "qris", deletedAt: null },
+    { id: "2000", internalName: "Mandiri", publicName: "Mandiri", kind: "transfer", deletedAt: null },
   ],
   defaults: { transfer: "2000" },
 };
@@ -42,11 +42,11 @@ offerServiceStub({
 const { Money } = await import("./z-Money");
 
 function cash(pay: number): RecordMethod {
-  return { id: "rm-cash", methodId: "1000", pay, name: null, kind: "cash" };
+  return { id: "rm-cash", methodId: "1000", pay, name: null, publicName: null, kind: "cash" };
 }
 
 function mandiri(pay: number): RecordMethod {
-  return { id: "rm-mandiri", methodId: "2000", pay, name: "Mandiri", kind: "transfer" };
+  return { id: "rm-mandiri", methodId: "2000", pay, name: "Mandiri", publicName: "Mandiri", kind: "transfer" };
 }
 
 function recordFixture(overrides: Partial<RecordFull> = {}): RecordFull {
@@ -112,7 +112,7 @@ describe("Money", () => {
     expect(figure("Pembulatan")).toBe("Rp500");
     expect(figure("Total Keseluruhan")).toBe("Rp40.000");
     expect(figure("Tunai")).toBe("Rp20.000");
-    expect(figure("Mandiri")).toBe("Rp25.000");
+    expect(figure("Transfer Mandiri")).toBe("Rp25.000");
     expect(figure("Total Pembayaran")).toBe("Rp45.000");
     expect(figure("Kembalian")).toBe("Rp5.000");
   });

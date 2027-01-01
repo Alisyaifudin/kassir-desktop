@@ -28,7 +28,7 @@ import {
 } from "./method-filter";
 
 const method = (id: string, name: string | null, kind: string): Method =>
-  ({ id, name, kind, deletedAt: null }) as unknown as Method;
+  ({ id, internalName: name, publicName: name, kind, deletedAt: null }) as unknown as Method;
 
 const catalog: Method[] = [
   method("1000", null, "cash"),

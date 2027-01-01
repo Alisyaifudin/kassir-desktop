@@ -31,7 +31,7 @@ function record(overrides: Partial<RecordFull> = {}): RecordFull {
     total: 30_000,
     grandTotal: 30_000,
     change: 0,
-    methods: [{ id: "m1", methodId: "cash", pay: 30_000, name: "Tunai", kind: "cash" }],
+    methods: [{ id: "m1", methodId: "cash", pay: 30_000, name: "Tunai", publicName: "Tunai", kind: "cash" }],
     updatedAt: 200,
     syncAt: null,
     deletedAt: null,

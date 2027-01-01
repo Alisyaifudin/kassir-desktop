@@ -438,5 +438,11 @@ pub fn generate_migration() -> Vec<Migration> {
             sql: include_str!("../../src/database/61-70/migration-68.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 69,
+            description: "split_method_names",
+            sql: include_str!("../../src/database/61-70/migration-69.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }

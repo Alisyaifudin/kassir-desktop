@@ -23,6 +23,7 @@ function record(overrides: Partial<RecordFull> = {}): RecordFull {
     change: 5_500,
     fix: 0,
     isCredit: false,
+    methods: [],
     listings: [{ id: "l1" }],
     extras: [extra("Diskon", -5_000)],
     ...overrides,
@@ -43,6 +44,37 @@ describe("receipt summary money", () => {
 
   test("a rounding down leads with its sign", () => {
     expect(lines()).toContain("-Rp500");
+  });
+
+  test("a split payment lists each method with its amount above Pembayaran", () => {
+    const shown = lines({
+      methods: [
+        { id: "m1", methodId: "1000", pay: 5_000, name: "Tunai", publicName: null, kind: "cash" },
+        {
+          id: "m2",
+          methodId: "2002",
+          pay: 20_000,
+          name: "QRIS Internal",
+          publicName: "Mandiri",
+          kind: "qris",
+        },
+      ],
+    });
+    expect(shown).toContain("Tunai");
+    expect(shown).toContain("QRIS Mandiri");
+    expect(shown).not.toContain("QRIS Internal");
+    expect(shown).toContain("Rp5.000");
+    expect(shown).toContain("Rp20.000");
+    expect(shown.indexOf("QRIS Mandiri")).toBeLessThan(shown.indexOf("Pembayaran"));
+  });
+
+  test("a single method has no per-method breakdown", () => {
+    const shown = lines({
+      methods: [
+        { id: "m1", methodId: "1000", pay: 100_000, name: "Tunai", publicName: null, kind: "cash" },
+      ],
+    });
+    expect(shown).not.toContain("Tunai");
   });
 
   test("the money is rounded to the record's fix", () => {

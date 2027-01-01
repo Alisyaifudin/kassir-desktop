@@ -12,7 +12,7 @@ import type { MethodCatalog } from "~/services/method";
 export function methodIdsOfKind(catalog: MethodCatalog, kind: MethodKind): string[] {
   const base = METHOD_BASE_ID[kind];
   const accounts = catalog.methods
-    .filter((method) => method.kind === kind && method.name !== null && method.id !== base)
+    .filter((method) => method.kind === kind && method.internalName !== null && method.id !== base)
     .map((method) => method.id);
   return [...accounts, base];
 }

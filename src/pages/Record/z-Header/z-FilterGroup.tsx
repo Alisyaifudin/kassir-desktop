@@ -103,11 +103,11 @@ export function FilterGroup({
             <Badge
               key={sub.id}
               checked={subChecked(sub)}
-              title={sub.name ?? undefined}
+              title={sub.internalName ?? undefined}
               onClick={() => onToggleSub(sub)}
               className="h-7 w-full px-3 [font-size:var(--text-small)]"
             >
-              {sub.name}
+              {sub.internalName}
             </Badge>
           ))}
         </div>

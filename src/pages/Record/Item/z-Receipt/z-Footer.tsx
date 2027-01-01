@@ -1,7 +1,7 @@
 import { Show } from "~/components/Show";
-import { METHOD_NAMES } from "~/lib/constants";
 import type { RecordMethod } from "~/services/record";
 import type { Social } from "~/services/social";
+import { publicMethodLabel } from "./format-method";
 
 export function Footer({
   footers,
@@ -21,9 +21,7 @@ export function Footer({
   supplier: string;
 }) {
   const phone = "xxxxxxx" + customer.phone.slice(-5, -1);
-  const methodText = methods
-    .map((method) => METHOD_NAMES[method.kind] + (method.name ? ` ${method.name}` : ""))
-    .join(", ");
+  const methodText = methods.map(publicMethodLabel).join(", ");
 
   return (
     <>

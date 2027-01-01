@@ -33,7 +33,7 @@ scopedModuleMock("~/hooks/use-user", {
 const { EditDialog } = await import(".");
 
 function method(methodId: string, pay: number, kind: "cash" | "qris" = "cash"): RecordMethod {
-  return { id: `rm-${methodId}`, methodId, pay, name: null, kind };
+  return { id: `rm-${methodId}`, methodId, pay, name: null, publicName: null, kind };
 }
 
 function recordFixture(

@@ -141,8 +141,8 @@ describe("Record list sort headers", () => {
  * cost of the keyboard model (the payment lines are a breakdown, not rows).
  */
 const splitPayments: RecordModel["methods"] = [
-  { id: "rm1", methodId: "1000", pay: 15_000, name: null, kind: "cash" },
-  { id: "rm2", methodId: "1005", pay: 10_000, name: "BNI", kind: "qris" },
+  { id: "rm1", methodId: "1000", pay: 15_000, name: null, publicName: null, kind: "cash" },
+  { id: "rm2", methodId: "1005", pay: 10_000, name: "BNI", publicName: "BNI", kind: "qris" },
 ];
 
 /**

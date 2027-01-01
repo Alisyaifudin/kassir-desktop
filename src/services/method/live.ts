@@ -23,19 +23,20 @@ import { captureSyncTrigger } from "../sync/trigger";
 
 type MethodRow = {
   method_id: string;
-  method_name: string | null;
+  method_internal_name: string | null;
+  method_public_name: string | null;
   method_kind: MethodKind;
   method_deleted_at: number | null;
 };
 
 // The catalog is a handful of rows. There is no `method_ordering` column, so
-// SQLite's NULLS-first ordering puts each kind's base method (name IS NULL)
-// ahead of its named variants.
+// SQLite's NULLS-first ordering puts each kind's base method (internal name IS
+// NULL) ahead of its named variants.
 const SELECT_METHODS = `
-  SELECT method_id, method_name, method_kind, method_deleted_at
+  SELECT method_id, method_internal_name, method_public_name, method_kind, method_deleted_at
   FROM methods
   WHERE method_deleted_at IS NULL
-  ORDER BY method_kind, method_name`;
+  ORDER BY method_kind, method_internal_name`;
 
 // The defaults live in store.json rather than the table, one key per kind. It is
 // a preference about how the POS pays, not a property of the method.
@@ -44,7 +45,8 @@ const DEFAULT_KEY = (kind: DefaultableKind) => `default-${kind}`;
 function rowToMethod(row: MethodRow): Method {
   return {
     id: row.method_id,
-    name: row.method_name,
+    internalName: row.method_internal_name,
+    publicName: row.method_public_name,
     kind: row.method_kind,
     deletedAt: row.method_deleted_at,
   };
@@ -130,17 +132,30 @@ export const MethodLive = Layer.effect(
 
     function readMethod(
       id: string,
-    ): Effect.Effect<{ name: string | null; kind: MethodKind } | null, MethodError> {
+    ): Effect.Effect<
+      { internalName: string | null; publicName: string | null; kind: MethodKind } | null,
+      MethodError
+    > {
       return db
-        .selectMany<{ method_name: string | null; method_kind: MethodKind }>(
-          "SELECT method_name, method_kind FROM methods WHERE method_id = $1 AND method_deleted_at IS NULL",
+        .selectMany<{
+          method_internal_name: string | null;
+          method_public_name: string | null;
+          method_kind: MethodKind;
+        }>(
+          "SELECT method_internal_name, method_public_name, method_kind FROM methods WHERE method_id = $1 AND method_deleted_at IS NULL",
           [id],
         )
         .pipe(
           Effect.mapError(toMethodError),
           Effect.map((rows) => {
             const row = rows[0];
-            return row === undefined ? null : { name: row.method_name, kind: row.method_kind };
+            return row === undefined
+              ? null
+              : {
+                  internalName: row.method_internal_name,
+                  publicName: row.method_public_name,
+                  kind: row.method_kind,
+                };
           }),
         );
     }
@@ -176,18 +191,22 @@ export const MethodLive = Layer.effect(
             [
               {
                 sql: `INSERT INTO methods (
-                  method_id, method_name, method_kind,
+                  method_id, method_internal_name, method_public_name, method_kind,
                   method_deleted_at, method_updated_at, method_sync_at
-                ) VALUES ($1, $2, $3, NULL, $4, NULL)`,
-                bindings: [id, input.name, input.kind, now],
+                ) VALUES ($1, $2, $3, $4, NULL, $5, NULL)`,
+                bindings: [id, input.internalName, input.publicName, input.kind, now],
               },
             ],
             {
               action: "method.create",
               entity: "method",
               entityId: id,
-              entityLabel: input.name,
-              detail: { name: input.name, kind: input.kind },
+              entityLabel: input.internalName,
+              detail: {
+                internalName: input.internalName,
+                publicName: input.publicName,
+                kind: input.kind,
+              },
             },
           );
           yield* refreshMethods();
@@ -195,27 +214,36 @@ export const MethodLive = Layer.effect(
         });
       },
       set: {
-        name(id, name) {
+        names(id, internalName, publicName) {
           return Effect.gen(function* () {
             const before = yield* readMethod(id);
-            if (before === null || before.name === name) return;
+            if (before === null) return;
+            if (before.internalName === internalName && before.publicName === publicName) return;
             const now = Date.now();
             yield* commit(
               [
                 {
                   sql: `UPDATE methods SET
-                    method_name = $1, method_updated_at = max($2, method_updated_at + 1), method_sync_at = NULL
-                  WHERE method_id = $3`,
-                  bindings: [name, now, id],
+                    method_internal_name = $1, method_public_name = $2,
+                    method_updated_at = max($3, method_updated_at + 1), method_sync_at = NULL
+                  WHERE method_id = $4`,
+                  bindings: [internalName, publicName, now, id],
                 },
               ],
               {
                 action: "method.update",
                 entity: "method",
                 entityId: id,
-                entityLabel: name,
+                entityLabel: internalName,
                 detail: {
-                  changes: diffFields({ name: before.name }, { name }, ["name"]),
+                  changes: diffFields(
+                    {
+                      internalName: before.internalName,
+                      publicName: before.publicName,
+                    },
+                    { internalName, publicName },
+                    ["internalName", "publicName"],
+                  ),
                 },
               },
             );
@@ -231,7 +259,7 @@ export const MethodLive = Layer.effect(
               if (methodId === null) return null;
               const method = catalog.methods.find((entry) => entry.id === methodId);
               if (method === undefined) return null;
-              return method.name ?? METHOD_NAMES[method.kind];
+              return method.internalName ?? METHOD_NAMES[method.kind];
             };
             const from = labelOf(previousId);
             const to = labelOf(id);
@@ -285,8 +313,12 @@ export const MethodLive = Layer.effect(
                 action: "method.delete",
                 entity: "method",
                 entityId: id,
-                entityLabel: before.name ?? before.kind,
-                detail: { name: before.name, kind: before.kind },
+                entityLabel: before.internalName ?? before.kind,
+                detail: {
+                  internalName: before.internalName,
+                  publicName: before.publicName,
+                  kind: before.kind,
+                },
               },
             );
             yield* refreshMethods();

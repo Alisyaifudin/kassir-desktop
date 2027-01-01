@@ -61,7 +61,7 @@ export function PhoneMethodSelects({
     catalog === null
       ? []
       : catalog.methods.filter(
-          (candidate) => candidate.kind === kind && candidate.name !== null,
+          (candidate) => candidate.kind === kind && candidate.internalName !== null,
         );
   const accountId = accounts.some((account) => account.id === methodId)
     ? (methodId ?? METHOD_BASE_ID[kind])
@@ -118,7 +118,7 @@ export function PhoneMethodSelects({
               <SelectItem value={METHOD_BASE_ID[kind]}>Pilih kantong</SelectItem>
               {accounts.map((account) => (
                 <SelectItem key={account.id} value={account.id}>
-                  {account.name}
+                  {account.internalName}
                 </SelectItem>
               ))}
             </SelectGroup>

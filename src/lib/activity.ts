@@ -101,6 +101,8 @@ export type RenderedActivity = {
 
 const FIELD_LABELS: Record<string, string> = {
   name: "Nama",
+  internalName: "Nama internal",
+  publicName: "Nama publik",
   note: "Catatan",
   phone: "Telepon",
   role: "Peran",
@@ -711,7 +713,7 @@ function sentenceFor(row: ActivityRow, actor: string): string {
       return `${actor} menghapus supplier ${text("name") ?? name}`;
 
     case "method.create":
-      return `${actor} menambahkan metode pembayaran ${text("name") ?? name}${text("kind") ? ` (${activityMethodLabel(text("kind") ?? "")})` : ""}`;
+      return `${actor} menambahkan metode pembayaran ${text("internalName") ?? name}${text("kind") ? ` (${activityMethodLabel(text("kind") ?? "")})` : ""}`;
     case "method.update":
       return `${actor} mengubah metode pembayaran ${name}`;
     case "method.default_update": {
@@ -721,7 +723,7 @@ function sentenceFor(row: ActivityRow, actor: string): string {
       return `${actor} mengubah metode default ${kindLabel} dari ${from} menjadi ${to}`;
     }
     case "method.delete":
-      return `${actor} menghapus metode pembayaran ${text("name") ?? name}`;
+      return `${actor} menghapus metode pembayaran ${text("internalName") ?? name}`;
 
     case "extra.create": {
       const value = formatField(row.action, "value", detail.value, detail);

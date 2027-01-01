@@ -130,13 +130,13 @@ export function Methods({
   const accounts =
     catalog === null
       ? []
-      : catalog.methods.filter((candidate) => candidate.kind === kind && candidate.name !== null);
+      : catalog.methods.filter((candidate) => candidate.kind === kind && candidate.internalName !== null);
   const accountId =
     first !== null && accounts.some((account) => account.id === first.methodId)
       ? first.methodId
       : METHOD_BASE_ID[kind];
   // An account (Shopee, BCA) reads better than its kind; the kind is the fallback.
-  const firstLabel = firstMethod?.name ?? METHOD_NAMES[kind];
+  const firstLabel = firstMethod?.internalName ?? METHOD_NAMES[kind];
   const total = paidTotal(draft.methods);
   // `+` seeds the first method this draft does not pay with yet (cash → QRIS →
   // transfer → debit, and inside a kind the first free account). The same
@@ -501,7 +501,7 @@ export function Methods({
                     { value: METHOD_BASE_ID[kind], label: "--Pilih--" },
                     ...accounts.map((account) => ({
                       value: account.id,
-                      label: account.name ?? "",
+                      label: account.internalName ?? "",
                     })),
                   ]}
                   onSelect={() => activate("account")}

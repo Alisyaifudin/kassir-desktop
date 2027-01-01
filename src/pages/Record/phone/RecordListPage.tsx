@@ -712,7 +712,7 @@ function PhoneFilterGroup({
                   : "border-border bg-card text-muted-foreground",
               )}
             >
-              {sub.name}
+              {sub.internalName}
             </button>
           ))}
         </div>

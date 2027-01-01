@@ -13,13 +13,13 @@ import type { MethodCatalog } from "~/services/method";
 /** The four base methods, with two named QRIS accounts and BCA for transfer. */
 const CATALOG: MethodCatalog = {
   methods: [
-    { id: "1000", name: null, kind: "cash", deletedAt: null },
-    { id: "1003", name: null, kind: "qris", deletedAt: null },
-    { id: "1001", name: null, kind: "transfer", deletedAt: null },
-    { id: "1002", name: null, kind: "debit", deletedAt: null },
-    { id: "2001", name: "Mandiri", kind: "qris", deletedAt: null },
-    { id: "2002", name: "BNI", kind: "qris", deletedAt: null },
-    { id: "2003", name: "BCA", kind: "transfer", deletedAt: null },
+    { id: "1000", internalName: null, publicName: null, kind: "cash", deletedAt: null },
+    { id: "1003", internalName: null, publicName: null, kind: "qris", deletedAt: null },
+    { id: "1001", internalName: null, publicName: null, kind: "transfer", deletedAt: null },
+    { id: "1002", internalName: null, publicName: null, kind: "debit", deletedAt: null },
+    { id: "2001", internalName: "Mandiri", publicName: "Mandiri", kind: "qris", deletedAt: null },
+    { id: "2002", internalName: "BNI", publicName: "BNI", kind: "qris", deletedAt: null },
+    { id: "2003", internalName: "BCA", publicName: "BCA", kind: "transfer", deletedAt: null },
   ],
   defaults: { qris: "2001", transfer: "2003" },
 };

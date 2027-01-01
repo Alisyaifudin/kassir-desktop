@@ -246,18 +246,18 @@ export const ACTIVITY_ACTION_DEFS = [
   { key: "supplier.delete", group: "supplier", detail: "{ name, note }" },
 
   // ── Metode Pembayaran ─────────────────────────────────────────────────────
-  { key: "method.create", group: "method", detail: "{ name, kind }" },
+  { key: "method.create", group: "method", detail: "{ internalName, publicName, kind }" },
   {
     key: "method.update",
     group: "method",
-    detail: "{ changes: { name?: { from, to }, kind?: { from, to } } }",
+    detail: "{ changes: { internalName?: { from, to }, publicName?: { from, to } } }",
   },
   {
     key: "method.default_update",
     group: "method",
     detail: "{ kind, from, to } — method display names, null when unset",
   },
-  { key: "method.delete", group: "method", detail: "{ name, kind }" },
+  { key: "method.delete", group: "method", detail: "{ internalName, publicName, kind }" },
 
   // ── Biaya Tambahan ────────────────────────────────────────────────────────
   { key: "extra.create", group: "extra", detail: "{ name, value, kind }" },

@@ -1,14 +1,16 @@
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { memo, useState } from "react";
-import { X } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Either } from "effect";
 import { TextError } from "~/components/TextError";
 import { Spinner } from "~/components/Spinner";
@@ -29,25 +31,39 @@ export const DeleteBtn = memo(function DeleteBtn({ name, id }: { name: string; i
 
   return (
     <Dialog open={open} onOpenChange={(open) => setOpen(open)}>
-      <Button type="button" asChild className="rounded-full p-2" variant="destructive">
-        <DialogTrigger>
-          <X className="size-5" />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        asChild
+        className="size-9 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      >
+        <DialogTrigger aria-label={`Hapus metode ${name}`} title="Hapus metode">
+          <Trash2 className="size-5" />
         </DialogTrigger>
       </Button>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-2xl">Hapus Metode</DialogTitle>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-            <DialogDescription>Hapus metode: {name}?</DialogDescription>
-            <TextError>{error?.message}</TextError>
-            <div className="col-span-2 flex flex-col items-end">
-              <Button disabled={pending} variant="destructive">
-                Hapus
-                <Spinner when={pending} />
-              </Button>
-            </div>
-          </form>
+          <DialogTitle className="text-2xl">Hapus metode?</DialogTitle>
+          <DialogDescription>
+            Metode <span className="font-medium text-foreground">{name}</span> akan dihapus dari
+            daftar pembayaran. Catatan lama yang memakainya tetap aman.
+          </DialogDescription>
         </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <TextError>{error?.message}</TextError>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={pending}>
+                Batal
+              </Button>
+            </DialogClose>
+            <Button type="submit" variant="destructive" disabled={pending}>
+              Hapus
+              <Spinner when={pending} />
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

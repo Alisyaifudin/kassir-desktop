@@ -92,7 +92,8 @@ type MethodRow = {
   record_id: string;
   method_id: string;
   record_method_pay: number;
-  method_name: string | null;
+  method_internal_name: string | null;
+  method_public_name: string | null;
   method_kind: MethodKind;
 };
 
@@ -322,7 +323,7 @@ const SELECT_LINKED_EVENTS = `
 const SELECT_METHODS_FOR = (placeholders: string) => `
   SELECT
     rm.record_method_id, rm.record_id, rm.method_id, rm.record_method_pay,
-    m.method_name, m.method_kind
+    m.method_internal_name, m.method_public_name, m.method_kind
   FROM record_methods rm
   JOIN methods m ON m.method_id = rm.method_id
   WHERE rm.record_id IN (${placeholders})
@@ -410,7 +411,8 @@ function rowToMethod(row: MethodRow): RecordMethod {
     id: row.record_method_id,
     methodId: row.method_id,
     pay: row.record_method_pay,
-    name: row.method_name,
+    name: row.method_internal_name,
+    publicName: row.method_public_name,
     kind: row.method_kind,
   };
 }
@@ -757,12 +759,12 @@ export const RecordLive = Layer.effect(
         if (wanted.length === 0) return new Map<string, string>();
         const placeholders = wanted.map((_, index) => `$${index + 1}`).join(", ");
         const rows = yield* db
-          .selectMany<{ method_id: string; method_name: string }>(
-            `SELECT method_id, method_name FROM methods WHERE method_id IN (${placeholders})`,
+          .selectMany<{ method_id: string; method_internal_name: string }>(
+            `SELECT method_id, method_internal_name FROM methods WHERE method_id IN (${placeholders})`,
             wanted,
           )
           .pipe(Effect.mapError(dbErrorToRecordError));
-        return new Map(rows.map((row) => [row.method_id, row.method_name]));
+        return new Map(rows.map((row) => [row.method_id, row.method_internal_name]));
       });
     }
 
@@ -2440,7 +2442,7 @@ export const RecordLive = Layer.effect(
             const oldMethods = yield* methodsOfRecord(id);
             const newNames = yield* methodNames(payments.map((payment) => payment.methodId));
             const fromPayments = oldMethods.map((method) => ({
-              method: method.method_name ?? method.method_id,
+              method: method.method_internal_name ?? method.method_id,
               pay: method.record_method_pay,
             }));
             const toPayments = payments.map((payment) => ({
@@ -2579,7 +2581,7 @@ export const RecordLive = Layer.effect(
                   AND record_credit_at IS NOT NULL AND record_paid_at IS NULL`,
               bindings: [input.pay, input.rounding, now, id],
             });
-            const method = methods[0]?.method_name;
+            const method = methods[0]?.method_internal_name;
             yield* commit(statements, {
               activity: {
                 action: "record.credit_settle",

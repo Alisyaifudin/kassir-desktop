@@ -1,9 +1,9 @@
 import { Pencil } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
-import { METHOD_NAMES } from "~/lib/constants";
 import type { RecordFull } from "~/services/record";
 import { rupiah } from "~/lib/record-money";
+import { methodLabel } from "../method-filter";
 import { usePayments } from "./use-payments";
 import { PaymentEditor } from "./z-Payments";
 
@@ -112,12 +112,6 @@ export function Money({
       </div>
     </div>
   );
-}
-
-/** The method's own name, falling back to its kind ("Tunai", "QRIS", ...). */
-function methodLabel(method: RecordFull["methods"][number]): string {
-  const name = method.name?.trim() ?? "";
-  return name === "" ? METHOD_NAMES[method.kind] : name;
 }
 
 /**

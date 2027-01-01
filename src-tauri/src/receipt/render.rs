@@ -55,6 +55,7 @@ struct Style {
 struct Styles {
     big: Style,
     normal: Style,
+    small: Style,
 }
 
 impl Styles {
@@ -62,6 +63,7 @@ impl Styles {
         match size {
             Size::Big => &self.big,
             Size::Normal => &self.normal,
+            Size::Small => &self.small,
         }
     }
 }
@@ -197,6 +199,11 @@ pub fn render_pdf(data: &ReceiptData, option: &ReceiptOption) -> Result<Vec<u8>,
             size: option.size.normal,
             font: &fonts.regular,
         },
+        small: Style {
+            line_height: line_height(&fonts.regular, option.size.normal * 0.85),
+            size: option.size.normal * 0.85,
+            font: &fonts.regular,
+        },
     };
 
     let paper_width = option.paper_width * PT_IN_MM;
@@ -212,15 +219,16 @@ pub fn render_pdf(data: &ReceiptData, option: &ReceiptOption) -> Result<Vec<u8>,
     // ones (a subset only carries the glyphs it was handed), and subsetting does
     // not change the advance of a glyph it keeps, so the positions computed above
     // still hold for the smaller font.
-    let regular_draw = subset_face(
-        ROBOTO_REGULAR,
-        &fonts.regular,
-        &used_text(&expanded, Size::Normal),
-    )
-    .unwrap_or_else(|| {
-        log::warn!("receipt: could not subset Roboto Regular; embedding the full face");
-        fonts.regular.clone()
-    });
+    let regular_text = format!(
+        "{}{}",
+        used_text(&expanded, Size::Normal),
+        used_text(&expanded, Size::Small),
+    );
+    let regular_draw =
+        subset_face(ROBOTO_REGULAR, &fonts.regular, &regular_text).unwrap_or_else(|| {
+            log::warn!("receipt: could not subset Roboto Regular; embedding the full face");
+            fonts.regular.clone()
+        });
     let bold_draw = subset_face(ROBOTO_BOLD, &fonts.bold, &used_text(&expanded, Size::Big))
         .unwrap_or_else(|| {
             log::warn!("receipt: could not subset Roboto Bold; embedding the full face");
@@ -247,7 +255,7 @@ pub fn render_pdf(data: &ReceiptData, option: &ReceiptOption) -> Result<Vec<u8>,
         let style = styles.get(size);
         let font = match size {
             Size::Big => &bold_id,
-            Size::Normal => &regular_id,
+            Size::Normal | Size::Small => &regular_id,
         };
         // Every row starts from the left padding; only the variants that align
         // differently move it.

@@ -22,9 +22,13 @@ export function paidMethods(
     .filter((method) => method.value !== 0)
     .map((method) => {
       const known = catalog.find((candidate) => candidate.id === method.methodId);
+      if (known === undefined) {
+        return { id: method.id, name: "Metode", value: method.value };
+      }
+      const name = known.internalName?.trim() ?? "";
       return {
         id: method.id,
-        name: known === undefined ? "Metode" : (known.name ?? METHOD_NAMES[known.kind]),
+        name: name === "" ? METHOD_NAMES[known.kind] : `${METHOD_NAMES[known.kind]} ${name}`,
         value: method.value,
       };
     });

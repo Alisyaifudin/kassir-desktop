@@ -17,7 +17,7 @@ offerServiceStub({
 const { Methods } = await import("./z-Methods");
 
 const catalog: MethodCatalog = {
-  methods: [{ id: "1003", name: null, kind: "qris", deletedAt: null }],
+  methods: [{ id: "1003", internalName: null, publicName: null, kind: "qris", deletedAt: null }],
   defaults: {},
 };
 

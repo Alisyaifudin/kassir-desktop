@@ -10,9 +10,10 @@ import type { DraftMethod } from "~/services/transaction";
  * named it keeps its money and its row.
  */
 const catalog: Method[] = [
-  { id: "1000", name: null, kind: "cash", deletedAt: null },
-  { id: "2001", name: "BCA", kind: "transfer", deletedAt: null },
-  { id: "2002", name: "Mandiri", kind: "transfer", deletedAt: null },
+  { id: "1000", internalName: null, publicName: null, kind: "cash", deletedAt: null },
+  { id: "2001", internalName: "BCA", publicName: "BCA", kind: "transfer", deletedAt: null },
+  { id: "2002", internalName: "Mandiri", publicName: "Mandiri", kind: "transfer", deletedAt: null },
+  { id: "2003", internalName: "BNI", publicName: "BNI", kind: "qris", deletedAt: null },
 ];
 
 const row = (id: string, methodId: string, value: number): DraftMethod => ({
@@ -35,8 +36,9 @@ describe("paidMethods", () => {
     expect(paidMethods([row("r1", "1000", 10_000)], catalog)[0].name).toBe("Tunai");
   });
 
-  test("a named account keeps its own name", () => {
-    expect(paidMethods([row("r1", "2001", 10_000)], catalog)[0].name).toBe("BCA");
+  test("a named account is labelled with its kind too", () => {
+    expect(paidMethods([row("r1", "2001", 10_000)], catalog)[0].name).toBe("Transfer BCA");
+    expect(paidMethods([row("r1", "2003", 10_000)], catalog)[0].name).toBe("QRIS BNI");
   });
 
   test("a method deleted after the draft named it keeps its money and a label", () => {
@@ -52,6 +54,6 @@ describe("paidMethods", () => {
     );
 
     expect(rows.map((paid) => paid.value)).toEqual([5_000, 7_000]);
-    expect(rows.map((paid) => paid.name)).toEqual(["Mandiri", "Tunai"]);
+    expect(rows.map((paid) => paid.name)).toEqual(["Transfer Mandiri", "Tunai"]);
   });
 });

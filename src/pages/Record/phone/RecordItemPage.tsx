@@ -6,7 +6,7 @@ import { TextError } from "~/components/TextError";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useUser } from "~/hooks/use-user";
-import { METHOD_NAMES, MODE_NAMES } from "~/lib/constants";
+import { MODE_NAMES } from "~/lib/constants";
 import { formatDate, formatTime } from "~/lib/date";
 import {
   discountLabel,
@@ -25,6 +25,7 @@ import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { pageData, recordSource } from "../Item/data";
 import { usePrint } from "../Item/z-Receipt/use-print";
 import { usePrintReceipt } from "../Item/z-Receipt/use-print-receipt";
+import { publicMethodLabel } from "../Item/z-Receipt/format-method";
 import { useTab } from "../Item/use-tab";
 import { methodLabel } from "../method-filter";
 import { useChangeCreditAt } from "../Item/z-Detail/use-change-credit-at";
@@ -666,9 +667,7 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
         const totalQty = record.listings.reduce((sum, item) => sum + item.qty, 0);
         const num = (value: number) => roundToFix(value, record.fix).toLocaleString("id-ID");
         const methods = record.methods.filter((method) => method.pay !== 0);
-        const methodText = methods
-          .map((method) => METHOD_NAMES[method.kind] + (method.name ? ` ${method.name}` : ""))
-          .join(", ");
+        const methodText = methods.map(publicMethodLabel).join(", ");
         const phone = "xxxxxxx" + record.customer.phone.slice(-5, -1);
 
         return (
@@ -788,6 +787,23 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
                       </div>
                     ) : (
                       <>
+                        {methods.length > 1 ? (
+                          <div className="flex flex-col gap-0.5 text-xs leading-tight">
+                            {methods.map((method) => (
+                              <div
+                                key={method.id}
+                                className="flex items-center justify-between gap-3"
+                              >
+                                <p className="receipt-detail min-w-0 break-words text-muted-foreground">
+                                  {publicMethodLabel(method)}
+                                </p>
+                                <p className="receipt-detail shrink-0 tabular-nums text-muted-foreground">
+                                  {rupiah(method.pay, record.fix)}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
                         <div className="flex items-center justify-between gap-3">
                           <p>Pembayaran</p>
                           <p className="tabular-nums">{rupiah(record.pay, record.fix)}</p>

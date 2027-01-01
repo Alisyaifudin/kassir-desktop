@@ -3,10 +3,13 @@ import type { DefaultableKind, MethodKind } from "~/lib/constants";
 
 export class MethodError extends Data.TaggedError("MethodError")<{ message: string }> {}
 
-/** A payment method. `name` is null for the four built-in base methods. */
+/** A payment method. Both names are null for the four built-in base methods. */
 export type Method = {
   id: string;
-  name: string | null;
+  /** Internal label used by the till, records and receipts. */
+  internalName: string | null;
+  /** Public-facing label shown to customers. */
+  publicName: string | null;
   kind: MethodKind;
   deletedAt: number | null;
 };
@@ -22,7 +25,8 @@ export type MethodCatalog = {
 
 /** A method being added — the id and the sync bookkeeping are the service's. */
 export type MethodInput = {
-  name: string;
+  internalName: string;
+  publicName: string;
   kind: MethodKind;
 };
 
@@ -44,7 +48,11 @@ export class MethodService extends Context.Tag("MethodService")<
     };
     add: (input: MethodInput) => Effect.Effect<string, MethodError>;
     set: {
-      name: (id: string, name: string) => Effect.Effect<void, MethodError>;
+      names: (
+        id: string,
+        internalName: string,
+        publicName: string,
+      ) => Effect.Effect<void, MethodError>;
       /** `null` clears the kind's default. */
       default: (kind: DefaultableKind, id: string | null) => Effect.Effect<void, MethodError>;
     };

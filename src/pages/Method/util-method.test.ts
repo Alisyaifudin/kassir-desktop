@@ -9,14 +9,16 @@ import { namedMethodsOf, type NamedMethod } from "./util-method";
 
 const base = (id: string, kind: Method["kind"]): Method => ({
   id,
-  name: null,
+  internalName: null,
+  publicName: null,
   kind,
   deletedAt: null,
 });
 
 const named = (id: string, name: string, kind: NamedMethod["kind"]): NamedMethod => ({
   id,
-  name,
+  internalName: name,
+  publicName: name,
   kind,
   deletedAt: null,
 });
@@ -24,7 +26,7 @@ const named = (id: string, name: string, kind: NamedMethod["kind"]): NamedMethod
 describe("namedMethodsOf", () => {
   test("keeps the named rows of the asked-for kind", () => {
     const methods = [named("a", "BCA", "transfer"), named("b", "Mandiri", "transfer")];
-    expect(namedMethodsOf(methods, "transfer").map((m) => m.name)).toEqual(["BCA", "Mandiri"]);
+    expect(namedMethodsOf(methods, "transfer").map((m) => m.internalName)).toEqual(["BCA", "Mandiri"]);
   });
 
   test("drops the kind's base row, whose name is null", () => {

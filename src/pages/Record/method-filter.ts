@@ -5,7 +5,7 @@ import { roundToFix } from "~/services/record/round";
 
 /** The base method has no name; every named method under a kind is a variant. */
 function isBaseMethod(method: Method): boolean {
-  return method.name === null || method.name === "";
+  return method.internalName === null || method.internalName === "";
 }
 
 export type MethodGroup = {

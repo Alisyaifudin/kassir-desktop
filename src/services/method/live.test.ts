@@ -41,14 +41,14 @@ function run<A>(
 
 /** The names of one kind's methods, in catalog order; `null` is a base method. */
 const names = (methods: Method[], kind: string) =>
-  methods.filter((method) => method.kind === kind).map((method) => method.name);
+  methods.filter((method) => method.kind === kind).map((method) => method.internalName);
 
-type MethodRow = { method_deleted_at: number | null; method_name: string | null };
+type MethodRow = { method_deleted_at: number | null; method_internal_name: string | null };
 
 const row = (db: ReturnType<typeof setup>["db"], id: string): MethodRow => {
   const found = db
     .query<MethodRow, [string]>(
-      "SELECT method_deleted_at, method_name FROM methods WHERE method_id = ?",
+      "SELECT method_deleted_at, method_internal_name FROM methods WHERE method_id = ?",
     )
     .get(id);
   if (found === null) throw new Error(`methods row ${id} is missing`);
@@ -60,11 +60,11 @@ describe("MethodService", () => {
     const { layer } = setup();
     const catalog = await run(layer, (method) => method.get.catalog());
 
-    expect(catalog.methods.map((method) => [method.kind, method.name])).toEqual([
-      ["cash", null],
-      ["debit", null],
-      ["qris", null],
-      ["transfer", null],
+    expect(catalog.methods.map((method) => [method.kind, method.internalName, method.publicName])).toEqual([
+      ["cash", null, null],
+      ["debit", null, null],
+      ["qris", null, null],
+      ["transfer", null, null],
     ]);
     expect(catalog.defaults).toEqual({});
   });
@@ -73,13 +73,13 @@ describe("MethodService", () => {
     const { layer } = setup();
     const catalog = await run(layer, (method) =>
       Effect.gen(function* () {
-        yield* method.add({ name: "BCA", kind: "transfer" });
-        yield* method.add({ name: "BRI", kind: "transfer" });
+        yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
+        yield* method.add({ internalName: "BRI", publicName: "BRI", kind: "transfer" });
         return yield* method.get.catalog();
       }),
     );
 
-    // `method_name IS NULL` sorts first, so the base transfer method stays the
+    // `method_internal_name IS NULL` sorts first, so the base transfer method stays the
     // one the till offers by default.
     expect(names(catalog.methods, "transfer")).toEqual([null, "BCA", "BRI"]);
     // And the other kinds are untouched.
@@ -90,9 +90,9 @@ describe("MethodService", () => {
     const { layer } = setup();
     const catalog = await run(layer, (method) =>
       Effect.gen(function* () {
-        const bca = yield* method.add({ name: "BCA", kind: "transfer" });
-        yield* method.add({ name: "BRI", kind: "transfer" });
-        yield* method.set.name(bca, "ZZZ");
+        const bca = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
+        yield* method.add({ internalName: "BRI", publicName: "BRI", kind: "transfer" });
+        yield* method.set.names(bca, "ZZZ", "ZZZ");
         return yield* method.get.catalog();
       }),
     );
@@ -104,7 +104,7 @@ describe("MethodService", () => {
     const { layer } = setup();
     const result = await run(layer, (method) =>
       Effect.gen(function* () {
-        yield* method.add({ name: "BCA", kind: "transfer" });
+        yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         return { all: yield* method.get.all(), catalog: yield* method.get.catalog() };
       }),
     );
@@ -116,7 +116,7 @@ describe("MethodService", () => {
     const { db, layer } = setup();
     const id = await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         yield* method.delete.byId(id);
         return id;
       }),
@@ -132,7 +132,7 @@ describe("MethodService", () => {
     const { entries, layer } = setup();
     const id = await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         yield* method.set.default("transfer", id);
         return id;
       }),
@@ -148,7 +148,7 @@ describe("MethodService", () => {
     const { entries, layer } = setup();
     const after = await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         yield* method.set.default("transfer", id);
         yield* method.set.default("transfer", null);
         return yield* method.get.catalog();
@@ -173,7 +173,7 @@ describe("MethodService", () => {
     const { layer } = setup();
     const result = await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         const before = yield* method.get.catalog();
         yield* method.set.default("transfer", id);
         const after = yield* method.get.catalog();
@@ -191,9 +191,9 @@ describe("MethodService", () => {
     const { db, layer } = setup();
     await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
-        yield* method.set.name(id, "BCA Baru");
-        yield* method.set.name(id, "BCA Baru");
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
+        yield* method.set.names(id, "BCA Baru", "BCA Baru");
+        yield* method.set.names(id, "BCA Baru", "BCA Baru");
         yield* method.delete.byId(id);
       }),
     );
@@ -206,18 +206,29 @@ describe("MethodService", () => {
       "method.update",
       "method.delete",
     ]);
-    expect(JSON.parse(rows[0]!.detail)).toEqual({ name: "BCA", kind: "transfer" });
-    expect(JSON.parse(rows[1]!.detail)).toEqual({
-      changes: { name: { from: "BCA", to: "BCA Baru" } },
+    expect(JSON.parse(rows[0]!.detail)).toEqual({
+      internalName: "BCA",
+      publicName: "BCA",
+      kind: "transfer",
     });
-    expect(JSON.parse(rows[2]!.detail)).toEqual({ name: "BCA Baru", kind: "transfer" });
+    expect(JSON.parse(rows[1]!.detail)).toEqual({
+      changes: {
+        internalName: { from: "BCA", to: "BCA Baru" },
+        publicName: { from: "BCA", to: "BCA Baru" },
+      },
+    });
+    expect(JSON.parse(rows[2]!.detail)).toEqual({
+      internalName: "BCA Baru",
+      publicName: "BCA Baru",
+      kind: "transfer",
+    });
   });
 
   test("changing the default method emits method.default_update with names, once per change", async () => {
     const { db, layer } = setup();
     await run(layer, (method) =>
       Effect.gen(function* () {
-        const id = yield* method.add({ name: "BCA", kind: "transfer" });
+        const id = yield* method.add({ internalName: "BCA", publicName: "BCA", kind: "transfer" });
         yield* method.set.default("transfer", id);
         yield* method.set.default("transfer", id);
         yield* method.set.default("transfer", null);

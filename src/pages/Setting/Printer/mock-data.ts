@@ -33,7 +33,7 @@ export const mockData: Omit<ReceiptInput, "info"> = {
     total: 12_000_000,
     grandTotal: 12_000_010,
     change: 90,
-    methods: [{ id: "mock-method-1", methodId: "1000", pay: 1300, name: null, kind: "cash" }],
+    methods: [{ id: "mock-method-1", methodId: "1000", pay: 1300, name: null, publicName: null, kind: "cash" }],
     updatedAt: 0,
     syncAt: null,
     deletedAt: null,

@@ -3,6 +3,7 @@ import { Show } from "~/components/Show";
 import type { RecordFull } from "~/services/record";
 import { rupiah } from "~/lib/record-money";
 import { Extra } from "./z-Extra";
+import { publicMethodLabel } from "./format-method";
 
 /**
  * The money block of the printed face, in the same order as the renderer's
@@ -15,6 +16,7 @@ import { Extra } from "./z-Extra";
  * decimals than the record prints with.
  */
 export function Summary({ record }: { record: RecordFull }) {
+  const paidMethods = record.methods.filter((method) => method.pay !== 0);
   return (
     <div className="flex justify-end">
       <div className="flex flex-col items-end">
@@ -42,6 +44,23 @@ export function Summary({ record }: { record: RecordFull }) {
         </div>
         <hr className="h-2 bg-transparent border-t-2 border-dashed border-black w-full" />
         <Show when={!record.isCredit}>
+          <Show when={paidMethods.length > 1}>
+            <ForEach items={paidMethods}>
+              {(method) => (
+                <div
+                  key={method.id}
+                  className="grid grid-cols-[100px_120px] text-xs leading-tight"
+                >
+                  <p className="receipt-detail min-w-0 break-words text-muted-foreground">
+                    {publicMethodLabel(method)}
+                  </p>
+                  <p className="receipt-detail text-end tabular-nums text-muted-foreground">
+                    {rupiah(method.pay, record.fix)}
+                  </p>
+                </div>
+              )}
+            </ForEach>
+          </Show>
           <div className="grid grid-cols-[100px_120px]">
             <p>Pembayaran</p>
             <p className="text-end">{rupiah(record.pay, record.fix)}</p>

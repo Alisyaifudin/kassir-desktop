@@ -2042,7 +2042,7 @@ describe("record aggregate", () => {
       INSERT INTO stocks (
         stock_id, product_id, stock_value, stock_capital, stock_created_at, stock_updated_at
       ) VALUES ('s_01', 'p_01', 2, 1000, 1, 1);
-      INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+      INSERT INTO methods (method_id, method_internal_name, method_kind, method_updated_at)
         VALUES ('cash', 'Tunai', 'cash', 1);
     `);
     insertRow(device.db, "record", recordHeader("r_01", 1_000) as Record<string, unknown>);
@@ -3375,7 +3375,7 @@ describe("record live trigger notifications", () => {
   test("an extras-only adjustment notifies record and never product", async () => {
     const device = setup(new FakeServer(), {});
     device.db.exec(`
-      INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+      INSERT INTO methods (method_id, method_internal_name, method_kind, method_updated_at)
       VALUES ('cash', 'Tunai', 'cash', 1);
     `);
 
@@ -3415,7 +3415,7 @@ describe("record live trigger notifications", () => {
   test("a draft notifies customer and supplier only when it inserts new party rows", async () => {
     const device = setup(new FakeServer(), {});
     device.db.exec(`
-      INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
+      INSERT INTO methods (method_id, method_internal_name, method_kind, method_updated_at)
       VALUES ('cash', 'Tunai', 'cash', 1);
       INSERT INTO products (product_id, product_name, product_note, product_updated_at)
       VALUES ('p1', 'Kopi', '', 1);

@@ -8,14 +8,15 @@
 
 use super::format::{capitalize, format_js_number, format_money, format_number, printed_at};
 use super::{
-    DiscountKind, Info, ReceiptData, Record, RecordExtra, RecordListing, Social, ValueKind,
-    MAXIMAL_SUMMARY_SPACE,
+    DiscountKind, Info, ReceiptData, Record, RecordExtra, RecordListing, RecordMethod, Social,
+    ValueKind, MAXIMAL_SUMMARY_SPACE,
 };
 
 /// The two font sizes the receipt knows: the shop's name, everything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
     Normal,
+    Small,
     Big,
 }
 
@@ -222,6 +223,24 @@ fn build_summary_section(
         x: Some(column_x),
     });
 
+    let paid_methods: Vec<&RecordMethod> = record
+        .methods
+        .iter()
+        .filter(|method| method.pay != 0.0)
+        .collect();
+    if paid_methods.len() > 1 {
+        for method in paid_methods {
+            text_data.push(TextData::SpaceBetween {
+                size: Size::Small,
+                x: Some(column_x),
+                text: (
+                    public_method_label(method),
+                    format!("Rp{}", format_number(method.pay)),
+                ),
+            });
+        }
+    }
+
     let pay_sign = if record.pay >= 0.0 { "" } else { "-" };
     text_data.push(TextData::SpaceBetween {
         size: Size::Normal,
@@ -247,6 +266,15 @@ fn build_summary_section(
     text_data
 }
 
+fn public_method_label(method: &RecordMethod) -> String {
+    match method.public_name.as_deref() {
+        Some(name) if !name.trim().is_empty() => {
+            format!("{} {}", method.kind.label(), name.trim())
+        }
+        _ => method.kind.label().to_string(),
+    }
+}
+
 fn build_transaction_summary(products: &[RecordListing], record: &Record) -> TextData {
     let num_of_species = products.len();
     let num_of_items: f64 = products.iter().map(|product| product.qty).sum();
@@ -260,7 +288,7 @@ fn build_transaction_summary(products: &[RecordListing], record: &Record) -> Tex
     let method_name = record
         .methods
         .iter()
-        .map(|method| match method.name.as_deref() {
+        .map(|method| match method.public_name.as_deref() {
             Some(name) if !name.is_empty() => {
                 format!("{} ({})", method.kind.label(), name)
             }
@@ -586,6 +614,42 @@ mod tests {
     }
 
     #[test]
+    fn a_split_payment_lists_each_method_before_pembayaran_in_small_text() {
+        let rows = build_summary_section(
+            &Record {
+                methods: vec![
+                    RecordMethod {
+                        kind: MethodKind::Cash,
+                        public_name: None,
+                        pay: 5_000.0,
+                    },
+                    RecordMethod {
+                        kind: MethodKind::Qris,
+                        public_name: Some("Mandiri".to_string()),
+                        pay: 20_000.0,
+                    },
+                ],
+                pay: 25_000.0,
+                ..record()
+            },
+            &[],
+            32.0,
+        );
+
+        assert_eq!(
+            labels(&rows),
+            ["Total", "Tunai", "QRIS Mandiri", "Pembayaran"]
+        );
+        assert_eq!(value_of(&rows, "Tunai").as_deref(), Some("Rp5.000"));
+        assert_eq!(value_of(&rows, "QRIS Mandiri").as_deref(), Some("Rp20.000"));
+        let method_row = rows
+            .iter()
+            .find(|row| matches!(row, TextData::SpaceBetween { text, .. } if text.0 == "QRIS Mandiri"))
+            .expect("the QRIS row");
+        assert_eq!(method_row.size(), Size::Small);
+    }
+
+    #[test]
     fn rounding_up_puts_pembulatan_and_total_semua_before_pembayaran() {
         let rows = build_summary_section(
             &Record {
@@ -711,11 +775,13 @@ mod tests {
                 methods: vec![
                     RecordMethod {
                         kind: MethodKind::Cash,
-                        name: None,
+                        public_name: None,
+                        pay: 0.0,
                     },
                     RecordMethod {
                         kind: MethodKind::Debit,
-                        name: Some("BCA".to_string()),
+                        public_name: Some("BCA".to_string()),
+                        pay: 0.0,
                     },
                 ],
                 ..record()
@@ -733,7 +799,8 @@ mod tests {
             &Record {
                 methods: vec![RecordMethod {
                     kind: MethodKind::Qris,
-                    name: None,
+                    public_name: None,
+                    pay: 0.0,
                 }],
                 ..record()
             },
@@ -955,7 +1022,8 @@ mod tests {
                     change: 500.0,
                     methods: vec![RecordMethod {
                         kind: MethodKind::Cash,
-                        name: None,
+                        public_name: None,
+                        pay: 100_000.0,
                     }],
                     ..record()
                 },
@@ -1099,7 +1167,8 @@ mod tests {
             &Record {
                 methods: vec![RecordMethod {
                     kind: MethodKind::Transfer,
-                    name: Some(String::new()),
+                    public_name: Some(String::new()),
+                    pay: 0.0,
                 }],
                 ..record()
             },

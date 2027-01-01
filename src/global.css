@@ -186,6 +186,10 @@ input[type=number] {
   p {
     font-size: 16px;
   }
+  p.receipt-detail {
+    font-size: 14px;
+    line-height: 1.35;
+  }
 }
 
 main {

@@ -42,7 +42,7 @@ export function MethodPicker({
   const method = catalog.methods.find((candidate) => candidate.id === methodId);
   const kind: MethodKind = method?.kind ?? "cash";
   const accounts = catalog.methods.filter(
-    (candidate) => candidate.kind === kind && candidate.name !== null,
+    (candidate) => candidate.kind === kind && candidate.internalName !== null,
   );
   const accountId = accounts.some((account) => account.id === methodId)
     ? methodId
@@ -86,7 +86,7 @@ export function MethodPicker({
               <SelectItem value={METHOD_BASE_ID[kind]}>--Pilih--</SelectItem>
               {accounts.map((account) => (
                 <SelectItem key={account.id} value={account.id}>
-                  {account.name}
+                  {account.internalName}
                 </SelectItem>
               ))}
             </SelectGroup>

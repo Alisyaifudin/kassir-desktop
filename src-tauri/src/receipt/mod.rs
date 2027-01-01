@@ -106,10 +106,13 @@ pub enum ValueKind {
 
 /// One payment applied to a record; a record may have several (split payment).
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RecordMethod {
     pub kind: MethodKind,
     #[serde(default)]
-    pub name: Option<String>,
+    pub public_name: Option<String>,
+    #[serde(default)]
+    pub pay: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -199,7 +202,7 @@ mod tests {
             "grandTotal": 100500.5,
             "change": 0,
             "methods": [
-                { "id": "m1", "methodId": "1000", "pay": 100500.5, "name": null, "kind": "cash" }
+                { "id": "m1", "methodId": "1000", "pay": 100500.5, "name": null, "publicName": null, "kind": "cash" }
             ],
             "updatedAt": 0,
             "syncAt": null,
@@ -244,7 +247,7 @@ mod tests {
         assert_eq!(data.record.paid_at, Some(1_700_000_000_000));
         assert_eq!(data.record.credit_at, None);
         assert_eq!(data.record.methods[0].kind, MethodKind::Cash);
-        assert_eq!(data.record.methods[0].name, None);
+        assert_eq!(data.record.methods[0].public_name, None);
 
         assert_eq!(data.products[0].discounts[0].kind, DiscountKind::Percent);
         assert_eq!(data.products[0].discounts[0].eff, 9_500.0);
