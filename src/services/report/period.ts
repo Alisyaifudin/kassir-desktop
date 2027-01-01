@@ -146,6 +146,22 @@ export function daysOf(range: Range, zone: string = tz): number[] {
   return days;
 }
 
+/** The local hour `anchor` falls in, half-open `[start, end)`. */
+export function hourRangeOf(anchor: number, zone: string = tz): Range {
+  const zoned = localOf(anchor, zone);
+  const start = zoned.with({
+    minute: 0,
+    second: 0,
+    millisecond: 0,
+    microsecond: 0,
+    nanosecond: 0,
+  });
+  return {
+    start: start.epochMilliseconds,
+    end: start.add({ hours: 1 }).epochMilliseconds,
+  };
+}
+
 /**
  * Every local bucket start in `range`, oldest first.
  *

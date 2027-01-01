@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { Effect } from "effect";
 import { freshTill, tillService } from "~/integration/till-harness";
-import { hourOf } from "~/lib/date";
+import { formatDate, hourOf } from "~/lib/date";
 import { rangeOf } from "~/services/report/period";
 import PhoneReportPage from "./PhonePage";
 import PhoneClassificationPage from "./Classification/PhonePage";
@@ -90,7 +90,50 @@ describe("the report screen is a report, not a classifier", () => {
 });
 
 describe("the Sankey expansion", () => {
-  test("clicking Masuk opens the hourly distribution and a bar opens classification for that hour", async () => {
+  test("clicking a category node expands the diagram itself and Naik steps back out", async () => {
+    await Effect.runPromise(
+      tillService().report.set.startDay(
+        rangeOf("day", Date.now()).start,
+        rangeOf("day", Date.now()).end,
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/report"]}>
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp/ });
+    fireEvent.click(categoryNode);
+
+    await screen.findByText(/Rincian Jual \(Masuk\)/);
+    const hour = hourOf(Date.now());
+    const hourStart = `${hour.toString().padStart(2, "0")}:00`;
+    const hourButton = await screen.findByRole("button", {
+      name: new RegExp(`^${hourStart}`),
+    });
+
+    // Clicking the hour branch expands its lines in the next diagram column.
+    fireEvent.click(hourButton);
+    await screen.findByRole("button", { name: /Kopi .*buka klasifikasi/ });
+
+    // Up from lines collapses the hour children, up again returns to the full
+    // Sankey with its category nodes clickable again.
+    fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Kopi .*buka klasifikasi/ })).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
+    await screen.findByRole("button", { name: /^Jual Rp/ });
+    expect(screen.queryByRole("button", { name: "Naik satu tingkat" })).toBeNull();
+  });
+
+  test("hour branch -> line -> classification with the record selected", async () => {
     await Effect.runPromise(
       tillService().report.set.startDay(
         rangeOf("day", Date.now()).start,
@@ -112,18 +155,65 @@ describe("the Sankey expansion", () => {
     const incoming = await screen.findByRole("button", { name: /^Masuk Rp/ });
     fireEvent.click(incoming);
 
-    await screen.findByRole("heading", { name: /Distribusi Masuk/ });
+    await screen.findByText(/Rincian Masuk/);
     const hour = hourOf(Date.now());
-    const hourLabel = `jam ${hour.toString().padStart(2, "0")}:00`;
-    const bars = screen.getAllByRole("button", { name: /Buka klasifikasi/ });
-    const bar = bars.find((candidate) => candidate.getAttribute("aria-label")?.includes(hourLabel));
-    expect(bar).toBeTruthy();
-    fireEvent.click(bar!);
+    const hourStart = `${hour.toString().padStart(2, "0")}:00`;
+    const hourButton = await screen.findByRole("button", {
+      name: new RegExp(`^${hourStart}`),
+    });
+    fireEvent.click(hourButton);
 
-    await screen.findByText("Rekaman hari ini");
+    const lineButton = await screen.findByRole("button", {
+      name: /Kopi .*buka klasifikasi/,
+    });
+    fireEvent.click(lineButton);
+
+    await screen.findByRole("heading", { name: "Kategori item" });
     expect(seen.some((url) => url.includes("/report/classification?"))).toBe(true);
     expect(seen.some((url) => url.includes(`hour=${hour}`))).toBe(true);
-    expect(screen.getByText(/Filter jam/)).toBeTruthy();
+    expect(seen.some((url) => url.includes("selected="))).toBe(true);
+  });
+
+  test("a week report expands day branches into hours in the same diagram", async () => {
+    await Effect.runPromise(
+      tillService().report.set.startDay(
+        rangeOf("day", Date.now()).start,
+        rangeOf("day", Date.now()).end,
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/report?period=week"]}>
+        <Probe />
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp/ });
+    fireEvent.click(categoryNode);
+    await screen.findByText(/Rincian Jual \(Masuk\)/);
+
+    const today = formatDate(rangeOf("day", Date.now()).start, "long");
+    const dayButton = await screen.findByRole("button", {
+      name: new RegExp(`^${today} Rp`),
+    });
+    fireEvent.click(dayButton);
+
+    const hour = hourOf(Date.now());
+    const hourStart = `${hour.toString().padStart(2, "0")}:00`;
+    const hourButton = await screen.findByRole("button", {
+      name: new RegExp(`^${hourStart}`),
+    });
+    fireEvent.click(hourButton);
+    const lineButton = await screen.findByRole("button", {
+      name: /Kopi .*buka klasifikasi/,
+    });
+    fireEvent.click(lineButton);
+    await screen.findByRole("heading", { name: "Kategori item" });
   });
 });
 

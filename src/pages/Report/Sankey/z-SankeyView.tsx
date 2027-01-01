@@ -1,28 +1,48 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
-import { Link } from "~/services/route/react";
-import type { FlowBucket, ReportTotals } from "~/services/report";
+import { Link, useNavigate } from "~/services/route/react";
+import type { FlowBucket, FlowLine, ReportTotals } from "~/services/report";
 import type { RecordMode } from "~/services/record";
-import { labelOf } from "~/services/report/period";
-import { cn } from "~/lib/utils";
+import { formatDate, formatTime, hourOf } from "~/lib/date";
+import { hourRangeOf, labelOf, rangeOf } from "~/services/report/period";
+import { capitalize, cn } from "~/lib/utils";
 import { pageData, type FlowSnapshot, type ReportSnapshot } from "../data";
 import { PaneSkeleton } from "../z-Loading";
 import { ReportErrorFallback } from "../z-Error";
-import { MODE_COLOR } from "./colors";
-import { Sankey } from "./z-Sankey";
-import { Distribution } from "./z-Distribution";
+import { colorForCategory, MODE_COLOR } from "./colors";
+import { Sankey, type SankeySelection } from "./z-Sankey";
+import { DrillSankey } from "./z-DrillSankey";
+import { UpButton } from "./z-UpButton";
+import type { DrillInputNode } from "./drill-layout";
+import { useDrillLines, useHourlyDrill } from "./use-drill";
 
 const MODE_LABEL: Record<RecordMode, string> = {
   incoming: "Masuk",
   outcoming: "Keluar",
 };
 
+type DrillPathStep =
+  | { kind: "hours"; bucketAt: number }
+  | { kind: "lines"; bucketAt: number };
+
+function hourBinLabel(at: number): string {
+  const start = hourOf(at);
+  const end = (start + 1) % 24;
+  return `${start.toString().padStart(2, "0")}:00–${end
+    .toString()
+    .padStart(2, "0")}:00`;
+}
+
 /**
- * The report's default face: a Sankey of directions to categories, and the time
- * distribution that opens when a direction is clicked.
+ * The report's default face: a Sankey of directions to categories, and the same
+ * Sankey drilled into one branch when a category (or a direction) is clicked.
  *
- * Every bar in that last panel links straight into the classifier for its
- * day/hour.
+ * ```text
+ * category -> days -> hours -> lines -> classification
+ * ```
+ *
+ * `Naik` pops one level; at the root it closes the drill and returns to the full
+ * Sankey.
  */
 export function SankeyView() {
   return (
@@ -37,12 +57,15 @@ export function SankeyView() {
 }
 
 function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }) {
-  const [expanded, setExpanded] = useState<RecordMode | null>(null);
+  const navigate = useNavigate();
+  const [expanded, setExpanded] = useState<SankeySelection | null>(null);
+  const [path, setPath] = useState<DrillPathStep[]>([]);
   const { totals, range, days, kind } = report;
   const rangeLabel = labelOf(kind, range);
 
   useEffect(() => {
     setExpanded(null);
+    setPath([]);
   }, [range.start, range.end]);
 
   const incomplete = totals.unclassified + totals.stale;
@@ -51,9 +74,192 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
   );
   const firstIncompleteDay = firstIncomplete?.day ?? range.start;
 
-  function toggle(mode: RecordMode) {
-    setExpanded((current) => (current === mode ? null : mode));
+  const hoursStep =
+    path.find(
+      (step): step is Extract<DrillPathStep, { kind: "hours" }> =>
+        step.kind === "hours",
+    ) ?? null;
+  const topStep = path[path.length - 1] ?? null;
+  const linesStep = topStep?.kind === "lines" ? topStep : null;
+  const refreshKey = `${totals.lines}:${totals.incoming}:${totals.outcoming}:${totals.unclassified}:${totals.stale}:${totals.categories.length}`;
+  const hourly = useHourlyDrill(
+    hoursStep === null ? null : rangeOf("day", hoursStep.bucketAt),
+    expanded,
+    refreshKey,
+  );
+  const lineResult = useDrillLines(
+    linesStep === null ? null : hourRangeOf(linesStep.bucketAt),
+    expanded,
+    refreshKey,
+  );
+
+  function toggleMode(mode: RecordMode) {
+    setPath([]);
+    setExpanded((current) =>
+      current?.kind === "mode" && current.mode === mode
+        ? null
+        : { kind: "mode", mode },
+    );
   }
+
+  function toggleSelection(selection: SankeySelection) {
+    setPath([]);
+    if (selection.kind === "mode") {
+      setExpanded((current) =>
+        current?.kind === "mode" && current.mode === selection.mode
+          ? null
+          : selection,
+      );
+      return;
+    }
+    setExpanded((current) =>
+      current?.kind === "category" &&
+      current.mode === selection.mode &&
+      current.categoryId === selection.categoryId
+        ? null
+        : selection,
+    );
+  }
+
+  function handleExpand(node: DrillInputNode) {
+    const at = node.at;
+    const grain = node.grain;
+    if (at === undefined || grain === undefined) return;
+
+    if (grain === "day") {
+      setPath((current) =>
+        current[0]?.kind === "hours" && current[0].bucketAt === at
+          ? []
+          : [{ kind: "hours", bucketAt: at }],
+      );
+      return;
+    }
+
+    if (flows.grain === "hour") {
+      setPath((current) =>
+        current[0]?.kind === "lines" && current[0].bucketAt === at
+          ? []
+          : [{ kind: "lines", bucketAt: at }],
+      );
+      return;
+    }
+
+    setPath((current) => {
+      const base = current.filter(
+        (step): step is Extract<DrillPathStep, { kind: "hours" }> =>
+          step.kind === "hours",
+      );
+      const last = current[current.length - 1];
+      if (last?.kind === "lines" && last.bucketAt === at) return base;
+      return [...base, { kind: "lines", bucketAt: at }];
+    });
+  }
+
+  function goUp() {
+    if (path.length === 0) {
+      setExpanded(null);
+      return;
+    }
+    setPath((current) => current.slice(0, -1));
+  }
+
+  function openLine(line: FlowLine) {
+    if (linesStep === null) return;
+    const day = rangeOf("day", linesStep.bucketAt).start;
+    const hour = hourOf(linesStep.bucketAt);
+    const params = new URLSearchParams({
+      time: day.toString(),
+      hour: hour.toString(),
+      selected: line.recordId,
+    });
+    navigate(`/report/classification?${params.toString()}`, { behavior: "push" });
+  }
+
+  const rootBuckets =
+    expanded === null
+      ? []
+      : expanded.kind === "mode"
+        ? bucketsOfMode(flows, expanded.mode)
+        : categoryBuckets(flows, expanded.categoryId, expanded.mode);
+  const positiveRoot = rootBuckets
+    .filter((bucket) => bucket.total > 0)
+    .sort((a, b) => a.at - b.at);
+  const subjectTotal = rootBuckets.reduce((sum, bucket) => sum + bucket.total, 0);
+
+  const subjectName =
+    expanded === null
+      ? ""
+      : expanded.kind === "mode"
+        ? MODE_LABEL[expanded.mode]
+        : expanded.name;
+  const subjectSublabel =
+    expanded?.kind === "category" ? MODE_LABEL[expanded.mode] : "";
+  const subjectColor =
+    expanded === null
+      ? MODE_COLOR.incoming
+      : expanded.kind === "mode"
+        ? MODE_COLOR[expanded.mode]
+        : colorForCategory(expanded.categoryId);
+
+  const lineToNode = (line: FlowLine): DrillInputNode => ({
+    id: `line:${line.recordId}:${line.lineId}`,
+    label: line.name,
+    sublabel: `${formatTime(line.at)} · ${capitalize(line.cashier)}`,
+    amount: line.amount,
+    line,
+    children: [],
+  });
+
+  const bucketToNode = (bucket: FlowBucket, grain: "hour" | "day"): DrillInputNode => ({
+    id: `${grain}:${bucket.at}`,
+    label: grain === "hour" ? hourBinLabel(bucket.at) : formatDate(bucket.at, "long"),
+    sublabel: `${bucket.records} rekaman`,
+    amount: bucket.total,
+    at: bucket.at,
+    grain,
+    children: [],
+  });
+
+  // The diagram always shows one level: the current focus on the left and its
+  // immediate children on the right. Clicking a child makes that child the new
+  // focus and replaces the whole diagram with its own branches.
+  const dayBucket =
+    hoursStep === null
+      ? undefined
+      : rootBuckets.find((bucket) => bucket.at === hoursStep.bucketAt);
+  const hourBucket =
+    linesStep === null
+      ? undefined
+      : flows.grain === "hour"
+        ? rootBuckets.find((bucket) => bucket.at === linesStep.bucketAt)
+        : hourly.data.find((bucket) => bucket.at === linesStep.bucketAt);
+
+  const tree: DrillInputNode[] = (() => {
+    if (expanded === null) return [];
+    if (linesStep !== null) return lineResult.data.map(lineToNode);
+    if (hoursStep !== null) {
+      return hourly.data
+        .filter((bucket) => bucket.total > 0)
+        .sort((a, b) => a.at - b.at)
+        .map((bucket) => bucketToNode(bucket, "hour"));
+    }
+    return positiveRoot.map((bucket) => bucketToNode(bucket, flows.grain));
+  })();
+
+  const rootAmount =
+    linesStep !== null
+      ? (hourBucket?.total ?? tree.reduce((sum, node) => sum + node.amount, 0))
+      : hoursStep !== null
+        ? (dayBucket?.total ?? tree.reduce((sum, node) => sum + node.amount, 0))
+        : subjectTotal;
+  const rootLabel =
+    expanded === null
+      ? ""
+      : linesStep !== null
+        ? `${subjectName} · ${hourBinLabel(linesStep.bucketAt)}`
+        : hoursStep !== null
+          ? `${subjectName} · ${formatDate(hoursStep.bucketAt, "short")}`
+          : subjectName;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto px-1 pb-2">
@@ -86,18 +292,35 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           <div className="flex flex-col gap-0.5">
             <h2 className="text-base font-bold">Alur kategori</h2>
             <p className="text-xs text-muted-foreground">
-              {rangeLabel} · klik Masuk atau Keluar untuk melihat distribusinya.
+              {rangeLabel} ·{" "}
+              {expanded === null
+                ? "klik kategori atau Masuk/Keluar untuk memperdalam."
+                : (() => {
+                    const parts = [
+                      `${subjectName}${
+                        subjectSublabel === "" ? "" : ` (${subjectSublabel})`
+                      }`,
+                    ];
+                    if (hoursStep !== null) {
+                      parts.push(formatDate(hoursStep.bucketAt, "long"));
+                    }
+                    if (linesStep !== null) {
+                      parts.push(hourBinLabel(linesStep.bucketAt));
+                    }
+                    return `Rincian ${parts.join(" · ")}.`;
+                  })()}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            {expanded === null ? null : <UpButton onUp={goUp} />}
             {(["incoming", "outcoming"] as const).map((mode) => {
-              const active = expanded === mode;
+              const active = expanded?.kind === "mode" && expanded.mode === mode;
               return (
                 <button
                   key={mode}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => toggle(mode)}
+                  onClick={() => toggleMode(mode)}
                   className={cn(
                     "flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-semibold transition-colors",
                     active
@@ -122,27 +345,33 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           </div>
         </header>
 
-        {hasFlows(totals) ? (
-          <Sankey totals={totals} expanded={expanded} onToggleMode={toggle} />
+        {expanded === null ? (
+          hasFlows(totals) ? (
+            <Sankey totals={totals} expanded={null} onToggle={toggleSelection} />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-1 py-14 text-center">
+              <p className="text-base font-semibold">Belum ada alur</p>
+              <p className="text-sm text-muted-foreground">
+                Belum ada kategori yang terpakai pada {rangeLabel}.
+              </p>
+            </div>
+          )
         ) : (
-          <div className="flex flex-col items-center justify-center gap-1 py-14 text-center">
-            <p className="text-base font-semibold">Belum ada alur</p>
-            <p className="text-sm text-muted-foreground">
-              Belum ada kategori yang terpakai pada {rangeLabel}.
-            </p>
-          </div>
+          <DrillSankey
+            root={{
+              label: rootLabel,
+              sublabel: subjectSublabel,
+              amount: rootAmount,
+            }}
+            tree={tree}
+            color={subjectColor}
+            loading={hourly.loading || lineResult.loading}
+            error={hourly.error ?? lineResult.error}
+            onExpand={handleExpand}
+            onOpenLine={openLine}
+          />
         )}
       </section>
-
-      {expanded !== null ? (
-        <Distribution
-          key={`${flows.grain}:${expanded}:${range.start}`}
-          mode={expanded}
-          grain={flows.grain}
-          buckets={bucketsOfMode(flows, expanded)}
-          range={range}
-        />
-      ) : null}
     </div>
   );
 }
@@ -159,7 +388,21 @@ function bucketsOfMode(flows: FlowSnapshot, mode: RecordMode): FlowBucket[] {
   return mode === "incoming" ? flows.incoming : flows.outcoming;
 }
 
+function categoryBuckets(
+  flows: FlowSnapshot,
+  categoryId: string,
+  mode: RecordMode,
+): FlowBucket[] {
+  return flows.byCategory
+    .filter((bucket) => bucket.categoryId === categoryId && bucket.mode === mode)
+    .map((bucket) => ({
+      at: bucket.at,
+      total: bucket.total,
+      records: bucket.records,
+      lines: 0,
+    }));
+}
+
 export function SankeySkeleton() {
   return <PaneSkeleton />;
 }
-

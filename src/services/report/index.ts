@@ -150,6 +150,26 @@ export type FlowBucket = {
   lines: number;
 };
 
+/** One time bucket of one category's money, for its own Sankey expansion. */
+export type CategoryFlowBucket = {
+  categoryId: string;
+  mode: RecordMode;
+  at: number;
+  total: number;
+  records: number;
+};
+
+/** One real classified line in an hour/day bucket, for the final drill level. */
+export type FlowLine = {
+  recordId: string;
+  cashier: string;
+  lineId: string;
+  source: "listing" | "extra";
+  name: string;
+  at: number;
+  amount: number;
+};
+
 /** One category's money, per direction — a legal category can appear on both. */
 export type CategoryTotal = {
   categoryId: string;
@@ -231,6 +251,19 @@ export class ReportService extends Context.Tag("ReportService")<
         mode: RecordMode,
         grain: FlowGrain,
       ) => Effect.Effect<FlowBucket[], ReportError>;
+      /** Every category's money bucketed by hour or day, for clicking a node. */
+      categoryFlow: (
+        start: number,
+        end: number,
+        grain: FlowGrain,
+      ) => Effect.Effect<CategoryFlowBucket[], ReportError>;
+      /** The individual lines behind an hour/day bucket, for the last drill level. */
+      flowLines: (
+        start: number,
+        end: number,
+        mode: RecordMode,
+        categoryId?: string | null,
+      ) => Effect.Effect<FlowLine[], ReportError>;
       /** The derived report body. */
       totals: (start: number, end: number) => Effect.Effect<ReportTotals, ReportError>;
       /** Whether a report exists for this range, i.e. `Buat laporan` was pressed. */

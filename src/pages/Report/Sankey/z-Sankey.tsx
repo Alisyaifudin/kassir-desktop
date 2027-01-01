@@ -30,6 +30,11 @@ const MODE_LABEL: Record<SankeyMode, string> = {
   outcoming: "Keluar",
 };
 
+/** What the expansion panel is showing: a whole direction or one category. */
+export type SankeySelection =
+  | { kind: "mode"; mode: RecordMode }
+  | { kind: "category"; mode: RecordMode; categoryId: string; name: string };
+
 function ribbonPath(
   x1: number,
   y1a: number,
@@ -87,11 +92,11 @@ function linkGeometry(link: SankeyLink) {
 export function Sankey({
   totals,
   expanded,
-  onToggleMode,
+  onToggle,
 }: {
   totals: ReportTotals;
-  expanded: RecordMode | null;
-  onToggleMode: (mode: RecordMode) => void;
+  expanded: SankeySelection | null;
+  onToggle: (selection: SankeySelection) => void;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
 
@@ -212,13 +217,46 @@ export function Sankey({
         {layout.leftNodes.map((node) => {
           const color = colorForSideNode(node);
           const dimmed = hovered !== null && hovered !== node.id && hovered !== "masuk";
+          const clickable = node.synthetic === null;
+          const active =
+            expanded?.kind === "category" &&
+            expanded.mode === "incoming" &&
+            expanded.categoryId === node.colorId;
           return (
             <g
               key={node.id}
+              {...(clickable
+                ? {
+                    role: "button",
+                    tabIndex: 0,
+                    "aria-pressed": active,
+                    "aria-label": `${node.name} ${fullRupiah(node.amount)}, ${
+                      active ? "tutup distribusi" : "lihat distribusi"
+                    }`,
+                    onClick: () =>
+                      onToggle({
+                        kind: "category",
+                        mode: "incoming",
+                        categoryId: node.colorId,
+                        name: node.name,
+                      }),
+                    onKeyDown: (event: React.KeyboardEvent<SVGGElement>) => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      onToggle({
+                        kind: "category",
+                        mode: "incoming",
+                        categoryId: node.colorId,
+                        name: node.name,
+                      });
+                    },
+                  }
+                : {})}
               onMouseEnter={() => setHovered(node.id)}
               onMouseLeave={() => setHovered(null)}
               className={cn(
                 "transition-opacity duration-150",
+                clickable && "cursor-pointer outline-none",
                 dimmed ? "opacity-35" : "opacity-100",
               )}
             >
@@ -226,6 +264,19 @@ export function Sankey({
                 {node.name}
                 {"\n"}Masuk {fullRupiah(node.amount)}
               </title>
+              {active ? (
+                <rect
+                  x={SANKEY_LEFT_NODE_X - 4}
+                  y={node.y - 4}
+                  width={SANKEY_NODE_WIDTH + 8}
+                  height={Math.max(node.height + 8, 12)}
+                  rx={5}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={2}
+                  className="opacity-50"
+                />
+              ) : null}
               <rect
                 x={SANKEY_LEFT_NODE_X}
                 y={node.y}
@@ -262,13 +313,41 @@ export function Sankey({
           const dimmed = hovered !== null && hovered !== node.id && hovered !== "keluar";
           const share = node.amount / Math.max(layout.outcomingTotal, 1);
           const percent = `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`;
+          const active =
+            expanded?.kind === "category" &&
+            expanded.mode === "outcoming" &&
+            expanded.categoryId === node.colorId;
           return (
             <g
               key={node.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={active}
+              aria-label={`${node.name} ${fullRupiah(node.amount)}, ${
+                active ? "tutup distribusi" : "lihat distribusi"
+              }`}
+              onClick={() =>
+                onToggle({
+                  kind: "category",
+                  mode: "outcoming",
+                  categoryId: node.colorId,
+                  name: node.name,
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                onToggle({
+                  kind: "category",
+                  mode: "outcoming",
+                  categoryId: node.colorId,
+                  name: node.name,
+                });
+              }}
               onMouseEnter={() => setHovered(node.id)}
               onMouseLeave={() => setHovered(null)}
               className={cn(
-                "transition-opacity duration-150",
+                "cursor-pointer outline-none transition-opacity duration-150",
                 dimmed ? "opacity-35" : "opacity-100",
               )}
             >
@@ -276,6 +355,19 @@ export function Sankey({
                 {node.name}
                 {"\n"}Keluar {fullRupiah(node.amount)}
               </title>
+              {active ? (
+                <rect
+                  x={SANKEY_RIGHT_NODE_X - 4}
+                  y={node.y - 4}
+                  width={SANKEY_NODE_WIDTH + 8}
+                  height={Math.max(node.height + 8, 12)}
+                  rx={5}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={2}
+                  className="opacity-50"
+                />
+              ) : null}
               <rect
                 x={SANKEY_RIGHT_NODE_X}
                 y={node.y}
@@ -353,18 +445,18 @@ export function Sankey({
         <MidNode
           node={masuk}
           x={SANKEY_INCOME_X}
-          active={expanded === "incoming"}
+          active={expanded?.kind === "mode" && expanded.mode === "incoming"}
           hovered={hovered === "masuk"}
           onHover={setHovered}
-          onToggle={onToggleMode}
+          onToggle={(mode) => onToggle({ kind: "mode", mode })}
         />
         <MidNode
           node={keluar}
           x={SANKEY_OUTCOME_X}
-          active={expanded === "outcoming"}
+          active={expanded?.kind === "mode" && expanded.mode === "outcoming"}
           hovered={hovered === "keluar"}
           onHover={setHovered}
-          onToggle={onToggleMode}
+          onToggle={(mode) => onToggle({ kind: "mode", mode })}
         />
       </svg>
     </div>

@@ -16,6 +16,8 @@ import {
   type DiscountTotal,
   type FlowBucket,
   type FlowGrain,
+  type CategoryFlowBucket,
+  type FlowLine,
   type LineInput,
 } from ".";
 import { SCOPE_R, SCOPE_R_ALL } from "../analytics/scope";
@@ -161,6 +163,10 @@ function dayStart(bucket: string): number {
  */
 function hourStart(bucket: string): number {
   return Temporal.PlainDateTime.from(bucket).toZonedDateTime(tz).epochMilliseconds;
+}
+
+function flowBucketAt(bucket: string, grain: FlowGrain): number {
+  return grain === "day" ? dayStart(bucket) : hourStart(bucket);
 }
 
 function failure(error: DbError): ReportError {
@@ -401,11 +407,14 @@ const SELECT_MODE_TOTALS = `
  * compile-time unions, never user text, so they are written into the statement
  * as literals — the scope's `$1`/`$2` stay the only bindings (see `NOW_MS`).
  */
+function bucketExpr(column: string, grain: FlowGrain, offset: number): string {
+  return grain === "day"
+    ? `date((${column} + ${offset}) / 1000, 'unixepoch')`
+    : `strftime('%Y-%m-%dT%H:00:00', (${column} + ${offset}) / 1000, 'unixepoch')`;
+}
+
 function SELECT_BUCKETS(grain: FlowGrain, mode: RecordMode, offset: number): string {
-  const bucket =
-    grain === "day"
-      ? `date((eff + ${offset}) / 1000, 'unixepoch')`
-      : `strftime('%Y-%m-%dT%H:00:00', (eff + ${offset}) / 1000, 'unixepoch')`;
+  const bucket = bucketExpr("eff", grain, offset);
   return `
   WITH ${SCOPED}, ${LINES},
   record_money AS (
@@ -430,6 +439,45 @@ function SELECT_BUCKETS(grain: FlowGrain, mode: RecordMode, offset: number): str
   FROM record_money
   GROUP BY bucket
   HAVING SUM(amount) <> 0
+  ORDER BY bucket ASC`;
+}
+
+/**
+ * Every category's money per local day or hour, plus positive rounding as the
+ * synthetic `__rounding__:<mode>` nodes the Sankey draws. Categories the
+ * operator left out (`abaikan`) contribute nothing, matching the totals.
+ */
+function SELECT_CATEGORY_BUCKETS(grain: FlowGrain, offset: number): string {
+  const lineBucket = bucketExpr("c.eff", grain, offset);
+  const roundingBucket = bucketExpr("sc.eff", grain, offset);
+  return `
+  WITH ${SCOPED}, ${LINES},
+  categorized AS (
+    SELECT
+      l.category_id AS category_id,
+      sc.record_mode AS mode,
+      sc.eff AS eff,
+      sc.record_id AS record_id,
+      l.amount AS amount
+    FROM lines l
+    JOIN scoped sc ON sc.record_id = l.record_id
+    JOIN report_categories cat ON cat.report_category_id = l.category_id
+    WHERE l.category_id IS NOT NULL AND cat.report_category_slug <> 'abaikan'
+  )
+  SELECT category_id, mode, ${lineBucket} AS bucket, SUM(amount) AS total,
+         COUNT(DISTINCT record_id) AS records
+  FROM categorized c
+  GROUP BY category_id, mode, bucket
+  HAVING SUM(amount) <> 0
+  UNION ALL
+  SELECT '__rounding__:' || sc.record_mode AS category_id,
+         sc.record_mode AS mode,
+         ${roundingBucket} AS bucket,
+         SUM(sc.record_rounding) AS total,
+         COUNT(*) AS records
+  FROM scoped sc
+  GROUP BY sc.record_mode, bucket
+  HAVING SUM(sc.record_rounding) > 0
   ORDER BY bucket ASC`;
 }
 
@@ -685,6 +733,43 @@ const SELECT_CATEGORY_BY_ID = `
   FROM report_categories
   WHERE report_category_id = $1 AND report_category_deleted_at IS NULL`;
 
+function SELECT_FLOW_LINES(mode: RecordMode, filterCategory: boolean): string {
+  return `
+  WITH ${SCOPED}, ${LINES}
+  SELECT
+    sc.record_id AS record_id,
+    sc.record_cashier AS cashier,
+    sc.eff AS at,
+    l.line_id AS line_id,
+    l.source AS source,
+    l.name AS name,
+    l.amount AS amount
+  FROM lines l
+  JOIN scoped sc ON sc.record_id = l.record_id
+  JOIN report_categories cat ON cat.report_category_id = l.category_id
+  WHERE l.category_id IS NOT NULL
+    AND cat.report_category_slug <> 'abaikan'
+    AND sc.record_mode = '${mode}'
+    ${filterCategory ? "AND l.category_id = $3" : ""}
+  ORDER BY sc.eff ASC, l.name ASC`;
+}
+
+function SELECT_ROUNDING_LINES(mode: RecordMode): string {
+  return `
+  WITH ${SCOPED}
+  SELECT
+    sc.record_id AS record_id,
+    sc.record_cashier AS cashier,
+    sc.eff AS at,
+    'rounding' AS line_id,
+    'extra' AS source,
+    'Pembulatan' AS name,
+    sc.record_rounding AS amount
+  FROM scoped sc
+  WHERE sc.record_mode = '${mode}' AND sc.record_rounding > 0
+  ORDER BY sc.eff ASC`;
+}
+
 export const ReportLive = Layer.effect(
   ReportService,
   Effect.gen(function* () {
@@ -856,10 +941,75 @@ export const ReportLive = Layer.effect(
           Effect.mapError(failure),
           Effect.map((rows) =>
             rows.map((row): FlowBucket => ({
-              at: grain === "day" ? dayStart(row.bucket) : hourStart(row.bucket),
+              at: flowBucketAt(row.bucket, grain),
               total: row.total,
               records: row.records,
               lines: row.lines,
+            })),
+          ),
+        );
+    }
+
+    function categoryFlow(
+      start: number,
+      end: number,
+      grain: FlowGrain,
+    ): Effect.Effect<CategoryFlowBucket[], ReportError> {
+      return db
+        .selectMany<{
+          category_id: string;
+          mode: RecordMode;
+          bucket: string;
+          total: number;
+          records: number;
+        }>(SELECT_CATEGORY_BUCKETS(grain, offsetMs(start)), [start, end])
+        .pipe(
+          Effect.mapError(failure),
+          Effect.map((rows) =>
+            rows.map((row): CategoryFlowBucket => ({
+              categoryId: row.category_id,
+              mode: row.mode,
+              at: flowBucketAt(row.bucket, grain),
+              total: row.total,
+              records: row.records,
+            })),
+          ),
+        );
+    }
+
+    function flowLines(
+      start: number,
+      end: number,
+      mode: RecordMode,
+      categoryId: string | null = null,
+    ): Effect.Effect<FlowLine[], ReportError> {
+      const rounding = categoryId !== null && categoryId.startsWith("__rounding__:");
+      const sql = rounding
+        ? SELECT_ROUNDING_LINES(mode)
+        : SELECT_FLOW_LINES(mode, categoryId !== null);
+      const bindings =
+        rounding || categoryId === null ? [start, end] : [start, end, categoryId];
+      return db
+        .selectMany<{
+          record_id: string;
+          cashier: string;
+          at: number;
+          line_id: string;
+          source: "listing" | "extra";
+          name: string;
+          amount: number;
+        }>(sql, bindings)
+        .pipe(
+          Effect.mapError(failure),
+          Effect.map((rows) =>
+            rows.map((row): FlowLine => ({
+              recordId: row.record_id,
+              cashier: row.cashier,
+              lineId: row.line_id,
+              source: row.source,
+              name: row.name,
+              at: row.at,
+              amount: row.amount,
             })),
           ),
         );
@@ -1137,6 +1287,8 @@ export const ReportLive = Layer.effect(
         progress,
         days,
         flow,
+        categoryFlow,
+        flowLines,
         totals,
         exists,
         revision: revisionRef.changes,

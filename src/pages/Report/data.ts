@@ -2,6 +2,7 @@ import { Effect, Stream } from "effect";
 import { createPageData } from "~/components/page-data";
 import { service } from "~/services";
 import type {
+  CategoryFlowBucket,
   FlowBucket,
   FlowGrain,
   PeriodDay,
@@ -43,6 +44,7 @@ export type FlowSnapshot = {
   grain: FlowGrain;
   incoming: FlowBucket[];
   outcoming: FlowBucket[];
+  byCategory: CategoryFlowBucket[];
 };
 
 /**
@@ -108,6 +110,7 @@ export function reportSources(
           {
             incoming: service.report.get.flow(range.start, range.end, "incoming", grain),
             outcoming: service.report.get.flow(range.start, range.end, "outcoming", grain),
+            byCategory: service.report.get.categoryFlow(range.start, range.end, grain),
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.map((values) => ({ grain, ...values }))),

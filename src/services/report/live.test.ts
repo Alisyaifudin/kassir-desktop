@@ -651,5 +651,37 @@ describe("flow buckets — the Sankey expansion", () => {
     const totals = await run(reportLayer, (r) => r.get.totals(FROM, TO));
     expect(incomingHours.reduce((sum, row) => sum + row.total, 0)).toBe(totals.incoming);
     expect(outgoingDays.reduce((sum, row) => sum + row.total, 0)).toBe(totals.outcoming);
+
+    const byCategory = await run(reportLayer, (r) =>
+      r.get.categoryFlow(FROM, TO, "hour"),
+    );
+    const incomingByCategory = byCategory.filter((row) => row.mode === "incoming");
+    expect(incomingByCategory.reduce((sum, row) => sum + row.total, 0)).toBe(
+      totals.incoming - totals.incomingRounding,
+    );
+    // Jual (45k) and Ongkir (5k) both landed in the sale's hour, as distinct
+    // category buckets.
+    expect(incomingByCategory.map((row) => row.total).sort((a, b) => a - b)).toEqual([
+      5_000, 45_000,
+    ]);
+    expect(
+      incomingByCategory.every(
+        (row) =>
+          Temporal.Instant.fromEpochMilliseconds(row.at).toZonedDateTimeISO(tz).hour ===
+          10,
+      ),
+    ).toBe(true);
+
+    const jual = await run(reportLayer, (r) =>
+      r.get.flowLines(FROM, TO, "incoming", "C:jual"),
+    );
+    expect(jual.map((line) => line.amount).sort((a, b) => a - b)).toEqual([
+      10_000, 35_000,
+    ]);
+    expect(jual.every((line) => line.recordId === "r1")).toBe(true);
+    const allIncoming = await run(reportLayer, (r) =>
+      r.get.flowLines(FROM, TO, "incoming"),
+    );
+    expect(allIncoming.reduce((sum, line) => sum + line.amount, 0)).toBe(50_000);
   });
 });
