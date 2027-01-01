@@ -83,10 +83,7 @@ export const Item = memo(function Item({
 
         <div className="grid gap-3 md:grid-cols-2">
           <label htmlFor={internalId} className="flex min-w-0 flex-col gap-1.5">
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="text-sm font-medium">Nama internal</span>
-              <span className="text-xs text-muted-foreground">Kasir & struk</span>
-            </span>
+            <span className="text-sm font-medium">Nama internal</span>
             <Input
               id={internalId}
               name="internalName"
@@ -96,10 +93,7 @@ export const Item = memo(function Item({
             />
           </label>
           <label htmlFor={publicId} className="flex min-w-0 flex-col gap-1.5">
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="text-sm font-medium">Nama publik</span>
-              <span className="text-xs text-muted-foreground">Untuk pelanggan</span>
-            </span>
+            <span className="text-sm font-medium">Nama publik</span>
             <Input
               id={publicId}
               name="publicName"

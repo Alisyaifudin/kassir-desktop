@@ -64,7 +64,7 @@ function List({ kind }: { kind: (typeof DEFAULTABLE_KINDS)[number] }) {
                 <Badge variant="secondary">{methods.length}</Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Nama internal dipakai di kasir, nama publik untuk pelanggan.
+                Nama internal dipakai di aplikasi kasir, nama publik untuk pelanggan.
               </p>
             </div>
             {methods.length === 0 ? (
