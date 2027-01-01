@@ -31,6 +31,7 @@ export function useRename(cashierId: string, name: string) {
     loading: pending,
     error: invalid ?? error?.message ?? null,
     handleSubmit,
+    dirty: input.trim() !== name.trim() && input.trim() !== "",
     name: {
       value: input,
       setName(value: string) {

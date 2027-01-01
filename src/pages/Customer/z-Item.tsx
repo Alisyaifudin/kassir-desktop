@@ -2,75 +2,97 @@ import { Input } from "~/components/ui/input";
 import { DeleteBtn } from "./z-DeleteBtn";
 import { memo } from "react";
 import type { Customer } from "~/services/customer";
-import { Show } from "~/components/Show";
-import { Loader2 } from "lucide-react";
 import { TextError } from "~/components/TextError";
 import { useCustomerForm } from "./use-customer-form";
-import { Field, FieldError, FieldGroup } from "~/components/ui/field";
+import { FieldError } from "~/components/ui/field";
+import { Button } from "~/components/ui/button";
+import { Spinner } from "~/components/Spinner";
+import { FIELD_LABELS, SKELETON_ROW } from "./util-customer";
 import eq from "fast-deep-equal";
 
 /**
- * One customer, edited in place: the write runs on submit (Enter, or the hidden
- * submit button), so there is no save button to reach for.
+ * One customer, edited in place: the save button appears once a field moved,
+ * and Enter still submits the form.
  */
 export const Item = memo(function Item({ customer }: { customer: Customer }) {
   const { form, error } = useCustomerForm(customer);
+  const nameId = `customer-name-${customer.id}`;
+  const phoneId = `customer-phone-${customer.id}`;
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="flex flex-col items-center px-0.5 gap-1"
-    >
-      <FieldGroup className="grid grid-cols-[1fr_1fr_35px] items-center gap-3">
-        <form.Field name="name">
-          {(field) => (
-            <Field>
-              <Input
-                required
-                placeholder="Nama"
-                id={`input-${field.name}`}
-                name={field.name}
-                disabled={field.form.state.isSubmitting}
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.currentTarget.value)}
-                onBlur={field.handleBlur}
-                aria-autocomplete="list"
-              />
-              <FieldError errors={field.state.meta.errors}></FieldError>
-            </Field>
-          )}
-        </form.Field>
-        <form.Field name="phone">
-          {(field) => (
-            <Field>
-              <Input
-                placeholder="No Hp"
-                id={`input-${field.name}`}
-                name={field.name}
-                disabled={field.form.state.isSubmitting}
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.currentTarget.value)}
-                onBlur={field.handleBlur}
-                aria-autocomplete="list"
-              />
-              <FieldError errors={field.state.meta.errors}></FieldError>
-            </Field>
-          )}
-        </form.Field>
-        <button type="submit" className="hidden">
-          Submit
-        </button>
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(isSubmitting) => (
-            <Show when={!isSubmitting} fallback={<Loader2 className="animate-spin" />}>
-              <DeleteBtn name={customer.name} phone={customer.phone} id={customer.id} />
-            </Show>
-          )}
-        </form.Subscribe>
-      </FieldGroup>
-      <TextError>{error}</TextError>
-    </form>
+    <li className="py-4 first:pt-0 last:pb-0">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          form.handleSubmit();
+        }}
+        className="flex flex-col gap-3"
+      >
+        <div className={SKELETON_ROW}>
+          <form.Field name="name">
+            {(field) => (
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor={nameId} className="text-sm font-medium">
+                  {FIELD_LABELS.name}
+                </label>
+                <Input
+                  required
+                  placeholder="Nama"
+                  id={nameId}
+                  name={field.name}
+                  disabled={field.form.state.isSubmitting}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.currentTarget.value)}
+                  onBlur={field.handleBlur}
+                  aria-autocomplete="list"
+                />
+                <FieldError errors={field.state.meta.errors} />
+              </div>
+            )}
+          </form.Field>
+          <form.Field name="phone">
+            {(field) => (
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor={phoneId} className="text-sm font-medium">
+                  {FIELD_LABELS.phone}
+                </label>
+                <Input
+                  placeholder="No. Hp"
+                  id={phoneId}
+                  name={field.name}
+                  inputMode="tel"
+                  disabled={field.form.state.isSubmitting}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.currentTarget.value)}
+                  onBlur={field.handleBlur}
+                  aria-autocomplete="list"
+                />
+                <FieldError errors={field.state.meta.errors} />
+              </div>
+            )}
+          </form.Field>
+          <form.Subscribe
+            selector={(state) => ({
+              isSubmitting: state.isSubmitting,
+              isDirty: state.isDirty,
+            })}
+          >
+            {({ isSubmitting, isDirty }) => (
+              <div className="flex items-center gap-1 md:justify-end">
+                {isSubmitting ? (
+                  <Spinner when />
+                ) : isDirty ? (
+                  <Button type="submit" size="sm" className="h-9">
+                    Simpan
+                  </Button>
+                ) : null}
+                <DeleteBtn name={customer.name} phone={customer.phone} id={customer.id} />
+              </div>
+            )}
+          </form.Subscribe>
+        </div>
+        <TextError>{error}</TextError>
+      </form>
+    </li>
   );
 }, eq);

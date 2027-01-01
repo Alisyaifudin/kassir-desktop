@@ -38,7 +38,10 @@ export function useSocialForm(social?: EditableSocial, onSuccess?: () => void) {
         name: value.name.trim(),
         value: value.value.trim(),
       });
-      if (Either.isRight(result)) onSuccess?.();
+      if (Either.isLeft(result)) return;
+      if (social === undefined) form.reset();
+      else form.reset({ name: value.name.trim(), value: value.value.trim() });
+      onSuccess?.();
     },
   });
 

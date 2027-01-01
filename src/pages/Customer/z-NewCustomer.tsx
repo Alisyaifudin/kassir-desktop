@@ -1,84 +1,98 @@
 import { memo, useState } from "react";
+import { Plus, UserPlus } from "lucide-react";
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
-import { Plus } from "lucide-react";
 import { TextError } from "~/components/TextError";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/Spinner";
 import { useCustomerForm } from "./use-customer-form";
-import { Field, FieldError, FieldGroup } from "~/components/ui/field";
+import { FieldError } from "~/components/ui/field";
+import { FIELD_LABELS } from "./util-customer";
 
 export const NewCustomer = memo(function NewCustomer() {
   const [open, setOpen] = useState(false);
   const { form, error } = useCustomerForm(undefined, () => setOpen(false));
+
   return (
-    <Dialog open={open} onOpenChange={(open) => setOpen(open)}>
+    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       <Button asChild>
         <DialogTrigger>
-          Tambah Pelanggan <Plus />
+          Tambah Pelanggan
+          <Plus className="size-5" aria-hidden="true" />
         </DialogTrigger>
       </Button>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-2xl">Tambah Pelanggan</DialogTitle>
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <UserPlus className="size-5" />
+            </span>
+            <div className="flex min-w-0 flex-col gap-1">
+              <DialogTitle className="text-2xl">Tambah Pelanggan</DialogTitle>
+              <DialogDescription>
+                Pelanggan baru untuk transaksi kredit dan riwayat pembeliannya.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
-        <DialogDescription>Pelanggan baru untuk transaksi kredit dan riwayat pembeliannya.</DialogDescription>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             e.stopPropagation();
             form.handleSubmit();
           }}
-          className="flex flex-col gap-2"
+          className="flex flex-col gap-4"
         >
-          <FieldGroup className="grid grid-cols-[250px_1fr]">
-            <form.Field name="name">
-              {(field) => (
-                <Field>
-                  <Input
-                    required
-                    id={`input-${field.name}`}
-                    placeholder="Nama"
-                    name={field.name}
-                    disabled={field.form.state.isSubmitting}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.currentTarget.value)}
-                    onBlur={field.handleBlur}
-                    aria-autocomplete="list"
-                  />
-                  <FieldError errors={field.state.meta.errors}></FieldError>
-                </Field>
-              )}
-            </form.Field>
-            <form.Field name="phone">
-              {(field) => (
-                <Field>
-                  <Input
-                    id={`input-${field.name}`}
-                    name={field.name}
-                    placeholder="No. Hp"
-                    disabled={field.form.state.isSubmitting}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.currentTarget.value)}
-                    onBlur={field.handleBlur}
-                    aria-autocomplete="list"
-                  />
-                  <FieldError errors={field.state.meta.errors}></FieldError>
-                </Field>
-              )}
-            </form.Field>
-          </FieldGroup>
+          <form.Field name="name">
+            {(field) => (
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-sm font-medium">{FIELD_LABELS.name}</span>
+                <Input
+                  required
+                  id={`input-${field.name}`}
+                  placeholder="Nama"
+                  name={field.name}
+                  disabled={field.form.state.isSubmitting}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.currentTarget.value)}
+                  onBlur={field.handleBlur}
+                  aria-autocomplete="list"
+                />
+                <FieldError errors={field.state.meta.errors} />
+              </label>
+            )}
+          </form.Field>
+          <form.Field name="phone">
+            {(field) => (
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-sm font-medium">{FIELD_LABELS.phone}</span>
+                <Input
+                  id={`input-${field.name}`}
+                  name={field.name}
+                  inputMode="tel"
+                  placeholder="No. Hp"
+                  disabled={field.form.state.isSubmitting}
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.currentTarget.value)}
+                  onBlur={field.handleBlur}
+                  aria-autocomplete="list"
+                />
+                <FieldError errors={field.state.meta.errors} />
+              </label>
+            )}
+          </form.Field>
           <TextError>{error}</TextError>
-          <div className="flex justify-between mt-5">
-            <Button type="button" asChild variant={"secondary"}>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button type="button" asChild variant="outline">
               <DialogClose type="button">Batal</DialogClose>
             </Button>
             <form.Subscribe
@@ -93,7 +107,7 @@ export const NewCustomer = memo(function NewCustomer() {
                 </Button>
               )}
             </form.Subscribe>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

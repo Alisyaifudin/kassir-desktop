@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import { Either } from "effect";
 import { TextError } from "~/components/TextError";
@@ -8,6 +8,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -29,31 +30,40 @@ export const DeleteBtn = memo(function DeleteBtn({ name, id }: { name: string; i
   }
 
   return (
-    <Dialog open={open} onOpenChange={(open) => setOpen(open)}>
-      <Button className="rounded-full p-2" type="button" asChild variant="destructive">
-        <DialogTrigger>
-          <X />
+    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        asChild
+        className="size-9 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      >
+        <DialogTrigger aria-label={`Hapus kasir ${name}`} title="Hapus kasir">
+          <Trash2 className="size-5" />
         </DialogTrigger>
       </Button>
-      <DialogContent>
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-2xl">Yakin?</DialogTitle>
-          <DialogDescription>Kamu akan menghapus:</DialogDescription>
+          <DialogTitle className="text-2xl">Hapus kasir?</DialogTitle>
           <DialogDescription>
-            {">"}
-            {name}
+            Akun <span className="font-medium text-foreground">{name}</span> tidak bisa dipilih
+            saat login lagi. Riwayat transaksinya tetap tersimpan.
           </DialogDescription>
-          <form onSubmit={handleSubmit} className="flex justify-between mt-5">
-            <Button asChild>
-              <DialogClose>Batal</DialogClose>
-            </Button>
-            <Button type="submit" variant="destructive">
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <TextError>{error?.message}</TextError>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={pending}>
+                Batal
+              </Button>
+            </DialogClose>
+            <Button type="submit" variant="destructive" disabled={pending}>
               Hapus
               <Spinner when={pending} />
             </Button>
-          </form>
-          <TextError>{error?.message}</TextError>
-        </DialogHeader>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

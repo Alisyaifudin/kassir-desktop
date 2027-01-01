@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import { Either } from "effect";
 import { TextError } from "~/components/TextError";
@@ -8,6 +8,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -37,33 +38,40 @@ export const DeleteBtn = memo(function DeleteBtn({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(open) => setOpen(open)}>
-      <Button className="p-2 rounded-full" type="button" asChild variant="destructive">
-        <DialogTrigger>
-          <X className="size-5" />
+    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        asChild
+        className="size-9 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      >
+        <DialogTrigger aria-label={`Hapus pelanggan ${name}`} title="Hapus pelanggan">
+          <Trash2 className="size-5" />
         </DialogTrigger>
       </Button>
-      <DialogContent>
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-base">Yakin?</DialogTitle>
-          <DialogDescription className="text-sm">Kamu akan menghapus:</DialogDescription>
-          <DialogDescription className="text-sm">
-            {">"} Nama: {name}
+          <DialogTitle className="text-2xl">Hapus pelanggan?</DialogTitle>
+          <DialogDescription>
+            <span className="font-medium text-foreground">{name}</span>
+            {phone.trim() === "" ? "" : ` (${phone})`} akan dihapus dari daftar pelanggan.
           </DialogDescription>
-          <DialogDescription className="text-sm">
-            {">"} HP: {phone}
-          </DialogDescription>
-          <form onSubmit={handleSubmit} className="flex justify-between mt-5">
-            <Button type="button" asChild>
-              <DialogClose>Batal</DialogClose>
-            </Button>
-            <Button disabled={pending} variant="destructive">
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <TextError>{error?.message}</TextError>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={pending}>
+                Batal
+              </Button>
+            </DialogClose>
+            <Button type="submit" variant="destructive" disabled={pending}>
               Hapus
               <Spinner when={pending} />
             </Button>
-          </form>
-          <TextError>{error?.message}</TextError>
-        </DialogHeader>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

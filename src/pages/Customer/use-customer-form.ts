@@ -38,8 +38,9 @@ export function useCustomerForm(customer?: EditableCustomer, onSuccess?: () => v
     async onSubmit({ value }) {
       const result = await mutate({ name: value.name.trim(), phone: value.phone.trim() });
       if (Either.isLeft(result)) return;
-      // Only the dialog is cleared; a row keeps the text that was just saved.
+      // A saved row becomes the new baseline so its save button hides again.
       if (customer === undefined) form.reset();
+      else form.reset({ name: value.name.trim(), phone: value.phone.trim() });
       onSuccess?.();
     },
   });

@@ -1,16 +1,17 @@
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { memo, useState } from "react";
-import { X } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { TextError } from "~/components/TextError";
-import { cn } from "~/lib/utils";
 import { Spinner } from "~/components/Spinner";
 import { useMutation } from "~/components/Loader";
 import { service } from "~/services";
@@ -37,39 +38,49 @@ export const DeleteBtn = memo(function DeleteBtn({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       <Button
         type="button"
+        variant="ghost"
+        size="icon"
         asChild
-        className={cn("w-fit p-0 rounded-full", "p-1.5")}
-        variant="destructive"
+        className="size-9 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
       >
-        <DialogTrigger>
-          <X className="size-5" />
+        <DialogTrigger aria-label={`Hapus kontak ${name}`} title="Hapus kontak">
+          <Trash2 className="size-5" />
         </DialogTrigger>
       </Button>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-2xl">Hapus Kontak</DialogTitle>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-            <div className={cn("grid grid-cols-[200px_1fr]")}>
-              <span>Nama Kontak</span>
-              <span>: {name}</span>
-            </div>
-            <div className={cn("grid grid-cols-[200px_1fr]")}>
-              <span>Isian Kontak</span>
-              <span>: {value}</span>
-            </div>
-            <TextError>{error?.message}</TextError>
-            <div className="col-span-2 flex flex-col items-end">
-              <Button disabled={pending} variant="destructive" type="submit">
-                Hapus
-                <Spinner when={pending} />
-              </Button>
-            </div>
-          </form>
+          <DialogDescription>
+            Kontak ini dihapus dari daftar dan struk transaksi.
+          </DialogDescription>
         </DialogHeader>
-        <DialogDescription>Kontak ini dihapus dari daftar.</DialogDescription>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 rounded-xl border bg-background p-3 text-sm">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Nama Kontak</span>
+              <span className="break-words font-medium">{name}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Isian Kontak</span>
+              <span className="break-all font-medium">{value}</span>
+            </div>
+          </div>
+          <TextError>{error?.message}</TextError>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={pending}>
+                Batal
+              </Button>
+            </DialogClose>
+            <Button type="submit" variant="destructive" disabled={pending}>
+              Hapus
+              <Spinner when={pending} />
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

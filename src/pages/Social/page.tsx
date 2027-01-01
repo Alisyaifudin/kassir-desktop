@@ -1,38 +1,38 @@
-import { Show } from "~/components/Show";
+import { Contact, Share2 } from "lucide-react";
 import { TextError } from "~/components/TextError";
 import { Skeleton } from "~/components/ui/skeleton";
-import { cn } from "~/lib/utils";
+import { Badge } from "~/components/ui/badge";
 import { service } from "~/services";
 import { pageData } from "./data";
 import { Item } from "./z-Item";
 import { NewItem } from "./z-NewItem";
 
+const ROW = "grid gap-3 md:grid-cols-[minmax(180px,0.8fr)_minmax(0,1.4fr)_auto] md:items-end";
+
 /** Head, column labels and the add button are static; the rows are the key. */
 export default function Page() {
   return (
     <pageData.Provider sources={{ socials: service.social.get.changes }}>
-      <div className="flex flex-col gap-4 p-6 w-full flex-1 overflow-hidden">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-foreground">Kontak Media Sosial</h1>
-          <p className="text-muted-foreground text-base">
-            Kelola kontak yang muncul di struk transaksi
-          </p>
+      <main className="flex flex-1 flex-col overflow-auto">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-6">
+          <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Share2 className="size-6" />
+              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <h1 className="text-2xl font-bold text-foreground">Kontak Media Sosial</h1>
+                <p className="text-base text-muted-foreground">
+                  Kelola kontak yang muncul di struk transaksi
+                </p>
+              </div>
+            </div>
+            <NewItem />
+          </header>
+
+          <Socials />
         </div>
-
-        <div
-          className={cn(
-            "grid gap-2 items-center text-base",
-            "grid-cols-[250px_1fr]",
-          )}
-        >
-          <p className="font-semibold text-foreground">Kontak</p>
-          <p className="font-semibold text-foreground">Isian</p>
-        </div>
-
-        <Socials />
-
-        <NewItem />
-      </div>
+      </main>
     </pageData.Provider>
   );
 }
@@ -45,16 +45,31 @@ function Socials() {
       error={(error) => <TextError>{`Kontak bermasalah: ${error.message}`}</TextError>}
     >
       {({ socials }) => (
-        <Show
-          when={socials.length > 0}
-          fallback={<p className="text-2xl">---Belum Ada---</p>}
-        >
-          <div className="flex flex-col gap-1 overflow-y-auto">
-            {socials.map((social) => (
-              <Item key={social.id} id={social.id} name={social.name} value={social.value} />
-            ))}
+        <section className="flex flex-col gap-3" aria-label="Daftar kontak media sosial">
+          <div className="flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-foreground">Kontak</h2>
+            <Badge variant="secondary">{socials.length}</Badge>
           </div>
-        </Show>
+          {socials.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed bg-muted/20 px-6 py-10 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Contact className="size-5" />
+              </span>
+              <p className="text-base font-medium text-foreground">
+                Belum ada kontak media sosial
+              </p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Tambahkan kontak yang akan muncul di struk transaksi.
+              </p>
+            </div>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {socials.map((social) => (
+                <Item key={social.id} id={social.id} name={social.name} value={social.value} />
+              ))}
+            </ul>
+          )}
+        </section>
       )}
     </pageData.Gate>
   );
@@ -62,17 +77,22 @@ function Socials() {
 
 function LoadingList() {
   return (
-    <div className="flex flex-col gap-1 overflow-y-auto" aria-busy="true" aria-label="Memuat kontak">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div
-          key={i}
-          className={cn(
-            "grid gap-2 items-center text-base",
-            "grid-cols-[250px_1fr]",
-          )}
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
+    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat kontak">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-8 w-28 rounded-lg" />
+        <Skeleton className="h-5 w-8 rounded-full" />
+      </div>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className={`${ROW} py-4 first:pt-0 last:pb-0`}>
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-24 rounded" />
+            <Skeleton className="h-9 w-full rounded-md" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-24 rounded" />
+            <Skeleton className="h-9 w-full rounded-md" />
+          </div>
+          <Skeleton className="h-9 w-9 rounded-full" />
         </div>
       ))}
     </div>
