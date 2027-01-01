@@ -1,47 +1,61 @@
-import { ChevronLeft, ChevronRight, Sparkles, Tags } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListChecks } from "lucide-react";
 import { Calendar } from "~/components/Calendar";
-import { useDelayedFlag } from "~/components/Loader";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { useTime } from "~/hooks/use-time";
 import { Link } from "~/services/route/react";
-import { labelOf, rangeOf, step } from "~/services/report/period";
-import { pageData } from "./data";
+import {
+  labelOf,
+  PERIOD_KINDS,
+  rangeOf,
+  step,
+  type PeriodKind,
+} from "~/services/report/period";
 import { usePeriod } from "./use-period";
-import { useAutoClassify } from "./use-auto-classify";
 import { useView, type ReportView } from "./use-view";
 
+const TAB_LABEL: Record<PeriodKind, string> = {
+  day: "Hari",
+  week: "Minggu",
+  month: "Bulan",
+  quarter: "Kuartal",
+  year: "Tahun",
+};
+
+const PERIOD_ARIA: Record<PeriodKind, string> = {
+  day: "Hari",
+  week: "Minggu",
+  month: "Bulan",
+  quarter: "Kuartal",
+  year: "Tahun",
+};
+
+const VIEW_LABEL: Record<ReportView, string> = {
+  sankey: "Sankey",
+  dokumen: "Dokumen",
+};
+
 /**
- * The day/period stepper, the view tabs, and what is left to do.
+ * The report header: period tabs, the period-following stepper, and the two
+ * report faces.
  *
- * `/records`' header with two changes: the `Masuk | Keluar` tabs are gone (a
- * report needs both directions, so the rail carries a direction pill per row
- * instead), and the search cluster is replaced by two numbers.
- *
- * The stepper's **unit follows the period**: `Minggu` steps a week, `Bulan` a
- * month. One control, so a day stepper and a period selector can never disagree
- * about which range is on screen. `Calendar` already speaks month and year, so
- * the picker opens in the right mode for free.
+ * No classification controls live here any more — no auto-classify, no category
+ * button, no day rail. Those belong to `/report/classification`, which the link
+ * on the right opens as its own screen.
  */
 export function Header() {
   const [{ time, yesterday, tomorrow }, setTime] = useTime();
-  // Read-only here: the period tabs live in the `Laporan` pane beside the report
-  // they scope (phase 7). The stepper still follows whatever period is chosen.
-  const [period] = usePeriod();
+  const [period, setPeriod] = usePeriod();
   const [view, setView] = useView();
-  const busy = useDelayedFlag(pageData.useStatus("day") === "refreshing");
 
   const label = labelOf(period, rangeOf(period, time));
   const previous = step(period, time, -1);
   const next = step(period, time, 1);
 
   return (
-    <fieldset
-      disabled={busy}
-      className="flex gap-2 items-center w-full justify-between bg-background/50 backdrop-blur-sm sticky top-0 z-10"
-    >
-      <div className="flex items-center gap-1.5">
-        <ViewTabs view={view} setView={setView} />
+    <header className="flex w-full items-center justify-between gap-2 bg-background/50 backdrop-blur-sm sticky top-0 z-10">
+      <div className="flex items-center gap-2">
+        <PeriodTabs period={period} setPeriod={setPeriod} />
       </div>
 
       <div className="flex items-center bg-muted/30 gap-1 p-0.5 rounded-lg">
@@ -50,8 +64,6 @@ export function Header() {
           variant="ghost"
           aria-label={`${PERIOD_ARIA[period]} sebelumnya`}
           title={`${PERIOD_ARIA[period]} sebelumnya`}
-          // For a day the neighbours come from `useTime`, which already computed
-          // them; every longer period steps through `period.ts`.
           onClick={() => setTime(period === "day" ? yesterday : previous)}
           className="rounded-md text-muted-foreground hover:text-foreground hover:bg-background transition-all"
         >
@@ -61,8 +73,6 @@ export function Header() {
         <Calendar
           time={time}
           setTime={(picked) => setTime(picked)}
-          // The picker opens on the granularity being shown: a week report is
-          // picked from a month grid, not a day grid.
           mode={period === "year" ? "year" : period === "day" ? "day" : "month"}
         >
           {label}
@@ -81,108 +91,71 @@ export function Header() {
       </div>
 
       <div className="flex items-center gap-1.5">
-        <Counter />
-        <AutoClassify time={time} />
-        {/* A step *out* of this screen, so `push`: Back must return to the day the
-            operator was classifying, not walk the categories. */}
+        <ViewTabs view={view} setView={setView} />
         <Button variant="outline" className="h-10 gap-1.5 px-3" asChild>
-          <Link to="/report/categories" behavior="push">
-            <Tags className="size-4" />
-            Kategori
+          <Link to={`/report/classification?time=${time}`} behavior="push">
+            <ListChecks className="size-4" />
+            Klasifikasi
           </Link>
         </Button>
       </div>
-    </fieldset>
+    </header>
   );
 }
 
-/**
- * Re-runs `Buat laporan`'s seed for this day: fills the goods lines that arrived
- * after the report was opened, without overwriting what the operator chose.
- */
-function AutoClassify({ time }: { time: number }) {
-  const { pending, run } = useAutoClassify(time);
+function PeriodTabs({
+  period,
+  setPeriod,
+}: {
+  period: PeriodKind;
+  setPeriod: (kind: PeriodKind) => void;
+}) {
   return (
-    <Button
-      variant="outline"
-      className="h-10 gap-1.5 px-3"
-      disabled={pending}
-      title="Isi kategori bawaan untuk baris barang yang belum jelas pada hari ini"
-      onClick={() => void run()}
-    >
-      <Sparkles className="size-4" />
-      {pending ? "Mengklasifikasi…" : "Klasifikasi otomatis"}
-    </Button>
-  );
-}
-
-/** The unit each stepper says out loud, for the buttons' accessible names. */
-const PERIOD_ARIA = {
-  day: "Hari",
-  week: "Minggu",
-  month: "Bulan",
-  quarter: "Kuartal",
-  year: "Tahun",
-} as const;
-
-function ViewTabs({ view, setView }: { view: ReportView; setView: (view: ReportView) => void }) {
-  return (
-    <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-muted/50 border border-border/50">
-      {(["klasifikasi", "laporan"] as const).map((face) => (
+    <div className="flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5">
+      {PERIOD_KINDS.map((kind) => (
         <Button
-          key={face}
+          key={kind}
           variant="ghost"
           className={cn(
-            "px-3 h-10 text-base font-bold rounded-md transition-all duration-200",
-            view === face
+            "h-10 rounded-md px-2.5 text-sm font-semibold transition-all",
+            period === kind
               ? "bg-background text-primary shadow-sm hover:bg-background"
-              : "text-muted-foreground hover:text-foreground hover:bg-transparent",
+              : "text-muted-foreground hover:bg-transparent hover:text-foreground",
           )}
-          onClick={() => setView(face)}
+          onClick={() => setPeriod(kind)}
         >
-          {face === "klasifikasi" ? "Klasifikasi" : "Laporan"}
+          {TAB_LABEL[kind]}
         </Button>
       ))}
     </div>
   );
 }
 
-/**
- * What is left to do in the day.
- *
- * Lines, not records: after **Buat laporan** almost every record already has
- * categories, so a per-record "reviewed" number would open at 149/150 and measure
- * nothing. This one starts at the handful of unknown extras and reaches zero when
- * the day is done.
- *
- * Stale lines are unfinished work too (§4.3): a classification whose record moved
- * after it was decided has to be reviewed, so the header must not say "semua
- * baris sudah jelas" while the report still warns about them.
- *
- * Rendered through its own gate so the header never blocks on a read — a `null`
- * pulse leaves the space empty for the anti-flash window, which is what a value
- * inside a line wants (`page-data` skill).
- */
-function Counter() {
+function ViewTabs({
+  view,
+  setView,
+}: {
+  view: ReportView;
+  setView: (view: ReportView) => void;
+}) {
   return (
-    <pageData.Gate keys={["progress"]} pulse={null} delay={0} error={() => null}>
-      {({ progress }) => (
-        <div className="flex items-center gap-2 px-3 h-10 rounded-lg bg-muted/30">
-          {progress.unclassified > 0 ? (
-            <p className="text-sm tabular-nums text-muted-foreground">
-              <span className="font-semibold text-foreground">{progress.unclassified}</span> dari{" "}
-              {progress.lines} baris belum jelas
-            </p>
-          ) : progress.stale > 0 ? (
-            <p className="text-sm tabular-nums text-amber-600 dark:text-amber-400">
-              <span className="font-semibold">{progress.stale}</span> baris berubah setelah
-              diklasifikasi
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Semua baris sudah jelas</p>
+    <div className="flex items-center gap-0.5 rounded-lg border border-border/50 bg-muted/50 p-0.5">
+      {(["sankey", "dokumen"] as const).map((face) => (
+        <Button
+          key={face}
+          variant="ghost"
+          aria-pressed={view === face}
+          className={cn(
+            "h-10 rounded-md px-3 text-sm font-bold transition-all",
+            view === face
+              ? "bg-background text-primary shadow-sm hover:bg-background"
+              : "text-muted-foreground hover:bg-transparent hover:text-foreground",
           )}
-        </div>
-      )}
-    </pageData.Gate>
+          onClick={() => setView(face)}
+        >
+          {VIEW_LABEL[face]}
+        </Button>
+      ))}
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { recordSource } from "~/pages/Record/Item/data";
 import { service } from "~/services";
 import type { LineClassification, ReportError } from "~/services/report";
 import type { RecordFull } from "~/services/record";
-import type { ReportPageError } from "../data";
+import type { ClassificationPageError } from "../data";
 
 /**
  * The selected record, and the categories its lines already carry.
@@ -26,7 +26,7 @@ type ReportDetailData = {
 
 // Cached: wandering the rail and coming back paints the pane you left, and the
 // revision replay re-reads it.
-export const pageData = createPageData<ReportDetailData, ReportPageError>("ReportDetailPane", {
+export const pageData = createPageData<ReportDetailData, ClassificationPageError>("ReportDetailPane", {
   cache: true,
 });
 

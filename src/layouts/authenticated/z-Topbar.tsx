@@ -24,6 +24,7 @@ const routeTitles: Record<string, string> = {
   "/analytics": "Analisis",
   "/network": "Analisis",
   "/report": "Laporan",
+  "/report/classification": "Klasifikasi",
   "/report/categories": "Kategori Laporan",
   "/money": "Uang",
   "/setting": "Pengaturan",

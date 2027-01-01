@@ -68,6 +68,11 @@ export function formatTime(epochMilli: number, format: "long" | "short" = "short
   }
 }
 
+/** The local wall-clock hour (0–23) of an instant. */
+export function hourOf(epochMilli: number): number {
+  return Temporal.Instant.fromEpochMilliseconds(epochMilli).toZonedDateTimeISO(tz).hour;
+}
+
 /**
  * The wall-clock reading of an epoch in the machine's zone, as the value the
  * `DateTime` picker edits. The picker never sees a zone: it edits the clock face

@@ -147,6 +147,25 @@ export function daysOf(range: Range, zone: string = tz): number[] {
 }
 
 /**
+ * Every local bucket start in `range`, oldest first.
+ *
+ * Day buckets are the local midnights `daysOf` returns; hour buckets walk with
+ * `add({ hours: 1 })`, which keeps a DST day at 23 or 25 real hours rather than
+ * assuming 24. Used to draw empty bins on the Sankey's distribution chart, so a
+ * quiet day still reads as a day with a gap instead of being squeezed out.
+ */
+export function bucketsOf(range: Range, grain: "hour" | "day", zone: string = tz): number[] {
+  if (grain === "day") return daysOf(range, zone);
+  const buckets: number[] = [];
+  let cursor = localOf(range.start, zone);
+  while (cursor.epochMilliseconds < range.end) {
+    buckets.push(cursor.epochMilliseconds);
+    cursor = cursor.add({ hours: 1 });
+  }
+  return buckets;
+}
+
+/**
  * What the header prints for a range.
  *
  * Indonesian, and short, because it sits in a 48px band beside two stepper

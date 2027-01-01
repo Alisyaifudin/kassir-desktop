@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { hourOf } from "~/lib/date";
 import { cn } from "~/lib/utils";
 import { useSelected } from "~/hooks/use-selected";
 import { roundToFix } from "~/services/record/round";
 import type { DayRecord } from "~/services/report";
 import { pageData } from "./data";
 import { RailRow } from "./z-RailRow";
-import { RailSkeleton } from "./z-Loading";
-import { ReportErrorFallback } from "./z-Error";
+import { RailSkeleton } from "../z-Loading";
+import { ReportErrorFallback } from "../z-Error";
 
 /**
  * The day, as a rail: one row per record, in the order the classifier walks them.
@@ -34,14 +35,22 @@ const OVERSCAN = 8;
  */
 const GRID = "grid grid-cols-[32px_1fr_14px_10px_72px] gap-1 px-1.5 py-1.5 text-sm";
 
-export function Rail() {
+export function Rail({ hour = null }: { hour?: number | null }) {
   return (
     <pageData.Gate
       keys={["day"]}
       pulse={<RailSkeleton />}
       error={(error) => <ReportErrorFallback error={error} />}
     >
-      {({ day }) => <Rows records={day.records} />}
+      {({ day }) => (
+        <Rows
+          records={
+            hour === null
+              ? day.records
+              : day.records.filter((record) => hourOf(record.date) === hour)
+          }
+        />
+      )}
     </pageData.Gate>
   );
 }

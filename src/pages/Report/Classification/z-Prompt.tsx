@@ -20,7 +20,15 @@ import { startDay } from "./data";
  *    nothing here, because a record list is browsing. This pane is a task queue,
  *    so the silence needs a sign.
  */
-export function Prompt({ day, time }: { day: ReportDay; time: number }) {
+export function Prompt({
+  day,
+  time,
+  hour = null,
+}: {
+  day: ReportDay;
+  time: number;
+  hour?: number | null;
+}) {
   if (day.records.length === 0) {
     return (
       <Empty title="Tidak ada transaksi" body="Tidak ada transaksi pada hari ini." />
@@ -29,6 +37,15 @@ export function Prompt({ day, time }: { day: ReportDay; time: number }) {
 
   if (!day.started) {
     return <Start time={time} days={day.records.length} />;
+  }
+
+  if (hour !== null) {
+    return (
+      <Empty
+        title="Filter jam aktif"
+        body={`Pilih rekaman pada jam ${hour.toString().padStart(2, "0")}:00 di sebelah kiri, atau hapus filter jam.`}
+      />
+    );
   }
 
   return <Empty title="Belum ada yang dipilih" body="Pilih rekaman di sebelah kiri." />;

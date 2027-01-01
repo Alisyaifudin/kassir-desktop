@@ -132,6 +132,24 @@ export type DiscountTotal = {
   total: number;
 };
 
+/** Bucket size for a mode's time distribution on the report screen. */
+export type FlowGrain = "hour" | "day";
+
+/**
+ * One time bucket of one direction's money.
+ *
+ * The Sankey expands a direction into these: hourly for a day report, daily for
+ * everything longer. `at` is the local start of the bucket (an hour or a local
+ * midnight), which is what the screen hands to the classifier when a bar is
+ * clicked.
+ */
+export type FlowBucket = {
+  at: number;
+  total: number;
+  records: number;
+  lines: number;
+};
+
 /** One category's money, per direction — a legal category can appear on both. */
 export type CategoryTotal = {
   categoryId: string;
@@ -157,6 +175,9 @@ export type ReportTotals = {
   outcoming: number;
   /** `record_total + record_rounding` over the range; prints as "Pembulatan". */
   rounding: number;
+  /** The rounding half of each direction's total, so the Sankey can reconcile. */
+  incomingRounding: number;
+  outcomingRounding: number;
   /** One row per (category, direction). Sorted by category order, then direction. */
   categories: CategoryTotal[];
   lines: number;
@@ -203,6 +224,13 @@ export class ReportService extends Context.Tag("ReportService")<
       progress: (start: number, end: number) => Effect.Effect<DayProgress, ReportError>;
       /** One row per day in the range, for the `Laporan` view's rail. */
       days: (start: number, end: number) => Effect.Effect<PeriodDay[], ReportError>;
+      /** One direction's money bucketed by hour or day, for the Sankey expansion. */
+      flow: (
+        start: number,
+        end: number,
+        mode: RecordMode,
+        grain: FlowGrain,
+      ) => Effect.Effect<FlowBucket[], ReportError>;
       /** The derived report body. */
       totals: (start: number, end: number) => Effect.Effect<ReportTotals, ReportError>;
       /** Whether a report exists for this range, i.e. `Buat laporan` was pressed. */

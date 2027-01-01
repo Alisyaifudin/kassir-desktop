@@ -622,3 +622,34 @@ describe("categories", () => {
     });
   });
 });
+
+describe("flow buckets — the Sankey expansion", () => {
+  test("a direction is bucketed by local hour or day and reconciles with totals", async () => {
+    const { db, reportLayer } = setup();
+    classifyListing(db, "r1", "g1", "jual");
+    classifyListing(db, "r1", "g2", "jual");
+    classifyExtra(db, "r1", "e-r1-Ongkir", "ongkir");
+    classifyListing(db, "r2", "g3", "beli");
+
+    const incomingHours = await run(reportLayer, (r) =>
+      r.get.flow(FROM, TO, "incoming", "hour"),
+    );
+    expect(incomingHours).toHaveLength(1);
+    expect(incomingHours[0]).toMatchObject({ total: 50_000, records: 1 });
+    expect(
+      Temporal.Instant.fromEpochMilliseconds(incomingHours[0]!.at)
+        .toZonedDateTimeISO(tz)
+        .hour,
+    ).toBe(10);
+
+    const outgoingDays = await run(reportLayer, (r) =>
+      r.get.flow(FROM, TO, "outcoming", "day"),
+    );
+    expect(outgoingDays).toHaveLength(1);
+    expect(outgoingDays[0]).toMatchObject({ total: 30_000, records: 1 });
+
+    const totals = await run(reportLayer, (r) => r.get.totals(FROM, TO));
+    expect(incomingHours.reduce((sum, row) => sum + row.total, 0)).toBe(totals.incoming);
+    expect(outgoingDays.reduce((sum, row) => sum + row.total, 0)).toBe(totals.outcoming);
+  });
+});

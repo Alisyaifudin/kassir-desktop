@@ -14,6 +14,8 @@ import {
   type ReportTotals,
   type ExcludedLine,
   type DiscountTotal,
+  type FlowBucket,
+  type FlowGrain,
   type LineInput,
 } from ".";
 import { SCOPE_R, SCOPE_R_ALL } from "../analytics/scope";
@@ -148,6 +150,17 @@ function offsetMs(at: number): number {
  */
 function dayStart(bucket: string): number {
   return Temporal.PlainDate.from(bucket).toZonedDateTime({ timeZone: tz }).epochMilliseconds;
+}
+
+/**
+ * An hourly bucket (`YYYY-MM-DDTHH:00:00`) back to the instant it starts.
+ *
+ * `PlainDateTime` has no zone until it is attached, so the bucket that SQL
+ * formatted in local wall-clock terms becomes the exact local hour here — the
+ * same calendar-based round trip `dayStart` does for a day.
+ */
+function hourStart(bucket: string): number {
+  return Temporal.PlainDateTime.from(bucket).toZonedDateTime(tz).epochMilliseconds;
 }
 
 function failure(error: DbError): ReportError {
@@ -378,6 +391,47 @@ const SELECT_MODE_TOTALS = `
     COALESCE(SUM(sc.record_rounding), 0) AS rounding
   FROM scoped sc
   GROUP BY sc.record_mode`;
+
+/**
+ * One direction's money by local day or local hour.
+ *
+ * `line_total` excludes `abaikan` the same way the report's totals do, and the
+ * record's rounding rides along once per record so the buckets add up to the
+ * direction's figure on the report screen. Both the mode and the grain are
+ * compile-time unions, never user text, so they are written into the statement
+ * as literals — the scope's `$1`/`$2` stay the only bindings (see `NOW_MS`).
+ */
+function SELECT_BUCKETS(grain: FlowGrain, mode: RecordMode, offset: number): string {
+  const bucket =
+    grain === "day"
+      ? `date((eff + ${offset}) / 1000, 'unixepoch')`
+      : `strftime('%Y-%m-%dT%H:00:00', (eff + ${offset}) / 1000, 'unixepoch')`;
+  return `
+  WITH ${SCOPED}, ${LINES},
+  record_money AS (
+    SELECT
+      sc.eff,
+      sc.record_rounding +
+        COALESCE((
+          SELECT SUM(l.amount)
+          FROM lines l
+          JOIN report_categories cat ON cat.report_category_id = l.category_id
+          WHERE l.record_id = sc.record_id AND cat.report_category_slug <> 'abaikan'
+        ), 0) AS amount,
+      (SELECT COUNT(*) FROM lines l WHERE l.record_id = sc.record_id) AS lines
+    FROM scoped sc
+    WHERE sc.record_mode = '${mode}'
+  )
+  SELECT
+    ${bucket} AS bucket,
+    SUM(amount) AS total,
+    COUNT(*) AS records,
+    SUM(lines) AS lines
+  FROM record_money
+  GROUP BY bucket
+  HAVING SUM(amount) <> 0
+  ORDER BY bucket ASC`;
+}
 
 // ============================================================================
 // Writes
@@ -756,6 +810,8 @@ export const ReportLive = Layer.effect(
           const row = byMode.find((candidate) => candidate.mode === mode);
           return (row?.total ?? 0) + (row?.rounding ?? 0);
         };
+        const modeRounding = (mode: RecordMode) =>
+          byMode.find((candidate) => candidate.mode === mode)?.rounding ?? 0;
 
         const categories = byCategory.map((row): CategoryTotal => ({
           categoryId: row.category_id ?? "",
@@ -771,6 +827,8 @@ export const ReportLive = Layer.effect(
           incoming: modeTotal("incoming"),
           outcoming: modeTotal("outcoming"),
           rounding: byMode.reduce((sum, row) => sum + row.rounding, 0),
+          incomingRounding: modeRounding("incoming"),
+          outcomingRounding: modeRounding("outcoming"),
           categories,
           lines: left.lines,
           unclassified: left.unclassified,
@@ -779,6 +837,32 @@ export const ReportLive = Layer.effect(
           discounts,
         };
       });
+    }
+
+    function flow(
+      start: number,
+      end: number,
+      mode: RecordMode,
+      grain: FlowGrain,
+    ): Effect.Effect<FlowBucket[], ReportError> {
+      return db
+        .selectMany<{
+          bucket: string;
+          total: number;
+          records: number;
+          lines: number;
+        }>(SELECT_BUCKETS(grain, mode, offsetMs(start)), [start, end])
+        .pipe(
+          Effect.mapError(failure),
+          Effect.map((rows) =>
+            rows.map((row): FlowBucket => ({
+              at: grain === "day" ? dayStart(row.bucket) : hourStart(row.bucket),
+              total: row.total,
+              records: row.records,
+              lines: row.lines,
+            })),
+          ),
+        );
     }
 
     /**
@@ -1052,6 +1136,7 @@ export const ReportLive = Layer.effect(
         lines,
         progress,
         days,
+        flow,
         totals,
         exists,
         revision: revisionRef.changes,

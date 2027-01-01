@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Effect } from "effect";
 import { MemoryRouter, useLocation } from "react-router";
-import type { DayRecord, ReportCategory, ReportDay, ReportTotals } from "~/services/report";
-import type { Info } from "~/services/info";
+import type { DayRecord, ReportCategory, ReportDay } from "~/services/report";
 import { pageData } from "./data";
 import { Rail } from "./z-Rail";
 
@@ -59,17 +58,6 @@ function renderRail(records: DayRecord[]) {
             stale: 0,
           }),
           categories: Effect.succeed([] as ReportCategory[]),
-          // The rail reads `day` alone; the rest exist because the page's source
-          // map is typed as a whole and a stand-in that omitted them would not be
-          // the same contract.
-          report: Effect.succeed({
-            kind: "day" as const,
-            range: { start: 0, end: 1 },
-            totals: EMPTY_TOTALS,
-            days: [],
-            started: true,
-            info: EMPTY_INFO,
-          }),
         }}
       >
         <Rail />
@@ -86,27 +74,6 @@ function Location() {
 }
 
 const params = () => new URLSearchParams(search);
-
-const EMPTY_TOTALS: ReportTotals = {
-  incoming: 0,
-  outcoming: 0,
-  rounding: 0,
-  categories: [],
-  lines: 0,
-  unclassified: 0,
-  stale: 0,
-  excluded: [],
-  discounts: [],
-};
-
-const EMPTY_INFO: Info = {
-  name: "Toko",
-  owner: "Toko",
-  address: "",
-  footer: "",
-  header: "",
-  showCashier: true,
-};
 
 describe("the day rail", () => {
   test("renders one row per record, in the order it was given", async () => {

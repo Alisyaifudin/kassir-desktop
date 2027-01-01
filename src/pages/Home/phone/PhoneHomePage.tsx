@@ -211,7 +211,7 @@ const DESTINATIONS: Destination[] = [
   { label: "Kategori", path: "/categories", icon: Tags, description: "Kelompok produk", admin: true, group: "Katalog" },
   { label: "Kombo", path: "/combos", icon: PackageOpen, description: "Paket hemat", admin: true, group: "Katalog" },
   { label: "Biaya Lainnya", path: "/extras", icon: BadgePercent, description: "Biaya dan potongan", group: "Katalog" },
-  { label: "Laporan", path: "/report", icon: FileText, description: "Klasifikasi dan cetak", admin: true, group: "Laporan & Uang" },
+  { label: "Laporan", path: "/report", icon: FileText, description: "Sankey dan laporan", admin: true, group: "Laporan & Uang" },
   { label: "Uang", path: "/money", icon: Wallet, description: "Kantong dan kas", admin: true, group: "Laporan & Uang" },
   { label: "Analisis", path: "/analytics", icon: BarChart3, description: "Grafik penjualan", group: "Laporan & Uang" },
   { label: "Utang", path: "/debt", icon: HandCoins, description: "Utang pelanggan", group: "Laporan & Uang" },

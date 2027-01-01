@@ -25,6 +25,8 @@ function totals(overrides: Partial<ReportTotals> = {}): ReportTotals {
     incoming: 76_000,
     outcoming: 30_000,
     rounding: 500,
+    incomingRounding: 0,
+    outcomingRounding: 0,
     categories: [
       {
         categoryId: "c1",

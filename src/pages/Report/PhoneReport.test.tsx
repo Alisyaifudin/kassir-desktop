@@ -3,8 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { Effect } from "effect";
 import { freshTill, tillService } from "~/integration/till-harness";
-import { PhoneTopbar } from "~/phone/ui/PhoneTopbar";
+import { hourOf } from "~/lib/date";
+import { rangeOf } from "~/services/report/period";
 import PhoneReportPage from "./PhonePage";
+import PhoneClassificationPage from "./Classification/PhonePage";
+import { PhoneTopbar } from "~/phone/ui/PhoneTopbar";
 
 const seen: string[] = [];
 
@@ -14,26 +17,122 @@ function Probe() {
   return null;
 }
 
-beforeEach(async () => {
-  seen.length = 0;
-  await freshTill();
+async function seedRecord() {
   const svc = tillService();
   const id = await Effect.runPromise(svc.transaction.add.new("incoming"));
   await Effect.runPromise(
     svc.transaction.listings.set(id, [
-      { id: "l1", listingId: null, name: "Kopi", code: "K", unit: 1, price: 10_000, qty: 1, discounts: [] },
+      {
+        id: "l1",
+        listingId: null,
+        name: "Kopi",
+        code: "K",
+        unit: 1,
+        price: 10_000,
+        qty: 1,
+        discounts: [],
+      },
     ]),
   );
-  await Effect.runPromise(svc.transaction.methods.set(id, [{ id: "m1", methodId: "1000", value: 10_000 }]));
+  await Effect.runPromise(
+    svc.transaction.methods.set(id, [{ id: "m1", methodId: "1000", value: 10_000 }]),
+  );
   await Effect.runPromise(svc.transaction.submit(id, { cashier: "Raisya" }));
+}
+
+beforeEach(async () => {
+  seen.length = 0;
+  await freshTill();
+  await seedRecord();
 });
 
-describe("phone report transitions", () => {
-  test("Klasifikasi otomatis re-runs the day's report seed", async () => {
+describe("the report screen is a report, not a classifier", () => {
+  test("it offers Sankey and Dokumen faces, and no auto-classify or record list", async () => {
     render(
-      <MemoryRouter initialEntries={["/report"]}>
+      <MemoryRouter initialEntries={["/report?period=week"]}>
         <Routes>
           <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    expect(screen.getByRole("button", { name: "Sankey" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Dokumen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Klasifikasi otomatis" })).toBeNull();
+    expect(screen.queryByText("Rekaman hari ini")).toBeNull();
+    expect(screen.getAllByRole("link", { name: /Buka klasifikasi/ }).length).toBeGreaterThan(0);
+  });
+
+  test("period tabs are visible, keep Minggu active, and switch period", async () => {
+    render(
+      <MemoryRouter initialEntries={["/report?period=week"]}>
+        <Probe />
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    const tabs = ["Hari", "Minggu", "Bulan", "Kuartal", "Tahun"].map((name) => {
+      const buttons = screen.getAllByRole("button", { name });
+      return buttons[0]!;
+    });
+    expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(tabs[0]!.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(tabs[2]!);
+    await waitFor(() => expect(tabs[2]!.getAttribute("aria-pressed")).toBe("true"));
+    expect(seen.some((url) => url.includes("period=month"))).toBe(true);
+    fireEvent.click(tabs[1]!);
+    await waitFor(() => expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true"));
+    expect(seen.some((url) => url.includes("period=week"))).toBe(true);
+  });
+});
+
+describe("the Sankey expansion", () => {
+  test("clicking Masuk opens the hourly distribution and a bar opens classification for that hour", async () => {
+    await Effect.runPromise(
+      tillService().report.set.startDay(
+        rangeOf("day", Date.now()).start,
+        rangeOf("day", Date.now()).end,
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/report"]}>
+        <Probe />
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    const incoming = await screen.findByRole("button", { name: /^Masuk Rp/ });
+    fireEvent.click(incoming);
+
+    await screen.findByRole("heading", { name: /Distribusi Masuk/ });
+    const hour = hourOf(Date.now());
+    const hourLabel = `jam ${hour.toString().padStart(2, "0")}:00`;
+    const bars = screen.getAllByRole("button", { name: /Buka klasifikasi/ });
+    const bar = bars.find((candidate) => candidate.getAttribute("aria-label")?.includes(hourLabel));
+    expect(bar).toBeTruthy();
+    fireEvent.click(bar!);
+
+    await screen.findByText("Rekaman hari ini");
+    expect(seen.some((url) => url.includes("/report/classification?"))).toBe(true);
+    expect(seen.some((url) => url.includes(`hour=${hour}`))).toBe(true);
+    expect(screen.getByText(/Filter jam/)).toBeTruthy();
+  });
+});
+
+describe("the classification screen", () => {
+  test("owns Klasifikasi otomatis and clears the day's unclassified lines", async () => {
+    render(
+      <MemoryRouter initialEntries={["/report/classification"]}>
+        <Routes>
+          <Route path="/report/classification" element={<PhoneClassificationPage />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -45,76 +144,29 @@ describe("phone report transitions", () => {
     await waitFor(() => expect(screen.getByText("Semua baris sudah jelas")).toBeTruthy());
   });
 
-  test("period tabs are visible, keep Minggu active, and switch period", async () => {
+  test("opens a record and returns to the day's list", async () => {
     render(
-      <MemoryRouter initialEntries={["/report?view=laporan&period=week"]}>
-        <Probe />
-        <Routes>
-          <Route path="/report" element={<PhoneReportPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(screen.getByText("Pilih hari pada periode ini")).toBeTruthy());
-    const tabs = ["Hari", "Minggu", "Bulan", "Kuartal", "Tahun"].map((name) =>
-      screen.getByRole("button", { name }),
-    );
-    expect(tabs).toHaveLength(5);
-    expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true");
-    expect(tabs[0]!.getAttribute("aria-pressed")).toBe("false");
-    expect(tabs[1]!.parentElement?.className).toContain("min-h-11");
-    expect(tabs[1]!.parentElement?.className).toContain("shrink-0");
-    expect(tabs[1]!.parentElement?.className).toContain("phone-scroll-x");
-    fireEvent.click(tabs[2]!);
-    await waitFor(() => expect(tabs[2]!.getAttribute("aria-pressed")).toBe("true"));
-    expect(seen.some((url) => url.includes("period=month"))).toBe(true);
-    await waitFor(() => expect(screen.getByText("Pilih hari pada periode ini")).toBeTruthy());
-    fireEvent.click(tabs[1]!);
-    await waitFor(() => expect(tabs[1]!.getAttribute("aria-pressed")).toBe("true"));
-    expect(seen.some((url) => url.includes("period=week"))).toBe(true);
-  });
-  test("day pick from a period report writes time+no view atomically and opens classifier", async () => {
-    render(
-      <MemoryRouter initialEntries={["/report?period=week&view=laporan"]}>
+      <MemoryRouter initialEntries={["/report/classification"]}>
         <PhoneTopbar />
         <Probe />
         <Routes>
-          <Route path="/report" element={<PhoneReportPage />} />
+          <Route path="/report/classification" element={<PhoneClassificationPage />} />
         </Routes>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByText("Pilih hari pada periode ini")).toBeTruthy());
-    fireEvent.click(screen.getByText("Pilih hari pada periode ini"));
-    const dayButtons = [...document.querySelectorAll("details button")];
-    const dayButton =
-      (dayButtons.find((button) => button.textContent?.includes("1 rekaman")) as HTMLButtonElement) ??
-      (dayButtons[dayButtons.length - 1] as HTMLButtonElement);
-    expect(dayButton).toBeTruthy();
-    const before = seen.length;
-    fireEvent.click(dayButton);
 
-    await waitFor(() => expect(screen.getByText("Rekaman hari ini")).toBeTruthy());
-    const after = seen.slice(before);
-    const final = after[after.length - 1] ?? "";
-    expect(final).toContain("/report?");
-    expect(final).toContain("time=");
-    expect(final).not.toContain("view=laporan");
-    expect(final).not.toContain("selected=");
-    // No intermediate render with the old report view and the new day together.
-    expect(after.some((url) => url.includes("view=laporan") && url.includes("time="))).toBe(false);
-
+    await screen.findByText("Rekaman hari ini");
     const recordButton = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent?.includes("Rp10.000") && button.textContent?.includes("Raisya"),
+      (candidate) =>
+        candidate.textContent?.includes("Rp10.000") &&
+        candidate.textContent?.includes("Raisya"),
     ) as HTMLButtonElement;
     expect(recordButton).toBeTruthy();
     fireEvent.click(recordButton);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Kategori item" })).toBeTruthy());
-    expect(screen.getByRole("heading", { name: "Klasifikasi" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Daftar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kembali ke daftar" })).toBeNull();
-    const afterPick = seen.length;
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Kategori item" })).toBeTruthy(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
-    await waitFor(() => expect(screen.getByText("Rekaman hari ini")).toBeTruthy());
-    expect(seen.slice(afterPick).some((url) => url.includes("selected="))).toBe(false);
-    expect(screen.getByRole("heading", { name: "Laporan" })).toBeTruthy();
+    await screen.findByText("Rekaman hari ini");
   });
 });

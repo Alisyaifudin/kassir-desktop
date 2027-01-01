@@ -6,6 +6,7 @@ import { productRoute } from "./pages/Product";
 import { settingRoute } from "./pages/Setting";
 import { recordRoute } from "./pages/Record";
 import { reportRoute } from "./pages/Report";
+import { reportClassificationRoute } from "./pages/Report/Classification";
 import { reportCategoriesRoute } from "./pages/Report/Categories";
 import { moneyRoute } from "./pages/Money";
 import { cashierRoute } from "./pages/Cashier/index.tsx";
@@ -59,6 +60,7 @@ export const router = createHashRouter([
           moneyRoute,
           recordRoute,
           reportRoute,
+          reportClassificationRoute,
           reportCategoriesRoute,
           // The page-data pattern's playground; the route only exists in a DEV
           // build. See `~/components/page-data` and `src/pages/Dev/PageData`.

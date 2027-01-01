@@ -17,6 +17,7 @@ const EXACT_TITLES: Record<string, string> = {
   "/records": "Riwayat",
   "/records/search": "Riwayat",
   "/report": "Laporan",
+  "/report/classification": "Klasifikasi",
   "/report/categories": "Kategori Laporan",
   "/money": "Uang",
   "/analytics": "Analisis",

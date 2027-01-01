@@ -120,7 +120,7 @@ const DESTINATIONS: Destination[] = [
     icon: FileText,
     admin: true,
     hue: 35,
-    description: "Klasifikasi dan cetak",
+    description: "Sankey dan laporan",
   },
   {
     label: "Uang",

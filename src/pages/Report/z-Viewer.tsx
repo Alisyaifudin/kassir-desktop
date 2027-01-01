@@ -4,18 +4,15 @@ import { FileDown, FileJson } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useMutation } from "~/components/Loader";
 import { saveBytes, saveJson } from "~/lib/export";
-import { cn } from "~/lib/utils";
-import { useTime } from "~/hooks/use-time";
-import { labelOf, PERIOD_KINDS, type PeriodKind } from "~/services/report/period";
+import { Link } from "~/services/route/react";
+import { labelOf, type PeriodKind } from "~/services/report/period";
 import { service } from "~/services";
 import { toReportJson } from "~/services/report/print";
 import { pageData, type ReportSnapshot } from "./data";
 import { PaneSkeleton } from "./z-Loading";
 import { ReportErrorFallback } from "./z-Error";
-import { usePeriod } from "./use-period";
 import { useReportData } from "./use-report-data";
 import { useReportPdf, renderReportPdf } from "./use-pdf";
-import { useView } from "./use-view";
 
 /** What closing a period is called, per kind. */
 const CLOSE_LABEL: Record<PeriodKind, string> = {
@@ -26,20 +23,10 @@ const CLOSE_LABEL: Record<PeriodKind, string> = {
   year: "Buat laporan tahunan",
 };
 
-const TAB_LABEL: Record<PeriodKind, string> = {
-  day: "Hari",
-  week: "Minggu",
-  month: "Bulan",
-  quarter: "Kuartal",
-  year: "Tahun",
-};
-
 /**
- * The report itself: the PDF, the two downloads, and the period it covers.
- *
- * The report body is never stored (§3.3) — it is recomputed from `totals` on every
- * open and handed to `report_pdf`, which draws A4 in Rust. What is stored is only
- * the *claim* that a period was closed, which is what `started` reads.
+ * The printable report: the PDF document, its two downloads, and the close-period
+ * action. Kept as its own view beside the Sankey — the document is what gets
+ * printed, the Sankey is what gets read on screen.
  */
 export function Viewer() {
   return (
@@ -54,10 +41,6 @@ export function Viewer() {
 }
 
 function Body({ report }: { report: ReportSnapshot }) {
-  const [period, setPeriod] = usePeriod();
-  const [, setTime] = useTime();
-  const [, setView] = useView();
-
   const { kind, range, totals, days, started } = report;
   const rangeLabel = labelOf(kind, range);
   const data = useReportData(report);
@@ -71,11 +54,15 @@ function Body({ report }: { report: ReportSnapshot }) {
 
   const incomplete = totals.unclassified + totals.stale;
   const firstIncomplete = days.find((row) => row.unclassified > 0 || row.stale > 0);
+  const firstIncompleteDay = firstIncomplete?.day ?? range.start;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-1 pb-2">
-        <PeriodTabs period={period} setPeriod={setPeriod} />
+        <div>
+          <h2 className="text-base font-bold">Dokumen laporan</h2>
+          <p className="text-xs text-muted-foreground">{rangeLabel}</p>
+        </div>
         <div className="flex items-center gap-1.5">
           {started ? null : (
             <Button
@@ -93,24 +80,17 @@ function Body({ report }: { report: ReportSnapshot }) {
 
       {incomplete > 0 ? (
         <div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          {totals.unclassified > 0 ? (
-            <p>{totals.unclassified} baris belum diklasifikasi.</p>
-          ) : null}
+          {totals.unclassified > 0 ? <p>{totals.unclassified} baris belum diklasifikasi.</p> : null}
           {totals.stale > 0 ? (
             <p>{totals.stale} baris rekamannya berubah setelah diklasifikasi.</p>
           ) : null}
-          {firstIncomplete === undefined ? null : (
-            <button
-              type="button"
-              className="mt-1 font-semibold underline"
-              onClick={() => {
-                setTime(firstIncomplete.day);
-                setView("klasifikasi");
-              }}
-            >
-              Lihat yang belum
-            </button>
-          )}
+          <Link
+            to={`/report/classification?time=${firstIncompleteDay}`}
+            behavior="push"
+            className="mt-1 inline-block font-semibold underline"
+          >
+            Buka klasifikasi
+          </Link>
         </div>
       ) : null}
 
@@ -141,37 +121,13 @@ function Body({ report }: { report: ReportSnapshot }) {
         ) : (
           // Dev caveat (REPORT.md §6): this box runs WebKitGTK, where an embedded
           // PDF is a blank box. The shipped build is WebView2, where it is not.
-          <iframe src={url} title={`Laporan ${rangeLabel}`} className="h-full w-full rounded-md border" />
+          <iframe
+            src={url}
+            title={`Laporan ${rangeLabel}`}
+            className="h-full w-full rounded-md border"
+          />
         )}
       </div>
-    </div>
-  );
-}
-
-function PeriodTabs({
-  period,
-  setPeriod,
-}: {
-  period: PeriodKind;
-  setPeriod: (kind: PeriodKind) => void;
-}) {
-  return (
-    <div className="flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5">
-      {PERIOD_KINDS.map((kind) => (
-        <Button
-          key={kind}
-          variant="ghost"
-          className={cn(
-            "h-8 rounded-md px-2.5 text-sm font-semibold transition-all",
-            period === kind
-              ? "bg-background text-primary shadow-sm hover:bg-background"
-              : "text-muted-foreground hover:bg-transparent hover:text-foreground",
-          )}
-          onClick={() => setPeriod(kind)}
-        >
-          {TAB_LABEL[kind]}
-        </Button>
-      ))}
     </div>
   );
 }
@@ -181,8 +137,7 @@ function PeriodTabs({
  *
  * The PDF is rendered again rather than taken from the viewer's blob URL: a
  * download must not depend on a preview having been drawn, and `renderReportPdf`
- * returns bytes so `saveBytes` can write them. Both go through Rust's Save dialog,
- * so this side never names a path.
+ * returns bytes so `saveBytes` can write them.
  */
 function Download({
   kind,
@@ -209,7 +164,6 @@ function Download({
               ),
             )
           : await Effect.runPromise(saveJson(name, toReportJson(data)));
-      // `null` is a cancelled dialog, not a failure.
       if (saved === null) setFailed(null);
     } catch (cause) {
       setFailed(cause instanceof Error ? cause.message : String(cause));
