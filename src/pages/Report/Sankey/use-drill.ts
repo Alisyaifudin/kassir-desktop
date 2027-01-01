@@ -6,6 +6,7 @@ import type { FlowBucket, FlowLine } from "~/services/report";
 import type { SankeySelection } from "./z-Sankey";
 
 type Async<T> = {
+  key?: string | null;
   loading: boolean;
   error: string | null;
   data: T;
@@ -33,6 +34,7 @@ export function useHourlyDrill(
   refreshKey: string,
 ): Async<FlowBucket[]> {
   const [state, setState] = useState<Async<FlowBucket[]>>({
+    key: null,
     loading: false,
     error: null,
     data: [],
@@ -40,14 +42,23 @@ export function useHourlyDrill(
   const dayStart = day?.start ?? null;
   const dayEnd = day?.end ?? null;
   const { kind, mode, categoryId } = selectionParts(selection);
+  const key =
+    dayStart === null || dayEnd === null || mode === null
+      ? null
+      : `${dayStart}:${dayEnd}:${kind}:${mode}:${categoryId}:${refreshKey}`;
 
   useEffect(() => {
-    if (dayStart === null || dayEnd === null || mode === null) {
-      setState({ loading: false, error: null, data: [] });
+    if (
+      key === null ||
+      dayStart === null ||
+      dayEnd === null ||
+      mode === null
+    ) {
+      setState({ key: null, loading: false, error: null, data: [] });
       return;
     }
     let cancelled = false;
-    setState({ loading: true, error: null, data: [] });
+    setState({ key, loading: true, error: null, data: [] });
 
     const effect =
       kind === "category" && categoryId !== null
@@ -75,10 +86,10 @@ export function useHourlyDrill(
         Either.match(result, {
           onLeft(error) {
             log.error(error.message);
-            setState({ loading: false, error: error.message, data: [] });
+            setState({ key, loading: false, error: error.message, data: [] });
           },
           onRight(data) {
-            setState({ loading: false, error: null, data });
+            setState({ key, loading: false, error: null, data });
           },
         });
       })
@@ -86,6 +97,7 @@ export function useHourlyDrill(
         if (cancelled) return;
         log.error(cause instanceof Error ? cause : String(cause));
         setState({
+          key,
           loading: false,
           error: "Gagal memuat rincian jam.",
           data: [],
@@ -95,9 +107,13 @@ export function useHourlyDrill(
     return () => {
       cancelled = true;
     };
-  }, [dayStart, dayEnd, kind, mode, categoryId, refreshKey]);
+  }, [key, dayStart, dayEnd, kind, mode, categoryId, refreshKey]);
 
-  return state;
+  return key === null
+    ? { loading: false, error: null, data: [] }
+    : state.key === key
+      ? state
+      : { loading: true, error: null, data: [] };
 }
 
 /** The individual lines inside one hour/day interval of the expanded subject. */
@@ -107,6 +123,7 @@ export function useDrillLines(
   refreshKey: string,
 ): Async<FlowLine[]> {
   const [state, setState] = useState<Async<FlowLine[]>>({
+    key: null,
     loading: false,
     error: null,
     data: [],
@@ -114,14 +131,18 @@ export function useDrillLines(
   const start = interval?.start ?? null;
   const end = interval?.end ?? null;
   const { mode, categoryId } = selectionParts(selection);
+  const key =
+    start === null || end === null || mode === null
+      ? null
+      : `${start}:${end}:${mode}:${categoryId}:${refreshKey}`;
 
   useEffect(() => {
-    if (start === null || end === null || mode === null) {
-      setState({ loading: false, error: null, data: [] });
+    if (key === null || start === null || end === null || mode === null) {
+      setState({ key: null, loading: false, error: null, data: [] });
       return;
     }
     let cancelled = false;
-    setState({ loading: true, error: null, data: [] });
+    setState({ key, loading: true, error: null, data: [] });
 
     const effect = service.report.get.flowLines(start, end, mode, categoryId);
 
@@ -131,10 +152,10 @@ export function useDrillLines(
         Either.match(result, {
           onLeft(error) {
             log.error(error.message);
-            setState({ loading: false, error: error.message, data: [] });
+            setState({ key, loading: false, error: error.message, data: [] });
           },
           onRight(data) {
-            setState({ loading: false, error: null, data });
+            setState({ key, loading: false, error: null, data });
           },
         });
       })
@@ -142,6 +163,7 @@ export function useDrillLines(
         if (cancelled) return;
         log.error(cause instanceof Error ? cause : String(cause));
         setState({
+          key,
           loading: false,
           error: "Gagal memuat baris.",
           data: [],
@@ -151,7 +173,11 @@ export function useDrillLines(
     return () => {
       cancelled = true;
     };
-  }, [start, end, mode, categoryId, refreshKey]);
+  }, [key, start, end, mode, categoryId, refreshKey]);
 
-  return state;
+  return key === null
+    ? { loading: false, error: null, data: [] }
+    : state.key === key
+      ? state
+      : { loading: true, error: null, data: [] };
 }

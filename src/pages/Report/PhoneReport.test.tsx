@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { Effect } from "effect";
 import { freshTill, tillService } from "~/integration/till-harness";
 import { formatDate, hourOf } from "~/lib/date";
-import { rangeOf } from "~/services/report/period";
+import { hourRangeOf, rangeOf } from "~/services/report/period";
 import PhoneReportPage from "./PhonePage";
 import PhoneClassificationPage from "./Classification/PhonePage";
 import { PhoneTopbar } from "~/phone/ui/PhoneTopbar";
@@ -45,6 +45,17 @@ beforeEach(async () => {
   await freshTill();
   await seedRecord();
 });
+
+
+async function waitSankeyIdle() {
+  await waitFor(
+    () => {
+      const container = document.querySelector("[data-sankey-phase]");
+      expect(container?.getAttribute("data-sankey-phase")).toBe("idle");
+    },
+    { timeout: 3000 },
+  );
+}
 
 describe("the report screen is a report, not a classifier", () => {
   test("it offers Sankey and Dokumen faces, and no auto-classify or record list", async () => {
@@ -147,7 +158,7 @@ describe("the Sankey expansion", () => {
     );
 
     await screen.findByRole("heading", { name: "Alur kategori" });
-    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp/ });
+    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
     fireEvent.click(categoryNode);
 
     await screen.findByText(/Rincian Jual \(Masuk\)/);
@@ -165,20 +176,24 @@ describe("the Sankey expansion", () => {
     // Sankey with its category nodes clickable again.
     fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /Kopi .*buka klasifikasi/ })).toBeNull(),
+      expect(
+        screen.queryAllByRole("button", { name: /Kopi .*buka klasifikasi/ }).length,
+      ).toBe(0),
     );
+    await waitSankeyIdle();
     fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
-    await screen.findByRole("button", { name: /^Jual Rp/ });
-    expect(screen.queryByRole("button", { name: "Naik satu tingkat" })).toBeNull();
+    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
+    await waitSankeyIdle();
+    expect(screen.queryAllByRole("button", { name: "Naik satu tingkat" }).length).toBe(0);
 
     // Clicking the left root of the drill diagram also goes up the tree.
-    fireEvent.click(await screen.findByRole("button", { name: /^Jual Rp/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ }));
     await screen.findByText(/Rincian Jual \(Masuk\)/);
-    fireEvent.click(
-      screen.getByRole("button", { name: /^Jual Rp.*naik satu tingkat/ }),
-    );
-    await screen.findByRole("button", { name: /^Jual Rp/ });
-  });
+    await screen.findByRole("button", { name: /^Jual Rp.*naik satu tingkat/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Jual Rp.*naik satu tingkat/ }));
+    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
+    await waitSankeyIdle();
+  }, 10_000);
 
   test("hour branch -> line -> classification with the record selected", async () => {
     await Effect.runPromise(
@@ -199,7 +214,7 @@ describe("the Sankey expansion", () => {
     );
 
     await screen.findByRole("heading", { name: "Alur kategori" });
-    const incoming = await screen.findByRole("button", { name: /^Masuk Rp/ });
+    const incoming = await screen.findByRole("button", { name: /^Masuk Rp.*lihat distribusi/ });
     fireEvent.click(incoming);
 
     await screen.findByText(/Rincian Masuk/);
@@ -240,7 +255,7 @@ describe("the Sankey expansion", () => {
     );
 
     await screen.findByRole("heading", { name: "Alur kategori" });
-    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp/ });
+    const categoryNode = await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
     fireEvent.click(categoryNode);
     await screen.findByText(/Rincian Jual \(Masuk\)/);
 
@@ -261,6 +276,34 @@ describe("the Sankey expansion", () => {
     });
     fireEvent.click(lineButton);
     await screen.findByRole("heading", { name: "Kategori item" });
+  });
+});
+
+describe("the drill depth in the URL", () => {
+  test("a refreshed report restores the focused hour from query params", async () => {
+    await Effect.runPromise(
+      tillService().report.set.startDay(
+        rangeOf("day", Date.now()).start,
+        rangeOf("day", Date.now()).end,
+      ),
+    );
+    const params = new URLSearchParams({
+      dive: "category:incoming:C:jual",
+      drillHour: hourRangeOf(Date.now()).start.toString(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/report?${params.toString()}`]}>
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/Rincian Jual \(Masuk\)/);
+    // It restored straight to the focused hour: its lines are on screen without
+    // clicking the category or the hour branch again.
+    await screen.findByRole("button", { name: /Kopi .*buka klasifikasi/ });
   });
 });
 

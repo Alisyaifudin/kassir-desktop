@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   LocateFixed,
   Maximize2,
@@ -20,6 +28,33 @@ type Drag = {
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
+export const SANKEY_CAMERA_MS = 220;
+
+export type ScreenRect = { x: number; y: number; width: number; height: number };
+
+export type SankeyCanvasHandle = {
+  /** Animate the camera toward a point in diagram coordinates. */
+  focusOn: (point: { x: number; y: number }) => void;
+  /** Where a diagram-space rectangle currently sits inside the host. */
+  worldRectToScreen: (rect: ScreenRect) => ScreenRect | null;
+  /** The transform that would fit a diagram of this size into the host. */
+  fitViewFor: (
+    width: number,
+    height: number,
+  ) => { x: number; y: number; scale: number } | null;
+  /** Animate the camera to fit a diagram of this size over `duration` ms. */
+  animateToFit: (width: number, height: number, duration: number) => void;
+  /** The camera transform that centers a diagram point at the given scale. */
+  centeredViewFor: (
+    point: { x: number; y: number },
+    scale: number,
+  ) => { x: number; y: number; scale: number } | null;
+  /** Animate the camera to an explicit transform. */
+  animateToView: (
+    view: { x: number; y: number; scale: number },
+    duration: number,
+  ) => void;
+};
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -33,22 +68,27 @@ function clamp(value: number, min: number, max: number): number {
  * SVG tree rather than a 2D graph, so the transform is a CSS transform on the
  * content wrapper instead of a redraw loop.
  */
-export function SankeyCanvas({
-  children,
-  fitKey,
-  label,
-}: {
+export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
   children: ReactNode;
   /** Changes whenever the drawn diagram changes shape, to re-frame it. */
   fitKey: string;
   label: string;
-}) {
+  /** Set false while a transition owns the camera transform. */
+  autoFit?: boolean;
+  /** Screen-space layer above the diagram (used by dive morphs). */
+  overlay?: ReactNode;
+}>(function SankeyCanvas({ children, fitKey, label, autoFit = true, overlay }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const autoFitRef = useRef(autoFit);
+  autoFitRef.current = autoFit;
   const contentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<Transform>({ x: 0, y: 0, scale: 1 });
   const fitted = useRef(false);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
+  const animTimer = useRef<number | null>(null);
+  const [animating, setAnimating] = useState(false);
+  const [transitionMs, setTransitionMs] = useState(SANKEY_CAMERA_MS);
   const [view, setView] = useState<Transform>({ x: 0, y: 0, scale: 1 });
   const [zoomPercent, setZoomPercent] = useState(100);
   const [expanded, setExpanded] = useState(false);
@@ -59,32 +99,46 @@ export function SankeyCanvas({
     setZoomPercent(Math.round(next.scale * 100));
   }, []);
 
+  const fitViewFor = useCallback(
+    (width: number, height: number) => {
+      const host = hostRef.current;
+      if (!host) return null;
+      const rect = host.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      if (width <= 0 || height <= 0) return null;
+      const pad = 28;
+      const scale = clamp(
+        Math.min((rect.width - pad * 2) / width, (rect.height - pad * 2) / height, 1),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      return {
+        scale,
+        x: (rect.width - width * scale) / 2,
+        y: (rect.height - height * scale) / 2,
+      };
+    },
+    [],
+  );
+
   const fit = useCallback(() => {
-    const host = hostRef.current;
     const content = contentRef.current;
-    if (!host || !content) return;
-    const rect = host.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const width = content.offsetWidth;
-    const height = content.offsetHeight;
-    if (width <= 0 || height <= 0) return;
-    const pad = 28;
-    const scale = clamp(
-      Math.min((rect.width - pad * 2) / width, (rect.height - pad * 2) / height, 1),
-      MIN_ZOOM,
-      MAX_ZOOM,
-    );
-    commit({
-      scale,
-      x: (rect.width - width * scale) / 2,
-      y: (rect.height - height * scale) / 2,
-    });
+    if (!content) return;
+    const view = fitViewFor(content.offsetWidth, content.offsetHeight);
+    if (view === null) return;
+    if (animTimer.current !== null) {
+      window.clearTimeout(animTimer.current);
+      animTimer.current = null;
+    }
+    setAnimating(false);
+    commit(view);
     fitted.current = true;
-  }, [commit]);
+  }, [commit, fitViewFor]);
 
   // Re-frame whenever the diagram's shape or the canvas's size changes.
   useEffect(() => {
     fitted.current = false;
+    if (!autoFitRef.current) return;
     const frame = requestAnimationFrame(() => fit());
     return () => cancelAnimationFrame(frame);
   }, [fitKey, expanded, fit]);
@@ -93,7 +147,7 @@ export function SankeyCanvas({
     const host = hostRef.current;
     if (!host) return;
     const observer = new ResizeObserver(() => {
-      if (!fitted.current) fit();
+      if (!fitted.current && autoFitRef.current) fit();
     });
     observer.observe(host);
     return () => observer.disconnect();
@@ -138,6 +192,113 @@ export function SankeyCanvas({
     host.addEventListener("wheel", onWheel, { passive: false });
     return () => host.removeEventListener("wheel", onWheel);
   }, [zoomAt]);
+
+  const focusOn = useCallback(
+    (point: { x: number; y: number }) => {
+      const host = hostRef.current;
+      if (!host) return;
+      const rect = host.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const current = viewRef.current;
+      const scale = clamp(
+        Math.max(current.scale * 3, 1.4),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      setAnimating(true);
+      setTransitionMs(SANKEY_CAMERA_MS);
+      commit({
+        scale,
+        x: rect.width / 2 - point.x * scale,
+        y: rect.height / 2 - point.y * scale,
+      });
+      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+      animTimer.current = window.setTimeout(() => {
+        setAnimating(false);
+        animTimer.current = null;
+      }, SANKEY_CAMERA_MS);
+    },
+    [commit],
+  );
+
+  const worldRectToScreen = useCallback((rect: ScreenRect): ScreenRect | null => {
+    const host = hostRef.current;
+    if (!host) return null;
+    const bounds = host.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return null;
+    const view = viewRef.current;
+    return {
+      x: view.x + rect.x * view.scale,
+      y: view.y + rect.y * view.scale,
+      width: rect.width * view.scale,
+      height: rect.height * view.scale,
+    };
+  }, []);
+
+  const animateToView = useCallback(
+    (view: Transform, duration: number) => {
+      setAnimating(true);
+      setTransitionMs(duration);
+      commit(view);
+      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+      animTimer.current = window.setTimeout(() => {
+        setAnimating(false);
+        animTimer.current = null;
+      }, duration);
+    },
+    [commit],
+  );
+
+  const animateToFit = useCallback(
+    (width: number, height: number, duration: number) => {
+      const view = fitViewFor(width, height);
+      if (view === null) return;
+      animateToView(view, duration);
+    },
+    [animateToView, fitViewFor],
+  );
+
+  const centeredViewFor = useCallback(
+    (point: { x: number; y: number }, scale: number) => {
+      const host = hostRef.current;
+      if (!host) return null;
+      const rect = host.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const nextScale = clamp(scale, MIN_ZOOM, MAX_ZOOM);
+      return {
+        scale: nextScale,
+        x: rect.width / 2 - point.x * nextScale,
+        y: rect.height / 2 - point.y * nextScale,
+      };
+    },
+    [],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusOn,
+      worldRectToScreen,
+      fitViewFor,
+      animateToFit,
+      centeredViewFor,
+      animateToView,
+    }),
+    [
+      focusOn,
+      worldRectToScreen,
+      fitViewFor,
+      animateToFit,
+      centeredViewFor,
+      animateToView,
+    ],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+    };
+  }, []);
 
   function zoomBy(factor: number) {
     const host = hostRef.current;
@@ -251,6 +412,9 @@ export function SankeyCanvas({
             "radial-gradient(circle, rgba(120,120,120,0.25) 1px, transparent 1px)",
           backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
           backgroundPosition: `${view.x}px ${view.y}px`,
+          transition: animating
+            ? `background-position ${transitionMs}ms cubic-bezier(0.22,1,0.36,1), background-size ${transitionMs}ms cubic-bezier(0.22,1,0.36,1)`
+            : "none",
         }}
       >
         <div
@@ -259,10 +423,14 @@ export function SankeyCanvas({
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             transformOrigin: "0 0",
+            transition: animating
+              ? `transform ${transitionMs}ms cubic-bezier(0.22,1,0.36,1)`
+              : "none",
           }}
         >
           {children}
         </div>
+        {overlay}
         <p className="pointer-events-none absolute top-2 left-2 rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground">
           Seret untuk menggeser · gulir untuk memperbesar
         </p>
@@ -326,4 +494,4 @@ export function SankeyCanvas({
       </div>
     </div>
   );
-}
+});

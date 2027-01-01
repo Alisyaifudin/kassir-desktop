@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "~/lib/utils";
 import type { ReportTotals } from "~/services/report";
 import type { RecordMode } from "~/services/record";
+import type { SankeyFocus } from "./types";
 import {
   colorForSideNode,
   fullRupiah,
@@ -12,6 +14,7 @@ import {
 } from "./colors";
 import {
   layoutSankey,
+  sankeyCategoriesFromTotals,
   SANKEY_INCOME_X,
   SANKEY_LEFT_LABEL_X,
   SANKEY_LEFT_NODE_X,
@@ -19,7 +22,6 @@ import {
   SANKEY_OUTCOME_X,
   SANKEY_RIGHT_LABEL_X,
   SANKEY_RIGHT_NODE_X,
-  type SankeyCategoryInput,
   type SankeyLink,
   type SankeyMidNode,
   type SankeyMode,
@@ -93,52 +95,21 @@ export function Sankey({
   totals,
   expanded,
   onToggle,
+  entering = null,
+  fading = false,
 }: {
   totals: ReportTotals;
   expanded: SankeySelection | null;
-  onToggle: (selection: SankeySelection) => void;
+  onToggle: (selection: SankeySelection, focus?: SankeyFocus) => void;
+  /** Shown after going up the tree: zoom out and fade in. */
+  entering?: "zoom-out" | "fade-in" | null;
+  /** Part of a dive transition: fade the old diagram out. */
+  fading?: boolean;
 }) {
+  const reduce = useReducedMotion();
   const [hovered, setHovered] = useState<string | null>(null);
 
-  const categories = useMemo(() => {
-    const merged = new Map<string, SankeyCategoryInput>();
-    for (const row of totals.categories) {
-      if (row.total <= 0) continue;
-      const existing =
-        merged.get(row.categoryId) ??
-        ({
-          id: row.categoryId,
-          name: row.categoryName,
-          order: row.order,
-          incoming: 0,
-          outcoming: 0,
-        } satisfies SankeyCategoryInput);
-      existing[row.mode] += row.total;
-      merged.set(row.categoryId, existing);
-    }
-    // Rounding is a real flow from the report's point of view: the direction's
-    // total includes it. A positive adjustment gets a small `Pembulatan` node so
-    // the Sankey reconciles with the total in its card.
-    if (totals.incomingRounding > 0) {
-      merged.set("__rounding__:incoming", {
-        id: "__rounding__:incoming",
-        name: "Pembulatan",
-        order: 100_000,
-        incoming: totals.incomingRounding,
-        outcoming: 0,
-      });
-    }
-    if (totals.outcomingRounding > 0) {
-      merged.set("__rounding__:outcoming", {
-        id: "__rounding__:outcoming",
-        name: "Pembulatan",
-        order: 100_000,
-        incoming: 0,
-        outcoming: totals.outcomingRounding,
-      });
-    }
-    return [...merged.values()];
-  }, [totals]);
+  const categories = useMemo(() => sankeyCategoriesFromTotals(totals), [totals]);
 
   const layout = useMemo(() => layoutSankey(categories), [categories]);
 
@@ -176,7 +147,33 @@ export function Sankey({
   }
 
   return (
-    <svg
+    <motion.div
+      className="w-fit"
+      style={{ width: layout.width, transformOrigin: "50% 50%" }}
+      initial={
+        reduce
+          ? false
+          : entering === "zoom-out"
+            ? { opacity: 0, scaleX: 1.12, scaleY: 1.12 }
+            : entering === "fade-in"
+              ? { opacity: 0 }
+              : false
+      }
+      animate={{ opacity: fading ? 0 : 1, scaleX: 1, scaleY: 1 }}
+      transition={{
+        duration: reduce
+          ? 0
+          : fading
+            ? 0.14
+            : entering === "zoom-out"
+              ? 0.34
+              : entering === "fade-in"
+                ? 0.12
+                : 0,
+        ease: fading ? "easeIn" : "easeOut",
+      }}
+    >
+      <svg
       width={layout.width}
       height={layout.height}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -234,21 +231,51 @@ export function Sankey({
                       active ? "tutup distribusi" : "lihat distribusi"
                     }`,
                     onClick: () =>
-                      onToggle({
-                        kind: "category",
-                        mode: "incoming",
-                        categoryId: node.colorId,
-                        name: node.name,
-                      }),
+                      onToggle(
+                        {
+                          kind: "category",
+                          mode: "incoming",
+                          categoryId: node.colorId,
+                          name: node.name,
+                        },
+                        {
+                          x: SANKEY_LEFT_NODE_X + SANKEY_NODE_WIDTH / 2,
+                          y: node.centerY,
+                          rect: {
+                            x: SANKEY_LEFT_NODE_X,
+                            y: node.y,
+                            width: SANKEY_NODE_WIDTH,
+                            height: Math.max(node.height, 2),
+                          },
+                          label: node.name,
+                          amount: node.amount,
+                          color,
+                        },
+                      ),
                     onKeyDown: (event: React.KeyboardEvent<SVGGElement>) => {
                       if (event.key !== "Enter" && event.key !== " ") return;
                       event.preventDefault();
-                      onToggle({
-                        kind: "category",
-                        mode: "incoming",
-                        categoryId: node.colorId,
-                        name: node.name,
-                      });
+                      onToggle(
+                        {
+                          kind: "category",
+                          mode: "incoming",
+                          categoryId: node.colorId,
+                          name: node.name,
+                        },
+                        {
+                          x: SANKEY_LEFT_NODE_X + SANKEY_NODE_WIDTH / 2,
+                          y: node.centerY,
+                          rect: {
+                            x: SANKEY_LEFT_NODE_X,
+                            y: node.y,
+                            width: SANKEY_NODE_WIDTH,
+                            height: Math.max(node.height, 2),
+                          },
+                          label: node.name,
+                          amount: node.amount,
+                          color,
+                        },
+                      );
                     },
                   }
                 : {})}
@@ -327,22 +354,52 @@ export function Sankey({
                 active ? "tutup distribusi" : "lihat distribusi"
               }`}
               onClick={() =>
-                onToggle({
-                  kind: "category",
-                  mode: "outcoming",
-                  categoryId: node.colorId,
-                  name: node.name,
-                })
+                onToggle(
+                  {
+                    kind: "category",
+                    mode: "outcoming",
+                    categoryId: node.colorId,
+                    name: node.name,
+                  },
+                  {
+                    x: SANKEY_RIGHT_NODE_X + SANKEY_NODE_WIDTH / 2,
+                    y: node.centerY,
+                    rect: {
+                      x: SANKEY_RIGHT_NODE_X,
+                      y: node.y,
+                      width: SANKEY_NODE_WIDTH,
+                      height: Math.max(node.height, 2),
+                    },
+                    label: node.name,
+                    amount: node.amount,
+                    color,
+                  },
+                )
               }
               onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
-                onToggle({
-                  kind: "category",
-                  mode: "outcoming",
-                  categoryId: node.colorId,
-                  name: node.name,
-                });
+                onToggle(
+                  {
+                    kind: "category",
+                    mode: "outcoming",
+                    categoryId: node.colorId,
+                    name: node.name,
+                  },
+                  {
+                    x: SANKEY_RIGHT_NODE_X + SANKEY_NODE_WIDTH / 2,
+                    y: node.centerY,
+                    rect: {
+                      x: SANKEY_RIGHT_NODE_X,
+                      y: node.y,
+                      width: SANKEY_NODE_WIDTH,
+                      height: Math.max(node.height, 2),
+                    },
+                    label: node.name,
+                    amount: node.amount,
+                    color,
+                  },
+                );
               }}
               onMouseEnter={() => setHovered(node.id)}
               onMouseLeave={() => setHovered(null)}
@@ -448,7 +505,7 @@ export function Sankey({
           active={expanded?.kind === "mode" && expanded.mode === "incoming"}
           hovered={hovered === "masuk"}
           onHover={setHovered}
-          onToggle={(mode) => onToggle({ kind: "mode", mode })}
+          onToggle={(mode, focus) => onToggle({ kind: "mode", mode }, focus)}
         />
         <MidNode
           node={keluar}
@@ -456,9 +513,10 @@ export function Sankey({
           active={expanded?.kind === "mode" && expanded.mode === "outcoming"}
           hovered={hovered === "keluar"}
           onHover={setHovered}
-          onToggle={(mode) => onToggle({ kind: "mode", mode })}
+          onToggle={(mode, focus) => onToggle({ kind: "mode", mode }, focus)}
         />
-    </svg>
+      </svg>
+    </motion.div>
   );
 }
 
@@ -475,7 +533,7 @@ function MidNode({
   active: boolean;
   hovered: boolean;
   onHover: (id: string | null) => void;
-  onToggle: (mode: RecordMode) => void;
+  onToggle: (mode: RecordMode, focus: SankeyFocus) => void;
 }) {
   const color = MODE_COLOR[node.mode];
   const label = MODE_LABEL[node.mode];
@@ -488,11 +546,37 @@ function MidNode({
       aria-label={`${label} ${fullRupiah(node.total)}, ${
         active ? "tutup distribusi" : "lihat distribusi"
       }`}
-      onClick={() => onToggle(node.mode)}
+      onClick={() =>
+        onToggle(node.mode, {
+          x: x + SANKEY_NODE_WIDTH / 2,
+          y: node.centerY,
+          rect: {
+            x,
+            y: node.y,
+            width: SANKEY_NODE_WIDTH,
+            height: Math.max(node.height, 2),
+          },
+          label,
+          amount: node.total,
+          color,
+        })
+      }
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        onToggle(node.mode);
+        onToggle(node.mode, {
+          x: x + SANKEY_NODE_WIDTH / 2,
+          y: node.centerY,
+          rect: {
+            x,
+            y: node.y,
+            width: SANKEY_NODE_WIDTH,
+            height: Math.max(node.height, 2),
+          },
+          label,
+          amount: node.total,
+          color,
+        });
       }}
       onMouseEnter={() => onHover(fullId)}
       onMouseLeave={() => onHover(null)}

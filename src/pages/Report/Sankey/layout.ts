@@ -1,3 +1,5 @@
+import type { ReportTotals } from "~/services/report";
+
 /**
  * Geometry for the report's Sankey:
  *
@@ -438,4 +440,45 @@ export function layoutSankey(categories: readonly SankeyCategoryInput[]): Sankey
     midNodes: { masuk, keluar },
     links,
   };
+}
+
+
+/** The category rows the main Sankey draws, including positive rounding. */
+export function sankeyCategoriesFromTotals(
+  totals: ReportTotals,
+): SankeyCategoryInput[] {
+  const merged = new Map<string, SankeyCategoryInput>();
+  for (const row of totals.categories) {
+    if (row.total <= 0) continue;
+    const existing =
+      merged.get(row.categoryId) ??
+      ({
+        id: row.categoryId,
+        name: row.categoryName,
+        order: row.order,
+        incoming: 0,
+        outcoming: 0,
+      } satisfies SankeyCategoryInput);
+    existing[row.mode] += row.total;
+    merged.set(row.categoryId, existing);
+  }
+  if (totals.incomingRounding > 0) {
+    merged.set("__rounding__:incoming", {
+      id: "__rounding__:incoming",
+      name: "Pembulatan",
+      order: 100_000,
+      incoming: totals.incomingRounding,
+      outcoming: 0,
+    });
+  }
+  if (totals.outcomingRounding > 0) {
+    merged.set("__rounding__:outcoming", {
+      id: "__rounding__:outcoming",
+      name: "Pembulatan",
+      order: 100_000,
+      incoming: 0,
+      outcoming: totals.outcomingRounding,
+    });
+  }
+  return [...merged.values()];
 }
