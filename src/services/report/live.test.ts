@@ -623,6 +623,35 @@ describe("categories", () => {
   });
 });
 
+describe("credit records — excluded from money, shown as debt", () => {
+  test("an unpaid credit record is left out of totals and reported as debt", async () => {
+    const { db, reportLayer } = setup();
+    record(db, "credit", {
+      hour: 15,
+      subTotal: 10_000,
+      total: 10_000,
+      paidAt: null,
+      creditAt: at(0, 15),
+    });
+    portion(db, "credit", "gc", { price: 10_000, qty: 1 });
+    classifyListing(db, "credit", "gc", "jual");
+
+    const totals = await run(reportLayer, (r) => r.get.totals(FROM, TO));
+    // The credit sale's Jual line does not appear in the category totals.
+    expect(
+      totals.categories
+        .filter((row) => row.mode === "incoming")
+        .reduce((sum, row) => sum + row.total, 0),
+    ).toBe(0);
+    expect(totals.debt).toEqual({ total: 10_000, count: 1 });
+    // The other records' lines are still counted; the credit record added none.
+    expect(totals.lines).toBe(5);
+
+    const days = await run(reportLayer, (r) => r.get.days(FROM, TO));
+    expect(days[0]?.records).toBe(4);
+  });
+});
+
 describe("flow buckets — the Sankey expansion", () => {
   test("a direction is bucketed by local hour or day and reconciles with totals", async () => {
     const { db, reportLayer } = setup();

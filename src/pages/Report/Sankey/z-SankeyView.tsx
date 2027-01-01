@@ -12,6 +12,7 @@ import { ReportErrorFallback } from "../z-Error";
 import { colorForCategory, MODE_COLOR } from "./colors";
 import { Sankey, type SankeySelection } from "./z-Sankey";
 import { DrillSankey } from "./z-DrillSankey";
+import { SankeyCanvas } from "./z-SankeyCanvas";
 import { UpButton } from "./z-UpButton";
 import type { DrillInputNode } from "./drill-layout";
 import { useDrillLines, useHourlyDrill } from "./use-drill";
@@ -261,8 +262,17 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           ? `${subjectName} · ${formatDate(hoursStep.bucketAt, "short")}`
           : subjectName;
 
+  const fitKey =
+    expanded === null
+      ? `main:${range.start}:${range.end}:${kind}:${totals.categories.length}:${totals.incoming}:${totals.outcoming}`
+      : `drill:${expanded.kind}:${expanded.mode}:${
+          expanded.kind === "category" ? expanded.categoryId : ""
+        }:${path.map((step) => `${step.kind}@${step.bucketAt}`).join(",")}:${
+          tree.length
+        }:${tree[0]?.id ?? ""}:${tree[tree.length - 1]?.id ?? ""}`;
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto px-1 pb-2">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden px-1 pb-2">
       {incomplete > 0 ? (
         <div className="flex shrink-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -287,8 +297,8 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
         </div>
       ) : null}
 
-      <section className="flex shrink-0 flex-col gap-2 rounded-xl border bg-card p-3">
-        <header className="flex flex-wrap items-center justify-between gap-2">
+      <section className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-3">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-base font-bold">Alur kategori</h2>
             <p className="text-xs text-muted-foreground">
@@ -345,31 +355,41 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           </div>
         </header>
 
-        {expanded === null ? (
-          hasFlows(totals) ? (
-            <Sankey totals={totals} expanded={null} onToggle={toggleSelection} />
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-1 py-14 text-center">
-              <p className="text-base font-semibold">Belum ada alur</p>
-              <p className="text-sm text-muted-foreground">
-                Belum ada kategori yang terpakai pada {rangeLabel}.
-              </p>
-            </div>
-          )
+        {expanded === null && !hasFlows(totals) ? (
+          <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center gap-1 text-center">
+            <p className="text-base font-semibold">Belum ada alur</p>
+            <p className="text-sm text-muted-foreground">
+              Belum ada kategori yang terpakai pada {rangeLabel}.
+            </p>
+          </div>
         ) : (
-          <DrillSankey
-            root={{
-              label: rootLabel,
-              sublabel: subjectSublabel,
-              amount: rootAmount,
-            }}
-            tree={tree}
-            color={subjectColor}
-            loading={hourly.loading || lineResult.loading}
-            error={hourly.error ?? lineResult.error}
-            onExpand={handleExpand}
-            onOpenLine={openLine}
-          />
+          <SankeyCanvas
+            fitKey={fitKey}
+            label={
+              expanded === null
+                ? "Diagram aliran kategori laporan"
+                : `Rincian ${rootLabel}`
+            }
+          >
+            {expanded === null ? (
+              <Sankey totals={totals} expanded={null} onToggle={toggleSelection} />
+            ) : (
+              <DrillSankey
+                root={{
+                  label: rootLabel,
+                  sublabel: subjectSublabel,
+                  amount: rootAmount,
+                }}
+                tree={tree}
+                color={subjectColor}
+                loading={hourly.loading || lineResult.loading}
+                error={hourly.error ?? lineResult.error}
+                onExpand={handleExpand}
+                onOpenLine={openLine}
+                onUp={goUp}
+              />
+            )}
+          </SankeyCanvas>
         )}
       </section>
     </div>

@@ -12,6 +12,7 @@ import {
   type ReportCategory,
   type ReportDay,
   type ReportTotals,
+  type ReportDebt,
   type ExcludedLine,
   type DiscountTotal,
   type FlowBucket,
@@ -68,7 +69,21 @@ function scoped(where: string): string {
 }
 
 /** The records the report's money is about: bit 0 — no goods — is out. */
-const SCOPED = scoped(SCOPE_R);
+const SCOPED = scoped(
+  `(${SCOPE_R}) AND (r.record_paid_at IS NOT NULL OR r.record_credit_at IS NULL)`,
+);
+
+// The records the report deliberately leaves out: credit sales/purchases not yet
+// settled. They are summarized as debt instead of contributing to the figures.
+const SCOPED_DEBT = scoped(
+  `(${SCOPE_R}) AND r.record_paid_at IS NULL AND r.record_credit_at IS NOT NULL`,
+);
+
+// The day rows keep the classifier's wider scope (hand-typed records included)
+// but leave outstanding credit out, matching the report's money.
+const SCOPED_DAYS = scoped(
+  `(${SCOPE_R_ALL}) AND (r.record_paid_at IS NOT NULL OR r.record_credit_at IS NULL)`,
+);
 
 /**
  * The records the day *holds*: the same three rules, without the bit-0 rule.
@@ -250,6 +265,15 @@ const SELECT_PROGRESS = `
     (SELECT COUNT(*) FROM lines l JOIN scoped sc ON sc.record_id = l.record_id
       WHERE l.category_id IS NOT NULL AND l.source_rev <> sc.record_updated_at) AS stale`;
 
+const SELECT_REPORT_PROGRESS = `
+  WITH ${SCOPED_DAYS}, ${LINES}
+  SELECT
+    (SELECT COUNT(*) FROM scoped) AS records,
+    (SELECT COUNT(*) FROM lines) AS lines,
+    (SELECT COUNT(*) FROM lines WHERE category_id IS NULL) AS unclassified,
+    (SELECT COUNT(*) FROM lines l JOIN scoped sc ON sc.record_id = l.record_id
+      WHERE l.category_id IS NOT NULL AND l.source_rev <> sc.record_updated_at) AS stale`;
+
 // Read by the record's *current* line identities, not by the denormalized
 // `report_lines.record_id`. A record replacement (a mode flip, or the
 // migration-61 repair of one) mints a new `record_id` while keeping a listing's
@@ -283,7 +307,7 @@ type LineRow = {
  * which is a different question from whether it is complete.
  */
 const SELECT_DAYS = (offset: number) => `
-  WITH ${SCOPED_ALL}, ${LINES},
+  WITH ${SCOPED_DAYS}, ${LINES},
   per_record AS (
     SELECT
       date((sc.eff + ${offset}) / 1000, 'unixepoch') AS day,
@@ -480,6 +504,12 @@ function SELECT_CATEGORY_BUCKETS(grain: FlowGrain, offset: number): string {
   HAVING SUM(sc.record_rounding) > 0
   ORDER BY bucket ASC`;
 }
+
+
+const SELECT_DEBT_TOTALS = `
+  WITH ${SCOPED_DEBT}
+  SELECT COUNT(*) AS count, COALESCE(SUM(sc.record_total), 0) AS total
+  FROM scoped sc`;
 
 // ============================================================================
 // Writes
@@ -844,6 +874,16 @@ export const ReportLive = Layer.effect(
       );
     }
 
+    function reportProgress(
+      start: number,
+      end: number,
+    ): Effect.Effect<DayProgress, ReportError> {
+      return db.selectMany<DayProgress>(SELECT_REPORT_PROGRESS, [start, end]).pipe(
+        Effect.mapError(failure),
+        Effect.map((rows) => rows[0] ?? { records: 0, lines: 0, unclassified: 0, stale: 0 }),
+      );
+    }
+
     function days(start: number, end: number): Effect.Effect<PeriodDay[], ReportError> {
       return db
         .selectMany<{
@@ -871,7 +911,7 @@ export const ReportLive = Layer.effect(
 
     function totals(start: number, end: number): Effect.Effect<ReportTotals, ReportError> {
       return Effect.gen(function* () {
-        const [byCategory, byMode, excluded, discounts, left] = yield* Effect.all([
+        const [byCategory, byMode, excluded, discounts, left, debtRows] = yield* Effect.all([
           db.selectMany<TotalsRow>(SELECT_TOTALS, [start, end]).pipe(Effect.mapError(failure)),
           db
             .selectMany<{ mode: RecordMode; total: number; rounding: number }>(
@@ -885,7 +925,10 @@ export const ReportLive = Layer.effect(
           db
             .selectMany<DiscountTotal>(SELECT_DISCOUNTS, [start, end])
             .pipe(Effect.mapError(failure)),
-          progress(start, end),
+          reportProgress(start, end),
+          db
+            .selectMany<ReportDebt>(SELECT_DEBT_TOTALS, [start, end])
+            .pipe(Effect.mapError(failure)),
         ]);
 
         // A direction's grand total: its lines, plus the rounding that was handed
@@ -920,6 +963,7 @@ export const ReportLive = Layer.effect(
           stale: left.stale,
           excluded,
           discounts,
+          debt: debtRows[0] ?? { total: 0, count: 0 },
         };
       });
     }

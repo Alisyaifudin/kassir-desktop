@@ -52,6 +52,7 @@ function totals(overrides: Partial<ReportTotals> = {}): ReportTotals {
     stale: 0,
     excluded: [],
     discounts: [],
+    debt: { total: 0, count: 0 },
     ...overrides,
   };
 }

@@ -41,6 +41,7 @@ export function DrillSankey({
   error,
   onExpand,
   onOpenLine,
+  onUp,
 }: {
   root: { label: string; sublabel: string; amount: number };
   tree: DrillInputNode[];
@@ -49,6 +50,7 @@ export function DrillSankey({
   error: string | null;
   onExpand: (node: DrillInputNode) => void;
   onOpenLine: (line: FlowLine) => void;
+  onUp: () => void;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const layout = useMemo(() => layoutDrill(tree), [tree]);
@@ -65,14 +67,14 @@ export function DrillSankey({
           {loading ? "Memuat rincian…" : `Belum ada rincian untuk ${root.label}.`}
         </p>
       ) : (
-        <div className="w-full overflow-x-auto">
-          <svg
-            viewBox={`0 0 ${layout.width} ${layout.height}`}
-            style={{ minWidth: 760 }}
-            className="h-auto w-full select-none"
-            role="img"
-            aria-label={`Rincian ${root.label}`}
-          >
+        <svg
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          className="block select-none"
+          role="img"
+          aria-label={`Rincian ${root.label}`}
+        >
             {layout.links.map((link) => {
               const dimmed =
                 hovered !== null && hovered !== link.fromId && hovered !== link.toId;
@@ -97,12 +99,26 @@ export function DrillSankey({
               );
             })}
 
-            <g>
+            <g
+              role="button"
+              tabIndex={0}
+              aria-label={`${root.label} ${fullRupiah(root.amount)}, naik satu tingkat`}
+              onClick={onUp}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                onUp();
+              }}
+              onMouseEnter={() => setHovered("__root__")}
+              onMouseLeave={() => setHovered(null)}
+              className="cursor-pointer outline-none"
+            >
               <title>
                 {root.label}
                 {"\n"}
                 {fullRupiah(root.amount)}
                 {root.sublabel === "" ? "" : ` · ${root.sublabel}`}
+                {"\n"}Klik untuk naik satu tingkat
               </title>
               <rect
                 x={layout.root.x}
@@ -111,6 +127,11 @@ export function DrillSankey({
                 height={Math.max(layout.root.height, 2)}
                 rx={4}
                 fill={color}
+                className={
+                  hovered === "__root__"
+                    ? "opacity-80 transition-opacity duration-150"
+                    : "opacity-100 transition-opacity duration-150"
+                }
               />
               <text
                 x={layout.root.x - 12}
@@ -244,8 +265,7 @@ export function DrillSankey({
                 </g>
               );
             })}
-          </svg>
-        </div>
+        </svg>
       )}
     </div>
   );

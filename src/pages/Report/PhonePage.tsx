@@ -31,6 +31,7 @@ import { useReportData } from "./use-report-data";
 import { usePeriod } from "./use-period";
 import { useView } from "./use-view";
 import { SankeyView } from "./Sankey/z-SankeyView";
+import { DebtInfo } from "./z-DebtInfo";
 
 const PERIOD_TAB: Record<PeriodKind, string> = {
   day: "Hari",
@@ -79,6 +80,9 @@ function Screen({
   return (
     <main className="relative flex h-full min-h-0 flex-col">
       <PhoneReportHeader time={time} period={period} view={view} />
+      <div className="shrink-0 px-4 pb-1">
+        <DebtInfo />
+      </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {view === "sankey" ? <SankeyView /> : <PhoneDocument period={period} />}
       </div>

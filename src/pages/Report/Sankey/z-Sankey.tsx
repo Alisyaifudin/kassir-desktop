@@ -176,14 +176,14 @@ export function Sankey({
   }
 
   return (
-    <div className="w-full overflow-x-auto">
-      <svg
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        style={{ minWidth: 760 }}
-        className="h-auto w-full select-none"
-        role="img"
-        aria-label="Diagram aliran kategori laporan"
-      >
+    <svg
+      width={layout.width}
+      height={layout.height}
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      className="block select-none"
+      role="img"
+      aria-label="Diagram aliran kategori laporan"
+    >
         <defs>
           <linearGradient id="sankey-transfer" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={TRANSFER_FROM} />
@@ -458,8 +458,7 @@ export function Sankey({
           onHover={setHovered}
           onToggle={(mode) => onToggle({ kind: "mode", mode })}
         />
-      </svg>
-    </div>
+    </svg>
   );
 }
 

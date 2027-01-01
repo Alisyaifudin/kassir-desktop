@@ -9,6 +9,7 @@ import { useView } from "./use-view";
 import { Header } from "./z-Header";
 import { Viewer } from "./z-Viewer";
 import { SankeyView } from "./Sankey/z-SankeyView";
+import { DebtInfo } from "./z-DebtInfo";
 
 /**
  * The report screen: a period, a header that steps it, and the report itself.
@@ -46,6 +47,7 @@ function Screen({ view }: { view: "sankey" | "dokumen" }) {
   return (
     <main className="flex flex-col gap-2 p-0.5 flex-1 overflow-hidden h-[calc(100vh-48px)]">
       <Header />
+      <DebtInfo />
       <div aria-busy={busy} className={cn("flex-1 min-h-0", busy && "opacity-50 pointer-events-none")}>
         {view === "sankey" ? <SankeyView /> : <Viewer />}
       </div>

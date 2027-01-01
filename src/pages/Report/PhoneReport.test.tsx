@@ -64,6 +64,45 @@ describe("the report screen is a report, not a classifier", () => {
     expect(screen.getAllByRole("link", { name: /Buka klasifikasi/ }).length).toBeGreaterThan(0);
   });
 
+  test("the diagram has its own pan/zoom canvas toolbar and fullscreen mode", async () => {
+    await Effect.runPromise(
+      tillService().report.set.startDay(
+        rangeOf("day", Date.now()).start,
+        rangeOf("day", Date.now()).end,
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={["/report?period=week"]}>
+        <Routes>
+          <Route path="/report" element={<PhoneReportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Alur kategori" });
+    expect(screen.getByRole("button", { name: "Perbesar diagram" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Perkecil diagram" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tampilkan seluruh diagram" })).toBeTruthy();
+
+    const fullscreen = screen.getByRole("button", {
+      name: "Tampilkan diagram layar penuh",
+    });
+    fireEvent.click(fullscreen);
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Keluar dari layar penuh" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true"),
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Tampilkan diagram layar penuh" }),
+      ).toBeTruthy(),
+    );
+  });
+
   test("period tabs are visible, keep Minggu active, and switch period", async () => {
     render(
       <MemoryRouter initialEntries={["/report?period=week"]}>
@@ -131,6 +170,14 @@ describe("the Sankey expansion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
     await screen.findByRole("button", { name: /^Jual Rp/ });
     expect(screen.queryByRole("button", { name: "Naik satu tingkat" })).toBeNull();
+
+    // Clicking the left root of the drill diagram also goes up the tree.
+    fireEvent.click(await screen.findByRole("button", { name: /^Jual Rp/ }));
+    await screen.findByText(/Rincian Jual \(Masuk\)/);
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Jual Rp.*naik satu tingkat/ }),
+    );
+    await screen.findByRole("button", { name: /^Jual Rp/ });
   });
 
   test("hour branch -> line -> classification with the record selected", async () => {

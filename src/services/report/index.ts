@@ -170,6 +170,12 @@ export type FlowLine = {
   amount: number;
 };
 
+/** Outstanding credit records in the range, shown as info and left out of totals. */
+export type ReportDebt = {
+  total: number;
+  count: number;
+};
+
 /** One category's money, per direction — a legal category can appear on both. */
 export type CategoryTotal = {
   categoryId: string;
@@ -212,6 +218,11 @@ export type ReportTotals = {
   excluded: ExcludedLine[];
   /** Already deducted from every total above — printed, never added. */
   discounts: DiscountTotal[];
+  /**
+   * Records still on credit in this period. They are deliberately excluded from
+   * every figure above; the screen prints this number so the omission is visible.
+   */
+  debt: ReportDebt;
 };
 
 /**
