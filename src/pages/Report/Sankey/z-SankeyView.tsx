@@ -56,8 +56,8 @@ const GROW_MS = 200;
 const FADE_MS = 80;
 const MORPH_MS = SANKEY_CAMERA_MS;
 const DRAIN_MS = 300;
-const THICKEN_MS = 350;
-const ZOOM_OUT_MS = 300;
+const THICKEN_MS = 50;
+const ZOOM_OUT_MS = 550;
 
 type DiveState = {
   focus: SankeyFocus;

@@ -93,9 +93,7 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
   const fitted = useRef(false);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
-  const animTimer = useRef<number | null>(null);
-  const [animating, setAnimating] = useState(false);
-  const [transitionMs, setTransitionMs] = useState(SANKEY_CAMERA_MS);
+  const animationRef = useRef<number | null>(null);
   const [view, setView] = useState<Transform>({ x: 0, y: 0, scale: 1 });
   const [zoomPercent, setZoomPercent] = useState(100);
   const [expanded, setExpanded] = useState(false);
@@ -105,6 +103,43 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
     setView(next);
     setZoomPercent(Math.round(next.scale * 100));
   }, []);
+
+  const stopAnimation = useCallback(() => {
+    if (animationRef.current !== null) {
+      cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+    }
+  }, []);
+
+  const animateView = useCallback(
+    (target: Transform, duration: number) => {
+      stopAnimation();
+      if (duration <= 0 || typeof requestAnimationFrame === "undefined") {
+        commit(target);
+        return;
+      }
+      const start = viewRef.current;
+      let startTime: number | null = null;
+      const step = (now: number) => {
+        if (startTime === null) startTime = now;
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        commit({
+          scale: start.scale + (target.scale - start.scale) * eased,
+          x: start.x + (target.x - start.x) * eased,
+          y: start.y + (target.y - start.y) * eased,
+        });
+        if (progress < 1) {
+          animationRef.current = requestAnimationFrame(step);
+        } else {
+          animationRef.current = null;
+          commit(target);
+        }
+      };
+      animationRef.current = requestAnimationFrame(step);
+    },
+    [commit, stopAnimation],
+  );
 
   const fitViewFor = useCallback(
     (width: number, height: number) => {
@@ -133,14 +168,10 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
     if (!content) return;
     const view = fitViewFor(content.offsetWidth, content.offsetHeight);
     if (view === null) return;
-    if (animTimer.current !== null) {
-      window.clearTimeout(animTimer.current);
-      animTimer.current = null;
-    }
-    setAnimating(false);
+    stopAnimation();
     commit(view);
     fitted.current = true;
-  }, [commit, fitViewFor]);
+  }, [commit, fitViewFor, stopAnimation]);
 
   // Re-frame whenever the diagram's shape or the canvas's size changes.
   useEffect(() => {
@@ -171,6 +202,7 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
 
   const zoomAt = useCallback(
     (x: number, y: number, factor: number) => {
+      stopAnimation();
       const previous = viewRef.current;
       const worldX = (x - previous.x) / previous.scale;
       const worldY = (y - previous.y) / previous.scale;
@@ -181,7 +213,7 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
         y: y - worldY * scale,
       });
     },
-    [commit],
+    [commit, stopAnimation],
   );
 
   useEffect(() => {
@@ -212,20 +244,16 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
         MIN_ZOOM,
         MAX_ZOOM,
       );
-      setAnimating(true);
-      setTransitionMs(SANKEY_CAMERA_MS);
-      commit({
-        scale,
-        x: rect.width / 2 - point.x * scale,
-        y: rect.height / 2 - point.y * scale,
-      });
-      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
-      animTimer.current = window.setTimeout(() => {
-        setAnimating(false);
-        animTimer.current = null;
-      }, SANKEY_CAMERA_MS);
+      animateView(
+        {
+          scale,
+          x: rect.width / 2 - point.x * scale,
+          y: rect.height / 2 - point.y * scale,
+        },
+        SANKEY_CAMERA_MS,
+      );
     },
-    [commit],
+    [animateView],
   );
 
   const worldRectToScreen = useCallback((rect: ScreenRect): ScreenRect | null => {
@@ -244,16 +272,9 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
 
   const animateToView = useCallback(
     (view: Transform, duration: number) => {
-      setAnimating(true);
-      setTransitionMs(duration);
-      commit(view);
-      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
-      animTimer.current = window.setTimeout(() => {
-        setAnimating(false);
-        animTimer.current = null;
-      }, duration);
+      animateView(view, duration);
     },
-    [commit],
+    [animateView],
   );
 
   const animateToFit = useCallback(
@@ -302,14 +323,10 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
 
   const setViewInstant = useCallback(
     (view: Transform) => {
-      if (animTimer.current !== null) {
-        window.clearTimeout(animTimer.current);
-        animTimer.current = null;
-      }
-      setAnimating(false);
+      stopAnimation();
       commit(view);
     },
-    [commit],
+    [commit, stopAnimation],
   );
 
   useImperativeHandle(
@@ -338,7 +355,9 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
 
   useEffect(() => {
     return () => {
-      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+      if (animationRef.current !== null) {
+        cancelAnimationFrame(animationRef.current);
+      }
     };
   }, []);
 
@@ -351,6 +370,7 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
+    stopAnimation();
     drag.current = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -454,9 +474,6 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
             "radial-gradient(circle, rgba(120,120,120,0.25) 1px, transparent 1px)",
           backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
           backgroundPosition: `${view.x}px ${view.y}px`,
-          transition: animating
-            ? `background-position ${transitionMs}ms cubic-bezier(0.22,1,0.36,1), background-size ${transitionMs}ms cubic-bezier(0.22,1,0.36,1)`
-            : "none",
         }}
       >
         <div
@@ -465,9 +482,6 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             transformOrigin: "0 0",
-            transition: animating
-              ? `transform ${transitionMs}ms cubic-bezier(0.22,1,0.36,1)`
-              : "none",
           }}
         >
           {children}
