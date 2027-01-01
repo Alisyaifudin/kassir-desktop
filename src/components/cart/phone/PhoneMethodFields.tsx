@@ -21,7 +21,7 @@ import { service } from "~/services";
 import type { MethodCatalog } from "~/services/method";
 import type { Draft, DraftMethod } from "~/services/transaction";
 import { run } from "~/components/cart/run";
-import { freeMethodId, kindExhausted, nextFreeKind } from "~/components/cart/method-kinds";
+import { nextMethodId } from "~/components/cart/method-kinds";
 import { defaultMethodId } from "~/components/MethodPicker";
 import { PhoneCurrencyField } from "./PhoneFields";
 
@@ -45,17 +45,13 @@ export function PhoneMethodSelects({
   methodId,
   catalog,
   onChange,
-  excludeMethodIds,
   disabled = false,
 }: {
   methodId: string | null;
   catalog: MethodCatalog | null;
   onChange: (methodId: string) => void;
-  excludeMethodIds?: readonly string[];
   disabled?: boolean;
 }) {
-  const taken = new Set(excludeMethodIds ?? []);
-  const free = (id: string) => id === methodId || !taken.has(id);
   const method =
     catalog === null || methodId === null
       ? undefined
@@ -65,18 +61,11 @@ export function PhoneMethodSelects({
     catalog === null
       ? []
       : catalog.methods.filter(
-          (candidate) =>
-            candidate.kind === kind && candidate.name !== null && free(candidate.id),
+          (candidate) => candidate.kind === kind && candidate.name !== null,
         );
   const accountId = accounts.some((account) => account.id === methodId)
     ? (methodId ?? METHOD_BASE_ID[kind])
     : METHOD_BASE_ID[kind];
-  const kinds =
-    catalog === null
-      ? METHODS
-      : METHODS.filter(
-          (candidate) => candidate === kind || !kindExhausted(catalog, candidate, taken),
-        );
   const off = disabled || catalog === null;
 
   return (
@@ -88,7 +77,7 @@ export function PhoneMethodSelects({
           disabled={off}
           onValueChange={(value) => {
             if (catalog === null) return;
-            onChange(freeMethodId(catalog, value as MethodKind, taken));
+            onChange(defaultMethodId(catalog, value as MethodKind));
           }}
         >
           <SelectTrigger
@@ -99,7 +88,7 @@ export function PhoneMethodSelects({
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              {kinds.map((candidate) => (
+              {METHODS.map((candidate) => (
                 <SelectItem key={candidate} value={candidate}>
                   {METHOD_NAMES[candidate]}
                 </SelectItem>
@@ -126,9 +115,7 @@ export function PhoneMethodSelects({
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              {accounts.length === 0 || free(METHOD_BASE_ID[kind]) ? (
-                <SelectItem value={METHOD_BASE_ID[kind]}>Pilih kantong</SelectItem>
-              ) : null}
+              <SelectItem value={METHOD_BASE_ID[kind]}>Pilih kantong</SelectItem>
               {accounts.map((account) => (
                 <SelectItem key={account.id} value={account.id}>
                   {account.name}
@@ -175,11 +162,10 @@ export function PhonePaymentFields({
 
   const used = new Set(draft.methods.map((row) => row.methodId));
   if (draft.methods.length === 0) used.add(virtualMethodId);
-  const nextKind = catalog === null ? null : nextFreeKind(catalog, used);
 
   function addMethod() {
-    if (catalog === null || nextKind === null) return;
-    const methodId = freeMethodId(catalog, nextKind, used);
+    if (catalog === null) return;
+    const methodId = nextMethodId(catalog, used);
     if (draft.methods.length === 0) {
       setMethods([
         { id: generateId(), methodId: virtualMethodId, value: 0 },
@@ -212,9 +198,6 @@ export function PhonePaymentFields({
           ) : null}
 
           {displayed.map((method, index) => {
-            const others = displayed
-              .filter((row) => row.id !== method.id)
-              .map((row) => row.methodId);
             return (
               <div
                 key={method.id}
@@ -247,7 +230,6 @@ export function PhonePaymentFields({
                 <PhoneMethodSelects
                   methodId={method.methodId}
                   catalog={catalog}
-                  excludeMethodIds={others}
                   disabled={catalog === null}
                   onChange={(methodId) => updateRow(method.id, { methodId })}
                 />
@@ -278,17 +260,12 @@ export function PhonePaymentFields({
             type="button"
             variant="outline"
             className="h-10 min-h-10 w-full rounded-none border border-border text-xs text-foreground"
-            disabled={catalog === null || nextKind === null}
+            disabled={catalog === null}
             onClick={addMethod}
           >
             <Plus className="size-4" />
             Tambah metode
           </Button>
-          {catalog !== null && nextKind === null ? (
-            <p className="text-[10px] text-muted-foreground">
-              Semua metode sudah dipakai; satu transaksi memakai tiap metode sekali.
-            </p>
-          ) : null}
         </div>
       </section>
 

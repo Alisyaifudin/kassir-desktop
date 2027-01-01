@@ -1,14 +1,13 @@
 /**
- * Pins the one-method-per-transaction rule the settle dialog enforces. A method
- * is an id, not a kind: `QRIS Mandiri` and `QRIS BNI` are two methods, and a
- * draft paying one may add the other — but never the same id twice. `+` lands on
- * the next kind with a free method (Tunai → QRIS → Transfer → Debit), whose
- * default account if it is still free.
+ * Pins how `+` seeds a new payment row. Methods are no longer unique per
+ * transaction — a customer may pay the same account twice — so a new row picks
+ * the first kind with an unused method while one exists and otherwise falls
+ * back to cash; every method stays selectable in the row's picker either way.
  *
  * Run with:  bun test src/components/cart/method-kinds.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { freeMethodId, kindExhausted, methodIdsOfKind, nextFreeKind } from "./method-kinds";
+import { methodIdsOfKind, nextMethodId } from "./method-kinds";
 import type { MethodCatalog } from "~/services/method";
 
 /** The four base methods, with two named QRIS accounts and BCA for transfer. */
@@ -34,34 +33,23 @@ describe("method kinds", () => {
     expect(methodIdsOfKind(CATALOG, "cash")).toEqual(["1000"]);
   });
 
-  test("`+` lands on the first kind with a free method, in METHODS order", () => {
-    expect(nextFreeKind(CATALOG, NO_IDS)).toBe("cash");
-    expect(nextFreeKind(CATALOG, taken("1000"))).toBe("qris");
+  test("an unused method is preferred, in METHODS order", () => {
+    expect(nextMethodId(CATALOG, NO_IDS)).toBe("1000");
+    expect(nextMethodId(CATALOG, taken("1000"))).toBe("2001");
     // The draft's own order does not matter; only `METHODS` order does.
-    expect(nextFreeKind(CATALOG, taken("1001"))).toBe("cash");
+    expect(nextMethodId(CATALOG, taken("1001"))).toBe("1000");
   });
 
   test("a kind stays open while it still has an account left", () => {
-    // QRIS Mandiri taken: QRIS is not exhausted, so `+` adds another QRIS.
-    expect(nextFreeKind(CATALOG, taken("1000", "2001"))).toBe("qris");
-    expect(kindExhausted(CATALOG, "qris", taken("2001"))).toBe(false);
-    // Base + both accounts taken: now it is.
-    expect(kindExhausted(CATALOG, "qris", taken("1003", "2001", "2002"))).toBe(true);
-    expect(nextFreeKind(CATALOG, taken("1000", "1003", "2001", "2002"))).toBe("transfer");
+    // QRIS Mandiri taken: the next free row lands on QRIS BNI.
+    expect(nextMethodId(CATALOG, taken("1000", "2001"))).toBe("2002");
+    expect(nextMethodId(CATALOG, taken("1000", "2001", "2002"))).toBe("1003");
+    expect(nextMethodId(CATALOG, taken("1000", "1003", "2001", "2002"))).toBe("2003");
   });
 
-  test("the kind's default account is used while it is free, then skipped", () => {
-    expect(freeMethodId(CATALOG, "qris", NO_IDS)).toBe("2001");
-    // QRIS Mandiri is taken: the new QRIS row is BNI, not Mandiri again.
-    expect(freeMethodId(CATALOG, "qris", taken("2001"))).toBe("2002");
-    expect(freeMethodId(CATALOG, "qris", taken("2001", "2002"))).toBe("1003");
-    // Nothing free at all falls back to the base id rather than throwing.
-    expect(freeMethodId(CATALOG, "qris", taken("1003", "2001", "2002"))).toBe("1003");
-  });
-
-  test("all methods taken leaves nothing to add", () => {
+  test("every method taken still adds a row, falling back to cash", () => {
     expect(
-      nextFreeKind(CATALOG, taken("1000", "1003", "1001", "1002", "2001", "2002", "2003")),
-    ).toBeNull();
+      nextMethodId(CATALOG, taken("1000", "1003", "1001", "1002", "2001", "2002", "2003")),
+    ).toBe("1000");
   });
 });

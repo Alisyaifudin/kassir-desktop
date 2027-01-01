@@ -34,7 +34,7 @@ import { rupiah } from "~/components/cart/util-rupiah";
 import { Cell, SELECTED_RING, typedDigit } from "~/components/cart/z-Cell";
 import { SelectCell } from "~/components/cart/z-SelectCell";
 import { MethodPicker, defaultMethodId } from "~/components/MethodPicker";
-import { nextFreeKind, freeMethodId } from "~/components/cart/method-kinds";
+import { nextMethodId } from "~/components/cart/method-kinds";
 import { useInertApp } from "~/components/cart/use-inert-app";
 
 /** The default `Input` chrome, so a currency field sits in the row like one. */
@@ -138,11 +138,11 @@ export function Methods({
   // An account (Shopee, BCA) reads better than its kind; the kind is the fallback.
   const firstLabel = firstMethod?.name ?? METHOD_NAMES[kind];
   const total = paidTotal(draft.methods);
-  // One method per transaction: `+` adds the first method this draft does not
-  // pay with yet (cash → QRIS → transfer → debit, and inside a kind the first
-  // free account), and each row's picker hides the ids the other rows hold.
+  // `+` seeds the first method this draft does not pay with yet (cash → QRIS →
+  // transfer → debit, and inside a kind the first free account). The same
+  // method may be paid more than once, so every row's picker offers them all
+  // and `+` never stops working.
   const used = new Set(draft.methods.map((method) => method.methodId));
-  const nextKind = catalog === null ? null : nextFreeKind(catalog, used);
 
   const methodRow: PayField[] = useMemo(
     () =>
@@ -251,16 +251,11 @@ export function Methods({
   }, [selected, methodRow]);
 
   function add() {
-    if (catalog === null || nextKind === null) return;
+    if (catalog === null) return;
     set([
       ...draft.methods,
-      { id: generateId(), methodId: freeMethodId(catalog, nextKind, used), value: 0 },
+      { id: generateId(), methodId: nextMethodId(catalog, used), value: 0 },
     ]);
-  }
-
-  /** The method ids the *other* rows pay with — never one this row already is. */
-  function takenByOthers(rowId: string): string[] {
-    return draft.methods.filter((row) => row.id !== rowId).map((row) => row.methodId);
   }
 
   function update(id: string, patch: Partial<DraftMethod>) {
@@ -614,7 +609,6 @@ export function Methods({
                         <MethodPicker
                           methodId={method.methodId}
                           catalog={catalog}
-                          excludeMethodIds={takenByOthers(method.id)}
                           onChange={(methodId) => update(method.id, { methodId })}
                         />
                       )}
@@ -646,19 +640,11 @@ export function Methods({
               variant="outline"
               className="w-full border-dashed shadow-none"
               onClick={add}
-              // Every method taken: a transaction names each method once, so
-              // there is nothing left for another row to be.
-              disabled={nextKind === null}
-              title={nextKind === null ? "Semua metode sudah dipakai" : undefined}
+              disabled={catalog === null}
             >
               <Plus className="size-5" />
               Tambah metode
             </Button>
-            {nextKind === null ? (
-              <p className="text-sm text-muted-foreground">
-                Semua metode sudah dipakai; satu transaksi memakai tiap metode sekali.
-              </p>
-            ) : null}
           </div>
 
           <DialogFooter className="flex flex-row items-center justify-between gap-3 border-t bg-muted/30 px-6 py-4 sm:justify-between sm:space-x-0">
