@@ -50,16 +50,14 @@ type TransitionPhase =
   | "growing"
   | "draining"
   | "thickening"
-  | "zooming-parent"
-  | "fading-parent";
+  | "zooming-parent";
 
 const GROW_MS = 200;
 const FADE_MS = 80;
 const MORPH_MS = SANKEY_CAMERA_MS;
-const DRAIN_MS = 220;
-const THICKEN_MS = 180;
-const ZOOM_OUT_MS = 200;
-const FADE_IN_MS = 120;
+const DRAIN_MS = 300;
+const THICKEN_MS = 350;
+const ZOOM_OUT_MS = 300;
 
 type DiveState = {
   focus: SankeyFocus;
@@ -73,7 +71,17 @@ type UpState = {
   targetAt: number | null;
   targetSelection: SankeySelection | null;
   color: string;
+  expectedKey: string;
 };
+
+function drillKey(
+  expanded: SankeySelection | null,
+  path: DrillPathStep[],
+): string {
+  return `${expanded === null ? "" : selectionParam(expanded)}|${path
+    .map((step) => `${step.kind}@${step.bucketAt}`)
+    .join(",")}`;
+}
 
 function parseSelection(raw: string | null, totals: ReportTotals): SankeySelection | null {
   if (raw === null) return null;
@@ -172,6 +180,7 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
   const { totals, range, days, kind } = report;
   const expanded = parseSelection(search.get("dive"), totals);
   const path = expanded === null ? [] : pathFromSearch(search, flows.grain);
+  const currentKey = drillKey(expanded, path);
   const rangeLabel = labelOf(kind, range);
   const busy = phase !== "idle" && phase !== "growing";
   const rangeKeyRef = useRef(`${range.start}:${range.end}`);
@@ -424,17 +433,19 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
       width: DRILL_NODE_W,
       height: 80,
     };
+    const thickRect = oldRect;
     pendingRef.current = apply;
     upStartedRef.current = false;
     setDive(null);
     setMorphRect(null);
     setUp({
       oldRect,
-      thickRect: oldRect,
+      thickRect,
       targetRect: null,
       targetAt: dropped?.bucketAt ?? null,
       targetSelection: nextExpanded === null ? expanded : null,
       color: subjectColor,
+      expectedKey: drillKey(nextExpanded, nextPath),
     });
     setPhase("draining");
     timerRef.current = window.setTimeout(() => {
@@ -575,7 +586,14 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
   }, [phase, expanded, tree, hourly.loading, lineResult.loading, hourly.data, lineResult.data]);
 
   useEffect(() => {
-    if (phase !== "thickening" || up === null || upStartedRef.current) return;
+    if (
+      phase !== "thickening" ||
+      up === null ||
+      upStartedRef.current ||
+      currentKey !== up.expectedKey
+    ) {
+      return;
+    }
     upStartedRef.current = true;
     let layoutWidth = 0;
     let layoutHeight = 0;
@@ -641,65 +659,52 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     }
 
     const canvas = canvasRef.current;
-    const fit = canvas?.fitViewFor(layoutWidth, layoutHeight) ?? null;
-    const targetScreen: ScreenRect | null =
-      fit !== null && targetWorld !== null
-        ? {
-            x: fit.x + targetWorld.x * fit.scale,
-            y: fit.y + targetWorld.y * fit.scale,
-            width: targetWorld.width * fit.scale,
-            height: targetWorld.height * fit.scale,
-          }
-        : null;
-    const center =
-      targetWorld === null
-        ? null
-        : {
-            x: targetWorld.x + targetWorld.width / 2,
-            y: targetWorld.y + targetWorld.height / 2,
-          };
-    const heightLimited =
+    const oldCenter = {
+      x: up.oldRect.x + up.oldRect.width / 2,
+      y: up.oldRect.y + up.oldRect.height / 2,
+    };
+    const scale =
       targetWorld !== null && targetWorld.height > 0
         ? up.oldRect.height / targetWorld.height
-        : 4;
-    const zoomScale =
-      fit === null
-        ? 1
-        : Math.min(
-            Math.max(fit.scale * 3, 1.4),
-            4,
-            Math.max(heightLimited, Math.min(fit.scale, 1.4)),
-          );
-    const zoomView =
-      center !== null ? (canvas?.centeredViewFor(center, zoomScale) ?? null) : null;
-    const thickRect =
-      zoomView !== null && targetWorld !== null
+        : 1;
+    const viewZoom =
+      targetWorld !== null
         ? {
-            x: zoomView.x + targetWorld.x * zoomView.scale,
-            y: zoomView.y + targetWorld.y * zoomView.scale,
-            width: targetWorld.width * zoomView.scale,
-            height: targetWorld.height * zoomView.scale,
+            scale,
+            x: oldCenter.x - (targetWorld.x + targetWorld.width / 2) * scale,
+            y: oldCenter.y - (targetWorld.y + targetWorld.height / 2) * scale,
           }
-        : up.oldRect;
+        : null;
+    const thickWidth =
+      targetWorld !== null
+        ? targetWorld.width * scale
+        : up.oldRect.width;
+    const thickRect = {
+      x: oldCenter.x - thickWidth / 2,
+      y: up.oldRect.y,
+      width: thickWidth,
+      height: up.oldRect.height,
+    };
     setUp((current) =>
       current === null
         ? current
-        : { ...current, thickRect, targetRect: targetScreen },
+        : { ...current, thickRect, targetRect: null },
     );
-    if (zoomView !== null) canvas?.animateToView(zoomView, THICKEN_MS);
     timerRef.current = window.setTimeout(() => {
+      if (viewZoom !== null) canvas?.setViewInstant(viewZoom);
       setPhase("zooming-parent");
-      canvas?.animateToFit(layoutWidth, layoutHeight, ZOOM_OUT_MS);
+      if (canvas !== null) {
+        window.requestAnimationFrame(() => {
+          canvas.animateToFit(layoutWidth, layoutHeight, ZOOM_OUT_MS);
+        });
+      }
       timerRef.current = window.setTimeout(() => {
-        setPhase("fading-parent");
-        timerRef.current = window.setTimeout(() => {
-          setPhase("idle");
-          setUp(null);
-          timerRef.current = null;
-        }, FADE_IN_MS);
+        setPhase("idle");
+        setUp(null);
+        timerRef.current = null;
       }, ZOOM_OUT_MS);
     }, THICKEN_MS);
-  }, [phase, expanded, tree, totals, up]);
+  }, [phase, expanded, tree, totals, up, currentKey]);
 
   const fitKey =
     expanded === null
@@ -709,18 +714,12 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
         }:${path.map((step) => `${step.kind}@${step.bucketAt}`).join(",")}:${
           tree.length
         }:${tree[0]?.id ?? ""}:${tree[tree.length - 1]?.id ?? ""}`;
-  const entering: "grow" | "fade-in" | null =
-    phase === "growing"
-      ? "grow"
-      : phase === "fading-parent"
-        ? "fade-in"
-        : null;
+  const entering: "grow" | null =
+    phase === "growing" ? "grow" : null;
   const fading = phase === "fading";
   const draining = phase === "draining";
-  const hideDiagram =
-    phase === "morphing" ||
-    phase === "thickening" ||
-    phase === "zooming-parent";
+  const hideDiagram = phase === "morphing";
+  const hiddenParent = phase === "thickening";
 
   const morphScale =
     morphRect !== null && morphRect.width > 0 ? morphRect.width / DRILL_NODE_W : 1;
@@ -769,40 +768,32 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     ) : null;
 
   const upActive =
-    up !== null &&
-    (phase === "draining" ||
-      phase === "thickening" ||
-      phase === "zooming-parent" ||
-      phase === "fading-parent");
+    up !== null && (phase === "draining" || phase === "thickening");
   const upBarRect =
     up === null
       ? null
       : phase === "draining"
         ? up.oldRect
-        : phase === "thickening"
-          ? up.thickRect
-          : (up.targetRect ?? up.thickRect);
-  const upTransitionMs =
-    phase === "thickening"
-      ? THICKEN_MS
-      : phase === "zooming-parent"
-        ? ZOOM_OUT_MS
-        : 0;
+        : up.thickRect;
+  const upTransitionMs = phase === "thickening" ? THICKEN_MS : 0;
   const upOverlay =
     up !== null && upActive && upBarRect !== null ? (
       <div className="pointer-events-none absolute inset-0 z-10">
-        <div
+        <motion.div
           className="absolute rounded-[4px]"
-          style={{
+          initial={false}
+          animate={{
             left: upBarRect.x,
             top: upBarRect.y,
             width: upBarRect.width,
             height: upBarRect.height,
+          }}
+          transition={{
+            duration: upTransitionMs / 1000,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          style={{
             backgroundColor: up.color,
-            transition:
-              upTransitionMs > 0
-                ? `left ${upTransitionMs}ms cubic-bezier(0.22,1,0.36,1), top ${upTransitionMs}ms cubic-bezier(0.22,1,0.36,1), width ${upTransitionMs}ms cubic-bezier(0.22,1,0.36,1), height ${upTransitionMs}ms cubic-bezier(0.22,1,0.36,1)`
-                : "none",
           }}
         />
       </div>
@@ -907,7 +898,9 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
             ref={canvasRef}
             fitKey={fitKey}
             autoFit={
-              phase !== "morphing" && phase !== "zooming-parent"
+              phase !== "morphing" &&
+              phase !== "thickening" &&
+              phase !== "zooming-parent"
             }
             overlay={
               <>
@@ -926,8 +919,8 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
                 totals={totals}
                 expanded={null}
                 onToggle={toggleSelection}
-                entering={entering === "fade-in" ? "fade-in" : null}
                 fading={fading}
+                hidden={hiddenParent}
               />
             ) : (
               <DrillSankey
@@ -946,6 +939,7 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
                 entering={entering}
                 draining={draining}
                 fading={fading}
+                hidden={hiddenParent}
               />
             )}
           </SankeyCanvas>

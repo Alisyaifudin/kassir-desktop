@@ -97,6 +97,7 @@ export function Sankey({
   onToggle,
   entering = null,
   fading = false,
+  hidden = false,
 }: {
   totals: ReportTotals;
   expanded: SankeySelection | null;
@@ -105,6 +106,8 @@ export function Sankey({
   entering?: "zoom-out" | "fade-in" | null;
   /** Part of a dive transition: fade the old diagram out. */
   fading?: boolean;
+  /** Rendered for measurement during an up transition, not shown. */
+  hidden?: boolean;
 }) {
   const reduce = useReducedMotion();
   const [hovered, setHovered] = useState<string | null>(null);
@@ -149,7 +152,12 @@ export function Sankey({
   return (
     <motion.div
       className="w-fit"
-      style={{ width: layout.width, transformOrigin: "50% 50%" }}
+      aria-hidden={hidden || undefined}
+      style={{
+        width: layout.width,
+        transformOrigin: "50% 50%",
+        visibility: hidden ? "hidden" : "visible",
+      }}
       initial={
         reduce
           ? false

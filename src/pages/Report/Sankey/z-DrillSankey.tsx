@@ -51,6 +51,7 @@ export function DrillSankey({
   entering = null,
   draining = false,
   fading = false,
+  hidden = false,
 }: {
   root: { label: string; sublabel: string; amount: number };
   tree: DrillInputNode[];
@@ -63,6 +64,8 @@ export function DrillSankey({
   entering?: "grow" | "zoom-out" | "fade-in" | null;
   draining?: boolean;
   fading?: boolean;
+  /** Rendered for measurement during an up transition, not shown. */
+  hidden?: boolean;
 }) {
   const reduce = useReducedMotion();
   const clipId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -74,8 +77,10 @@ export function DrillSankey({
     <motion.div
       key={`${root.label}:${layout.width}:${layout.height}:${tree.map((node) => node.id).join("|")}`}
       className="flex w-fit flex-col gap-1"
+      aria-hidden={hidden || undefined}
       style={{
         width: tree.length > 0 ? layout.width : undefined,
+        visibility: hidden ? "hidden" : "visible",
       }}
       initial={
         reduce

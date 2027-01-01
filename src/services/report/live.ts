@@ -441,18 +441,24 @@ function SELECT_BUCKETS(grain: FlowGrain, mode: RecordMode, offset: number): str
   const bucket = bucketExpr("eff", grain, offset);
   return `
   WITH ${SCOPED}, ${LINES},
+  per_record AS (
+    SELECT
+      l.record_id AS record_id,
+      SUM(
+        CASE WHEN cat.report_category_slug <> 'abaikan' THEN l.amount ELSE 0 END
+      ) AS amount,
+      COUNT(l.line_id) AS lines
+    FROM lines l
+    LEFT JOIN report_categories cat ON cat.report_category_id = l.category_id
+    GROUP BY l.record_id
+  ),
   record_money AS (
     SELECT
       sc.eff,
-      sc.record_rounding +
-        COALESCE((
-          SELECT SUM(l.amount)
-          FROM lines l
-          JOIN report_categories cat ON cat.report_category_id = l.category_id
-          WHERE l.record_id = sc.record_id AND cat.report_category_slug <> 'abaikan'
-        ), 0) AS amount,
-      (SELECT COUNT(*) FROM lines l WHERE l.record_id = sc.record_id) AS lines
+      sc.record_rounding + COALESCE(pr.amount, 0) AS amount,
+      COALESCE(pr.lines, 0) AS lines
     FROM scoped sc
+    LEFT JOIN per_record pr ON pr.record_id = sc.record_id
     WHERE sc.record_mode = '${mode}'
   )
   SELECT

@@ -54,6 +54,13 @@ export type SankeyCanvasHandle = {
     view: { x: number; y: number; scale: number },
     duration: number,
   ) => void;
+  /** A zoomed-in camera transform that keeps a screen point fixed. */
+  zoomedViewAround: (
+    point: { x: number; y: number },
+    factor: number,
+  ) => { x: number; y: number; scale: number } | null;
+  /** Snap the camera to a transform without animating. */
+  setViewInstant: (view: { x: number; y: number; scale: number }) => void;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -274,6 +281,37 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
     [],
   );
 
+  const zoomedViewAround = useCallback(
+    (point: { x: number; y: number }, factor: number) => {
+      const host = hostRef.current;
+      if (!host) return null;
+      const rect = host.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const current = viewRef.current;
+      const scale = clamp(current.scale * factor, MIN_ZOOM, MAX_ZOOM);
+      const worldX = (point.x - current.x) / current.scale;
+      const worldY = (point.y - current.y) / current.scale;
+      return {
+        scale,
+        x: point.x - worldX * scale,
+        y: point.y - worldY * scale,
+      };
+    },
+    [],
+  );
+
+  const setViewInstant = useCallback(
+    (view: Transform) => {
+      if (animTimer.current !== null) {
+        window.clearTimeout(animTimer.current);
+        animTimer.current = null;
+      }
+      setAnimating(false);
+      commit(view);
+    },
+    [commit],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
@@ -283,6 +321,8 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
       animateToFit,
       centeredViewFor,
       animateToView,
+      zoomedViewAround,
+      setViewInstant,
     }),
     [
       focusOn,
@@ -291,6 +331,8 @@ export const SankeyCanvas = forwardRef<SankeyCanvasHandle, {
       animateToFit,
       centeredViewFor,
       animateToView,
+      zoomedViewAround,
+      setViewInstant,
     ],
   );
 

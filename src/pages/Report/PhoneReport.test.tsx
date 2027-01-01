@@ -182,8 +182,8 @@ describe("the Sankey expansion", () => {
     );
     await waitSankeyIdle();
     fireEvent.click(screen.getByRole("button", { name: "Naik satu tingkat" }));
-    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
     await waitSankeyIdle();
+    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
     expect(screen.queryAllByRole("button", { name: "Naik satu tingkat" }).length).toBe(0);
 
     // Clicking the left root of the drill diagram also goes up the tree.
@@ -191,8 +191,8 @@ describe("the Sankey expansion", () => {
     await screen.findByText(/Rincian Jual \(Masuk\)/);
     await screen.findByRole("button", { name: /^Jual Rp.*naik satu tingkat/ });
     fireEvent.click(screen.getByRole("button", { name: /^Jual Rp.*naik satu tingkat/ }));
-    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
     await waitSankeyIdle();
+    await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
   }, 10_000);
 
   test("hour branch -> line -> classification with the record selected", async () => {
