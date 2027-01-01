@@ -1,6 +1,6 @@
 import { Layer } from "effect";
 import ReactDOM from "react-dom/client";
-import { RouterProvider } from "react-router";
+import { RouterProvider } from "react-router/dom";
 import "~/global.css";
 import { LocalStorageLive } from "~/services/local-storage/live";
 import { SyncTokenVaultMemoryLive } from "~/services/sync/vault";

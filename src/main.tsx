@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import ReactDOM from "react-dom/client";
-import { RouterProvider } from "react-router";
+import { RouterProvider } from "react-router/dom";
 import "./global.css";
 import { log } from "./lib/log";
 import { formatError } from "./lib/utils";

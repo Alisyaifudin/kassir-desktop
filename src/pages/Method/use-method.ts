@@ -10,6 +10,7 @@ export function useMethod() {
     () => z.enum(DEFAULTABLE_KINDS).catch("transfer").parse(search.get("method")),
     [search],
   );
-  const setMethod = (method: DefaultableKind) => setSearch({ method });
+  const setMethod = (method: DefaultableKind) =>
+    setSearch({ method }, { flushSync: true });
   return [method, setMethod] as const;
 }

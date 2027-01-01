@@ -33,6 +33,7 @@ export function PhoneMethodPage() {
         <PhoneScrollBox suffix="methods-list" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-20">
           <pageData.Gate
             keys={["catalog"]}
+            delay={0}
             pulse={<Loading />}
             error={(error) => (
               <PhoneErrorState
@@ -353,11 +354,22 @@ function Loading() {
       </div>
       {Array.from({ length: 2 }).map((_, index) => (
         <div key={index} className="flex flex-col gap-3 rounded-2xl border bg-card p-3">
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-5 w-24 rounded-full" />
+            <Skeleton className="h-8 w-8 rounded-lg" />
+          </div>
           <div className="flex flex-col gap-1.5">
             <Skeleton className="h-4 w-24 rounded" />
             <Skeleton className="h-11 w-full rounded-md" />
           </div>
-          <Skeleton className="h-11 w-full rounded-full" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-24 rounded" />
+            <Skeleton className="h-11 w-full rounded-md" />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t pt-3">
+            <Skeleton className="h-4 w-32 rounded" />
+            <Skeleton className="h-6 w-11 rounded-full" />
+          </div>
         </div>
       ))}
     </div>

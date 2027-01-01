@@ -49,6 +49,7 @@ function List({ kind }: { kind: (typeof DEFAULTABLE_KINDS)[number] }) {
   return (
     <pageData.Gate
       keys={["catalog"]}
+      delay={0}
       pulse={<LoadingList />}
       error={(error) => (
         <TextError>{`Metode pembayaran bermasalah: ${error.message}`}</TextError>
