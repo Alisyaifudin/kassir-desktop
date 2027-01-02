@@ -23,8 +23,8 @@ import { boot, cashierSql, navTab } from "./harness";
  */
 const seed = [
   cashierSql("Raisya", "123456"),
-  `INSERT INTO methods (method_id, method_name, method_kind, method_updated_at)
-     VALUES ('bca', 'BCA', 'transfer', 1)`,
+  `INSERT INTO methods (method_id, method_name, method_internal_name, method_public_name, method_kind, method_updated_at)
+     VALUES ('bca', 'BCA', 'BCA', 'BCA', 'transfer', 1)`,
   `INSERT INTO products (product_id, product_name, product_note, product_updated_at)
      VALUES ('p1', 'Kopi', '', 1)`,
   `INSERT INTO listings (

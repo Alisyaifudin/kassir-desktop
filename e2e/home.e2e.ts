@@ -78,8 +78,8 @@ test("a cashier sees the day but not the till's balances", async ({ page }) => {
   await expect(page.getByText("Selamat datang, Budi")).toBeVisible();
   // The day still answers, and only the day.
   await expect(page.getByText("Masuk hari ini")).toBeVisible({ timeout: 5000 });
-  await expect(page.getByText("Utang berjalan")).toBeVisible();
-  // No money card, and no menu tile that would lead to one either.
+  // No debt stat, no money card, and no menu tile that would lead to one.
+  await expect(page.getByText("Utang berjalan")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Uang" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Kelola" })).toHaveCount(0);
 });

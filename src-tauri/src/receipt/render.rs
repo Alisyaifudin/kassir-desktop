@@ -496,6 +496,11 @@ mod tests {
                 size: 8.0,
                 font: &fonts.regular,
             },
+            small: Style {
+                line_height: line_height(&fonts.regular, 8.0 * 0.85),
+                size: 8.0 * 0.85,
+                font: &fonts.regular,
+            },
         }
     }
 

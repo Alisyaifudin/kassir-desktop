@@ -3,27 +3,28 @@ import type { Page } from "@playwright/test";
 import { boot, brand, cashierSql, loginAndSettle, navTab } from "./harness";
 
 /**
- * `/report`, phase 5: the shell and its states.
+ * `/report` and the classification screen it links to.
  *
- * What is worth asserting here is the part the unit tests cannot reach — that the
- * screen boots against the real schema (migration 63), that **Buat laporan**
- * actually writes and the whole screen re-reads off *both* revision counters, and
- * that the admin gate holds. The classifier and the PDF viewer are phases 6 and 7.
+ * The report is now two faces of one period — the Sankey and the printable
+ * document — while classification lives at `/records?view=classify`. What is
+ * worth asserting here is the part unit tests cannot reach: that both screens
+ * boot against the real schema, that the move kept the shared day and selection,
+ * and that `report.view` / `classification.view` gate the screens.
  */
 
-/**
- * Open the report the way a person does: from its tile on Beranda.
- *
- * There is deliberately no `/report` tab in the top bar — the report is the
- * owner's once-a-day screen, not one the till moves between — so a test that
- * looked for one would be asserting a behaviour the app does not have.
- */
+/** Open the report the way a person does: from its tile on Beranda. */
 async function openReport(page: Page) {
-  // By `href`, not by name: a menu tile's accessible name is assembled from its
-  // pieces — "admin Laporan Klasifikasi dan cetak" — so a name selector would have
-  // to know that composition and would break the day a badge changes.
   await page.locator('main a[href="#/report"]').click();
   await expect(page).toHaveURL(/#\/report$/);
+}
+
+/** Open classification from the Records list's header toggle. */
+async function openClassification(page: Page) {
+  await navTab(page, "/records").click();
+  await expect(page).toHaveURL(/#\/records/);
+  await page.getByRole("button", { name: "Klasifikasi", exact: true }).click();
+  await expect(page).toHaveURL(/view=classify/);
+  await expect(page.getByRole("button", { name: "Klasifikasi otomatis" })).toBeVisible();
 }
 
 const now = Date.now();
@@ -54,96 +55,116 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("the day's rail and the split totals come from the real schema", async ({ page }) => {
+test("the day's Sankey and the unclassified prompt come from the real schema", async ({
+  page,
+}) => {
   await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
   await loginAndSettle(page, "Raisya", "123456");
   await openReport(page);
 
-  // One row per record, in chronological order.
-  await expect(page.getByRole("option")).toHaveCount(2);
-  // Each direction is totalled on its own — never summed into one figure.
-  await expect(page.getByText("Rp45.000")).toBeVisible();
-  await expect(page.getByText("Rp30.000")).toBeVisible();
-  // Both records are unclassified, so both are marked and the counter says four
-  // lines (two goods, one Ongkir, one purchase).
-  await expect(page.getByText("4 dari 4 baris belum jelas")).toBeVisible();
-});
-
-test("Buat laporan seeds every line and the whole screen re-reads", async ({ page }) => {
-  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
-  await loginAndSettle(page, "Raisya", "123456");
-  await openReport(page);
-
-  await page.getByRole("button", { name: /buat laporan/i }).click();
-
-  // The write lands, and *both* subscription chains notice: the counter (a report
-  // read) and the rail's dots (the same read, per record). The three goods lines
-  // are filled in; the Ongkir is left as the operator's question — which is the
-  // whole point of the screen.
-  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
-  await expect(page.getByRole("button", { name: /buat laporan/i })).toHaveCount(0);
-  await expect(page.getByText("Pilih rekaman di sebelah kiri")).toBeVisible();
-
-  // What was written survives leaving and coming back, which re-mounts the page and
-  // re-reads from the database rather than from anything the click left in memory.
-  await navTab(page, "/records").click();
-  // The report opens from its Beranda tile, so the way back is Beranda.
-  await brand(page).click();
-  await openReport(page);
-  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
-});
-
-test("picking a record opens it, and the Laporan tab swaps the pane", async ({ page }) => {
-  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
-  await loginAndSettle(page, "Raisya", "123456");
-  await openReport(page);
-  await page.getByRole("button", { name: /buat laporan/i }).click();
-  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
-
-  await page.getByRole("option").first().click();
-  await expect(page).toHaveURL(/#\/report\?.*selected=/);
-  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
-
-  await page.getByRole("button", { name: "Laporan", exact: true }).click();
-  await expect(page).toHaveURL(/#\/report\?.*view=laporan/);
-
-  // The report's own chrome: the period tabs and both downloads.
   for (const tab of ["Hari", "Minggu", "Bulan", "Kuartal", "Tahun"]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: /PDF/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /JSON/ })).toBeVisible();
-
-  // The PDF itself is drawn by Rust, which this harness does not run (no Tauri
-  // process) — so what is asserted here is that a failed render is *reported* in
-  // the pane instead of leaving it blank. The layout is `cargo test`'s job.
-  await expect(
-    page.getByText(/PDF gagal disiapkan|Belum ada/).first(),
-  ).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole("button", { name: "Sankey", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("link", { name: "Klasifikasi", exact: true })).toHaveAttribute(
+    "href",
+    /#\/records\?view=classify&time=/,
+  );
+  // Both directions are unclassified, so the screen says so and points at the
+  // classifier that now owns the day's rail.
+  await expect(page.getByText("4 baris belum diklasifikasi.")).toBeVisible();
+  await expect(page.getByText("Belum ada alur")).toBeVisible();
 });
 
-test("an empty day offers no report to make", async ({ page }) => {
-  // Migration 63 creates the report tables, so this is the prompt's own logic and
-  // not a schema failure: nothing happened, so there is nothing to classify.
+test("Dokumen shows the printable report and blocks a day with unanswered lines", async ({
+  page,
+}) => {
+  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
+  await loginAndSettle(page, "Raisya", "123456");
+  await openReport(page);
+
+  await page.getByRole("button", { name: "Dokumen", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Dokumen laporan" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buat laporan", exact: true })).toBeDisabled();
+  await expect(page.getByText("4 baris belum diklasifikasi.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Buka klasifikasi" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sankey", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Alur kategori" })).toBeVisible();
+});
+
+test("an empty day has no flow to draw and no report yet", async ({ page }) => {
   await boot(page, { sql: [cashierSql("Raisya", "123456")] });
   await loginAndSettle(page, "Raisya", "123456");
   await openReport(page);
 
-  await expect(page.getByText("Tidak ada transaksi pada hari ini")).toBeVisible();
-  await expect(page.getByRole("button", { name: /buat laporan/i })).toHaveCount(0);
+  await expect(page.getByText("Belum ada alur")).toBeVisible();
+  await page.getByRole("button", { name: "Dokumen", exact: true }).click();
+  await expect(page.getByText("Laporan belum dibuat")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buat laporan", exact: true })).toBeEnabled();
 });
 
 test("a cashier is sent back — the report is the owner's screen", async ({ page }) => {
   await boot(page, { sql: [cashierSql("Budi", "123456", "user"), ...DAY] });
   await loginAndSettle(page, "Budi", "123456");
 
-  // No tab to start with…
-  await expect(navTab(page, "/report")).toHaveCount(0);
-
-  // …and typing the URL does not sneak past `AdminOnly` either.
+  await expect(page.locator('main a[href="#/report"]')).toHaveCount(0);
   await page.goto("/e2e.html#/report");
-  await expect(page).toHaveURL(/#\/records/, { timeout: 5000 });
-  await expect(page.getByRole("button", { name: "Klasifikasi" })).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/$/);
+
+  // The User preset also lacks `classification.view`, so the Records toggle
+  // never appears for them.
+  await page.goto("/e2e.html#/records");
+  await expect(page.getByRole("button", { name: "Klasifikasi", exact: true })).toHaveCount(0);
+});
+
+test("Buat laporan seeds every line and the whole screen re-reads", async ({ page }) => {
+  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
+  await loginAndSettle(page, "Raisya", "123456");
+  await openClassification(page);
+
+  await page.getByRole("button", { name: /buat laporan/i }).click();
+
+  // The three goods lines are filled in; the Ongkir is left as the operator's
+  // question — which is the whole point of the screen.
+  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole("button", { name: /buat laporan/i })).toHaveCount(0);
+  await expect(page.getByText("Pilih rekaman di sebelah kiri")).toBeVisible();
+
+  // Leaving and returning re-mounts the screens and re-reads from the database
+  // rather than trusting anything the click left in memory.
+  await brand(page).click();
+  await openReport(page);
+  await page.getByRole("link", { name: "Klasifikasi", exact: true }).click();
+  await expect(page).toHaveURL(/view=classify/);
+  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
+});
+
+test("picking a record opens it, and the Lihat | Klasifikasi toggle swaps the right pane", async ({
+  page,
+}) => {
+  await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
+  await loginAndSettle(page, "Raisya", "123456");
+  await openClassification(page);
+  await page.getByRole("button", { name: /buat laporan/i }).click();
+  await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
+
+  await page.locator("[data-record]").first().click();
+  await expect(page).toHaveURL(/#\/records\?.*selected=/);
+  await expect(page.locator("[data-record]").first()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("columnheader", { name: "Kategori" }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Lihat", exact: true }).click();
+  await expect(page).not.toHaveURL(/view=classify/);
+  await expect(page.getByRole("columnheader", { name: "Kategori" })).toHaveCount(0);
+  await expect(page.locator("[data-record]")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Klasifikasi", exact: true }).click();
+  await expect(page).toHaveURL(/view=classify/);
+  await expect(page.getByRole("columnheader", { name: "Kategori" }).first()).toBeVisible();
 });
 
 test("the classifier shows every line, and one pick writes without a save button", async ({
@@ -151,11 +172,11 @@ test("the classifier shows every line, and one pick writes without a save button
 }) => {
   await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
   await loginAndSettle(page, "Raisya", "123456");
-  await openReport(page);
+  await openClassification(page);
   await page.getByRole("button", { name: /buat laporan/i }).click();
   await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
 
-  await page.getByRole("option").first().click();
+  await page.locator("[data-record]").first().click();
 
   // Two goods lines and the Ongkir, each with its own cell. The goods were filled
   // in by direction (a guess); the charge was not touched, because a free-text
@@ -163,7 +184,7 @@ test("the classifier shows every line, and one pick writes without a save button
   await expect(page.getByLabel("Kategori")).toHaveCount(3);
   await expect(page.locator('[data-classification="guess"]')).toHaveCount(2);
   await expect(page.locator('[data-classification="missing"]')).toHaveCount(1);
-  await expect(page.getByText("Rek. 1/2")).toBeVisible();
+  await expect(page.getByText("Rek. 1/1")).toBeVisible();
 
   // Answer the Ongkir: no save button, the pick *is* the write.
   const ongkir = page.getByLabel("Kategori").nth(2);
@@ -195,24 +216,23 @@ test("‹ › jumps between records that still need classification", async ({ pa
     ],
   });
   await loginAndSettle(page, "Raisya", "123456");
-  await openReport(page);
+  await openClassification(page);
   await page.getByRole("button", { name: /buat laporan/i }).click();
   await expect(page.getByText("2 dari 6 baris belum jelas")).toBeVisible({ timeout: 5000 });
 
-  await page.getByRole("option").first().click();
-  await expect(page.getByText("Rek. 1/3")).toBeVisible();
+  // The visible list is the incoming mode; r2 (purchase) is not in it. r3 is
+  // newest, so it is first.
+  await page.locator("[data-record]").first().click();
+  await expect(page.getByText("Rek. 1/2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Rekaman sebelumnya" })).toBeDisabled();
 
-  // r2 is finished, so next skips it and lands on r3.
   await page.getByRole("button", { name: "Rekaman berikutnya" }).click();
-  await expect(page.getByText("Rek. 3/3")).toBeVisible();
-  await expect(page.getByLabel("Kategori")).toHaveCount(2);
-  await expect(page.getByRole("option").nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Rek. 2/2")).toBeVisible();
+  await expect(page.getByLabel("Kategori")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Rekaman berikutnya" })).toBeDisabled();
 
-  // Back skips the same finished r2 and returns to r1.
   await page.getByRole("button", { name: "Rekaman sebelumnya" }).click();
-  await expect(page.getByText("Rek. 1/3")).toBeVisible();
+  await expect(page.getByText("Rek. 1/2")).toBeVisible();
 });
 
 test("a category the list does not hold is typed straight into the cell", async ({ page }) => {
@@ -221,11 +241,11 @@ test("a category the list does not hold is typed straight into the cell", async 
   // adding it, and the line takes it.
   await boot(page, { sql: [cashierSql("Raisya", "123456"), ...DAY] });
   await loginAndSettle(page, "Raisya", "123456");
-  await openReport(page);
+  await openClassification(page);
   await page.getByRole("button", { name: /buat laporan/i }).click();
   await expect(page.getByText("1 dari 4 baris belum jelas")).toBeVisible({ timeout: 5000 });
 
-  await page.getByRole("option").first().click();
+  await page.locator("[data-record]").first().click();
   const ongkir = page.getByLabel("Kategori").nth(2);
   await ongkir.click();
   await ongkir.fill("Penyesuaian");
@@ -248,10 +268,10 @@ test("categories: the built-ins are protected, the shop's own are fully its own"
 }) => {
   await boot(page, { sql: [cashierSql("Raisya", "123456")] });
   await loginAndSettle(page, "Raisya", "123456");
+  await openClassification(page);
 
-  // Reached from the report screen's own button.
-  await page.goto("/e2e.html#/report");
-  await page.getByRole("link", { name: /Kategori/ }).click();
+  // Reached from the classification toolbar's own button.
+  await page.getByRole("link", { name: "Kategori" }).click();
   await expect(page).toHaveURL(/#\/report\/categories/);
   // `main`, because the topbar's route title is the same words as a heading.
   await expect(

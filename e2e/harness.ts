@@ -37,8 +37,11 @@ export async function boot(page: Page, seed: Seed = {}) {
 
 /** A cashier whose hash matches the e2e `verify_password` shim (`plain:<pw>`). */
 export function cashierSql(name: string, password: string, role = "admin"): string {
-  return `INSERT INTO cashiers (cashier_id, cashier_name, cashier_role, cashier_hash)
-          VALUES ('${name}', '${name}', '${role}', 'plain:${password}')`;
+  const policy = role === "user" ? "pol_user" : "pol_admin";
+  return `INSERT INTO cashiers (cashier_id, cashier_name, cashier_policy_id, cashier_hash)
+          VALUES ('${name}', '${name}', '${policy}', 'plain:${password}');
+          INSERT OR IGNORE INTO cashier_permissions (cashier_id, permission_code)
+          SELECT '${name}', permission_code FROM policy_permissions WHERE policy_id = '${policy}'`;
 }
 
 /** Signs in as an already-seeded cashier. */
