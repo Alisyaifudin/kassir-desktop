@@ -70,9 +70,26 @@ for a test-only change, not for a comment, not for a revert. The bump rides alon
 with the change; it is never a commit of its own (a commit that only bumps is a
 commit that forgot to bump the one before it).
 
-The patch number moves (`8.18.28` → `8.18.29`), and the string must be **identical
-in all six references** — miss one and the About panel, the installer, the crate
-and the spec name different versions:
+**Decide the level first — `patch`, `minor`, or `major` — before touching the
+six files.** Use SemVer based on the change being committed:
+
+- **`patch`** (`8.18.28` → `8.18.29`): backwards-compatible bug fixes, refactors,
+  tests, docs, styling, and other internal changes with no new user-facing
+  capability.
+- **`minor`** (`8.18.28` → `8.19.0`): backwards-compatible new user-facing
+  capability — a new screen, diagram, report, workflow, or integration. Reset the
+  patch to `0`.
+- **`major`** (`8.18.28` → `9.0.0`): a breaking change that requires migration or
+  changes/removes existing behaviour, data, or APIs users or external consumers
+  depend on. Reset minor and patch to `0`.
+
+If a commit mixes changes, use the highest level present — a bug fix bundled with
+a new feature is `minor`, not `patch`. Never default to `patch` without checking
+the diff. `src/lib/version-sync.test.ts` proves the six sites agree, not that the
+level is right; that judgement is yours.
+
+The chosen version must be **identical in all six references** — miss one and the
+About panel, the installer, the crate and the spec name different versions:
 
 | # | site | what moves |
 | --- | --- | --- |
@@ -419,8 +436,10 @@ Logs to both `console` and Tauri's log plugin.
 
 ## 🔖 Commits & Version Bumps
 
-Covered by **⛔ Hard Rule #1** above: every commit bumps the patch in the six
-listed places, and `src/lib/version-sync.test.ts` fails if any two disagree.
+Covered by **⛔ Hard Rule #1** above: every commit bumps the version — after
+choosing the correct SemVer level (`patch`, `minor`, or `major`) from the change's
+scope — in the six listed places, and `src/lib/version-sync.test.ts` fails if any
+two disagree.
 
 ---
 
