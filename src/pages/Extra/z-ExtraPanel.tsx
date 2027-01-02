@@ -3,15 +3,15 @@ import { Show } from "~/components/Show";
 import { Link } from "~/services/route/react";
 import { Button } from "~/components/ui/button";
 import { Plus } from "lucide-react";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 
 export function ExtraPanel() {
-  const role = useUser().role;
+  const can = useCan();
   return (
     <div className="flex items-center gap-10">
       <Search />
       <div className="flex items-center gap-2">
-        <Show when={role === "admin"}>
+        <Show when={can("extra.manage")}>
           <Link
             // A step: the form is opened from this list, and `Back` returns to it —
             // after saving too, because the form pops itself off.

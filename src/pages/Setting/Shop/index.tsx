@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneShopPage } from "../phone/ShopPage";
@@ -12,17 +12,17 @@ import { PhoneShopPage } from "../phone/ShopPage";
  */
 function DesktopShopPage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="shop.profile.edit">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhoneShopRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="shop.profile.edit">
       <PhoneShopPage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhonePrinterPage } from "../phone/PrinterPage";
@@ -12,17 +12,17 @@ import { PhonePrinterPage } from "../phone/PrinterPage";
  */
 function DesktopPrinterPage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="printer.manage">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhonePrinterRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="printer.manage">
       <PhonePrinterPage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

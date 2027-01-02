@@ -5,10 +5,11 @@ import {
   ImageDown,
   Printer,
   RefreshCw,
+  ShieldCheck,
   User,
   type LucideIcon,
 } from "lucide-react";
-import type { Role } from "~/services/cashier";
+import { hasPermission, type PermissionCode } from "~/lib/permissions";
 
 type Section = "Akun" | "Toko" | "Sistem";
 
@@ -25,8 +26,8 @@ export type NavItem = {
    */
   hue: number;
   section: Section;
-  /** Roles allowed to open the page — each route enforces this with `AdminOnly` (or not, as noted). */
-  roles: Role[];
+  /** Permission required to open the page; omitted for the always-available profile. */
+  permission?: PermissionCode;
 };
 
 /**
@@ -43,7 +44,6 @@ const settingsNav: NavItem[] = [
     icon: User,
     hue: 255,
     section: "Akun",
-    roles: ["admin", "user"],
   },
   {
     label: "Toko",
@@ -52,7 +52,7 @@ const settingsNav: NavItem[] = [
     icon: Building2,
     hue: 150,
     section: "Toko",
-    roles: ["admin"],
+    permission: "shop.profile.edit",
   },
   {
     label: "Data",
@@ -61,7 +61,7 @@ const settingsNav: NavItem[] = [
     icon: Database,
     hue: 55,
     section: "Sistem",
-    roles: ["admin"],
+    permission: "data.manage",
   },
   {
     label: "Gambar",
@@ -70,7 +70,7 @@ const settingsNav: NavItem[] = [
     icon: ImageDown,
     hue: 285,
     section: "Sistem",
-    roles: ["admin"],
+    permission: "image.manage",
   },
   {
     label: "Sinkronisasi",
@@ -79,7 +79,7 @@ const settingsNav: NavItem[] = [
     icon: RefreshCw,
     hue: 230,
     section: "Sistem",
-    roles: ["admin"],
+    permission: "device.manage",
   },
   {
     label: "Printer",
@@ -88,7 +88,7 @@ const settingsNav: NavItem[] = [
     icon: Printer,
     hue: 200,
     section: "Sistem",
-    roles: ["admin"],
+    permission: "printer.manage",
   },
   {
     label: "Aktivitas",
@@ -97,13 +97,24 @@ const settingsNav: NavItem[] = [
     icon: History,
     hue: 320,
     section: "Sistem",
-    roles: ["admin"],
+    permission: "audit.view",
+  },
+  {
+    label: "Kebijakan",
+    path: "/setting/policies",
+    description: "Atur nama dan izin akses tiap kebijakan",
+    icon: ShieldCheck,
+    hue: 175,
+    section: "Sistem",
+    permission: "policy.manage",
   },
 ];
 
-/** Flat list of the destinations `role` may open, in sidebar order. */
-export function navOf(role: Role) {
-  return settingsNav.filter((item) => item.roles.includes(role));
+/** Flat list of the destinations these permissions may open, in sidebar order. */
+export function navOf(permissions: readonly string[]) {
+  return settingsNav.filter(
+    (item) => item.permission === undefined || hasPermission(permissions, item.permission),
+  );
 }
 
 /**
@@ -117,10 +128,10 @@ export function navItemOf(path: string): NavItem {
   return item;
 }
 
-/** The destinations `role` may open, grouped by section, empty sections dropped. */
-export function navGroupsOf(role: Role) {
+/** The destinations these permissions may open, grouped by section, empty sections dropped. */
+export function navGroupsOf(permissions: readonly string[]) {
   const groups = new Map<Section, NavItem[]>();
-  for (const item of navOf(role)) {
+  for (const item of navOf(permissions)) {
     const group = groups.get(item.section);
     if (group) group.push(item);
     else groups.set(item.section, [item]);

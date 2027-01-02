@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, Clock, Wallet } from "lucide-react";
-import Redirect from "~/components/Redirect";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneFabButton } from "~/phone/ui/PhoneFab";
 import { PhoneScrollBox } from "~/phone/ui/PhoneScrollBox";
@@ -35,8 +34,6 @@ function formatRelativeTime(timestamp: number): string {
 
 /** Phone Uang: summary, pocket cards and a pinned full-width add action. */
 export function PhoneMoneyPage() {
-  const role = useUser().role;
-  if (role !== "admin") return <Redirect to="/" />;
   return (
     <pageData.Provider sources={{ pockets: service.money.pockets.get.changes }}>
       <Screen />
@@ -46,6 +43,8 @@ export function PhoneMoneyPage() {
 
 function Screen() {
   const refresh = pageData.useRefresh();
+  const can = useCan();
+  const canManage = can("money.manage");
   const [addOpen, setAddOpen] = useState(false);
 
   return (
@@ -69,8 +68,10 @@ function Screen() {
         </pageData.Gate>
       </PhoneScrollBox>
 
-      <PhoneFabButton label="Tambah kantong" onClick={() => setAddOpen(true)} />
-      {addOpen ? <AddPocketSheet onClose={() => setAddOpen(false)} /> : null}
+      {canManage ? (
+        <PhoneFabButton label="Tambah kantong" onClick={() => setAddOpen(true)} />
+      ) : null}
+      {canManage && addOpen ? <AddPocketSheet onClose={() => setAddOpen(false)} /> : null}
     </main>
   );
 }

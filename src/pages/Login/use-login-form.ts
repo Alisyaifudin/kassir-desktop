@@ -50,7 +50,14 @@ export function program(id: string, password: string) {
       const cashier = yield* service.cashier.get.byId(id);
       attemptedName = cashier.name;
       yield* verify(password, cashier.hash);
-      yield* service.auth.set({ id: cashier.id, role: cashier.role, name: cashier.name });
+      const policy = yield* service.policy.get.byId(cashier.policyId);
+      yield* service.auth.set({
+        id: cashier.id,
+        name: cashier.name,
+        policyId: policy.id,
+        policyName: policy.name,
+        permissions: policy.permissions,
+      });
     }).pipe(
       Effect.catchTag("CashierError", ({ message }) => {
         log.error(message);
@@ -62,6 +69,10 @@ export function program(id: string, password: string) {
       }),
       Effect.catchTag("InvalidCredential", () => Effect.fail("Kata sandi salah")),
       Effect.catchTag("NotFound", () => Effect.fail("Akun tidak ditemukan")),
+      Effect.catchTag("PolicyError", ({ message }) => {
+        log.error(message);
+        return Effect.fail("Gagal membaca kebijakan akun");
+      }),
       Effect.catchTag("AuthError", ({ message }) => {
         log.error(message);
         return Effect.fail("Gagal menyimpan sesi");

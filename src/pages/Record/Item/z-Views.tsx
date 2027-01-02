@@ -53,11 +53,17 @@ export function Views({ busy }: { busy: boolean }) {
         className={cn("flex-1 min-h-0 overflow-hidden transition-opacity", stale)}
       >
         <pageData.Gate
-          keys={["record"]}
+          keys={["record", "lines", "categories"]}
           pulse={<Loading />}
           error={(error) => <ItemErrorFallback error={error} />}
         >
-          {({ record }) => (record === null ? <NotFound /> : <Detail record={record} />)}
+          {({ record, lines, categories }) =>
+            record === null ? (
+              <NotFound />
+            ) : (
+              <Detail record={record} lines={lines} categories={categories} />
+            )
+          }
         </pageData.Gate>
       </TabsContent>
       <TabsContent
@@ -66,11 +72,17 @@ export function Views({ busy }: { busy: boolean }) {
         className={cn("flex-1 min-h-0 overflow-y-auto transition-opacity", stale)}
       >
         <pageData.Gate
-          keys={["record"]}
+          keys={["record", "lines", "categories"]}
           pulse={<Loading />}
           error={(error) => <ItemErrorFallback error={error} />}
         >
-          {({ record }) => (record === null ? <NotFound /> : <Receipt record={record} />)}
+          {({ record, lines, categories }) =>
+            record === null ? (
+              <NotFound />
+            ) : (
+              <Receipt record={record} lines={lines} categories={categories} />
+            )
+          }
         </pageData.Gate>
       </TabsContent>
     </Tabs>

@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { useImageUrl } from "~/hooks/use-image";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { cn } from "~/lib/utils";
@@ -64,7 +64,7 @@ export function PhoneProductsPage() {
 
 function List() {
   const { state, set } = useListState();
-  const role = useUser().role;
+  const can = useCan();
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "products-list"));
 
@@ -88,7 +88,7 @@ function List() {
           )}
         </pageData.Gate>
       </div>
-      {role === "admin" ? <PhoneFabLink to="/products/new" label="Tambah produk" /> : null}
+      {can("product.create") ? <PhoneFabLink to="/products/new" label="Tambah produk" /> : null}
     </main>
   );
 }

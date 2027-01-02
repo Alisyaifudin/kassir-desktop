@@ -10,7 +10,7 @@ import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { useBack, useLocation } from "~/services/route/react";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import type { Extra } from "~/services/extra";
 import { pageData } from "../data";
@@ -45,8 +45,8 @@ export function PhoneExtraDetailPage({ id }: { id: string }) {
 }
 
 function DetailBody({ extra }: { extra: Extra }) {
-  const role = useUser().role;
-  if (role === "admin") return <EditForm extra={extra} />;
+  const can = useCan();
+  if (can("extra.manage")) return <EditForm extra={extra} />;
   return <ReadOnlyInfo extra={extra} />;
 }
 

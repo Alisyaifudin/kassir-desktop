@@ -19,7 +19,7 @@ const DEVICE = "4f1c9e2a-1111-4222-8333-444455556666";
 
 let deviceId: string | null = DEVICE;
 scopedModuleMock("~/hooks/use-user", {
-  useUser: () => ({ id: "c1", name: "Ani", role: "user" }),
+  useUser: () => ({ id: "c1", name: "Ani", policyId: "pol_user", policyName: "User", permissions: [] }),
 });
 scopedModuleMock("~/hooks/use-device-id", {
   useDeviceId: () => deviceId,

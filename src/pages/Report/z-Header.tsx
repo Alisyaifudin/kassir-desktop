@@ -40,7 +40,7 @@ const VIEW_LABEL: Record<ReportView, string> = {
  * report faces.
  *
  * No classification controls live here any more — no auto-classify, no category
- * button, no day rail. Those belong to `/report/classification`, which the link
+ * button, no day rail. Those belong to `/records?view=classify`, which the link
  * on the right opens as its own screen.
  */
 export function Header() {
@@ -93,7 +93,7 @@ export function Header() {
       <div className="flex items-center gap-1.5">
         <ViewTabs view={view} setView={setView} />
         <Button variant="outline" className="h-10 gap-1.5 px-3" asChild>
-          <Link to={`/report/classification?time=${time}`} behavior="push">
+          <Link to={`/records?view=classify&time=${time}`} behavior="push">
             <ListChecks className="size-4" />
             Klasifikasi
           </Link>

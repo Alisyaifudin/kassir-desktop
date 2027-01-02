@@ -20,7 +20,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "~/services/route/react";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
+import type { PermissionCode } from "~/lib/permissions";
 import { cn } from "~/lib/utils";
 
 type Destination = {
@@ -31,7 +32,7 @@ type Destination = {
   description: string;
   /** The app-wide shortcut that already reaches this screen, when there is one. */
   alt?: string;
-  admin?: boolean;
+  permission?: PermissionCode;
   /**
    * Accent hue in oklch degrees. Every tile gets its own so the grid is
    * scannable by color alone; the lightness/chroma live in `.tone`
@@ -53,6 +54,7 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Toko",
     path: "/pos",
+    permission: "pos.sell",
     icon: ShoppingCart,
     alt: "alt+0",
     hue: 150,
@@ -61,6 +63,7 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Stok",
     path: "/restock",
+    permission: "restock.manage",
     icon: PackagePlus,
     alt: "alt+1",
     hue: 200,
@@ -69,6 +72,7 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Transaksi",
     path: "/transaction",
+    permission: "transaction.manage",
     icon: FilePlus2,
     hue: 265,
     description: "Catat transaksi manual",
@@ -76,6 +80,7 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Produk",
     path: "/products",
+    permission: "product.view",
     icon: Package,
     alt: "alt+2",
     hue: 115,
@@ -84,22 +89,23 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Kategori",
     path: "/categories",
+    permission: "product.category.manage",
     icon: Tags,
-    admin: true,
     hue: 160,
     description: "Kelompok produk",
   },
   {
     label: "Kombo",
     path: "/combos",
+    permission: "combo.manage",
     icon: PackageOpen,
-    admin: true,
     hue: 185,
     description: "Paket produk dan tambahan",
   },
   {
     label: "Biaya Lainnya",
     path: "/extras",
+    permission: "extra.view",
     icon: BadgePercent,
     hue: 345,
     description: "Biaya dan potongan",
@@ -107,6 +113,7 @@ const DESTINATIONS: Destination[] = [
   {
     label: "Riwayat",
     path: "/records",
+    permission: "record.view",
     icon: History,
     alt: "alt+3",
     hue: 300,
@@ -117,57 +124,59 @@ const DESTINATIONS: Destination[] = [
     // it lives here and carries no shortcut.
     label: "Laporan",
     path: "/report",
+    permission: "report.view",
     icon: FileText,
-    admin: true,
     hue: 35,
     description: "Sankey dan laporan",
   },
   {
     label: "Uang",
     path: "/money",
+    permission: "money.view",
     icon: Wallet,
     alt: "alt+4",
-    admin: true,
     hue: 75,
     description: "Kantong dan kas",
   },
   {
     label: "Analisis",
     path: "/analytics",
+    permission: "analytics.view",
     icon: BarChart3,
     hue: 225,
     description: "Grafik penjualan",
   },
-  { label: "Utang", path: "/debt", icon: HandCoins, hue: 15, description: "Utang pelanggan" },
+  { label: "Utang", path: "/debt",
+    permission: "debt.view", icon: HandCoins, hue: 15, description: "Utang pelanggan" },
   {
     label: "Pelanggan",
     path: "/customer",
+    permission: "customer.manage",
     icon: ReceiptText,
-    admin: true,
     hue: 50,
     description: "Daftar pelanggan",
   },
   {
     label: "Kasir",
     path: "/cashier",
+    permission: "user.manage",
     icon: Users,
-    admin: true,
     hue: 320,
     description: "Akun dan peran",
   },
   {
     label: "Metode",
     path: "/method",
+    permission: "method.manage",
     icon: CreditCard,
-    admin: true,
     hue: 175,
     description: "Metode pembayaran",
   },
   {
     label: "Kontak",
     path: "/social",
+    permission: "social.manage",
     icon: Phone,
-    admin: true,
     hue: 290,
     description: "Kontak toko",
   },
@@ -182,15 +191,17 @@ const DESTINATIONS: Destination[] = [
 ];
 
 export function Menu() {
-  const role = useUser().role;
-  const items = DESTINATIONS.filter((item) => item.admin !== true || role === "admin");
+  const can = useCan();
+  const items = DESTINATIONS.filter(
+    (item) => item.permission === undefined || can(item.permission),
+  );
 
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-base font-semibold">Menu</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {items.map((item) => {
-          const meta = item.alt ?? (item.admin === true ? "admin" : null);
+          const meta = item.alt ?? null;
           return (
             <li key={item.path}>
               <Link

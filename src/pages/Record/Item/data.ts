@@ -3,6 +3,7 @@ import { createPageData } from "~/components/page-data";
 import { service } from "~/services";
 import type { Info, InfoError } from "~/services/info";
 import type { RecordError, RecordFull } from "~/services/record";
+import type { LineClassification, ReportCategory, ReportError } from "~/services/report";
 import type { Social, SocialError } from "~/services/social";
 
 /**
@@ -16,16 +17,29 @@ type RecordItemData = {
   record: RecordFull | null;
   info: Info;
   socials: Social[];
+  lines: LineClassification[];
+  categories: ReportCategory[];
 };
 
 // Cached: every key here is a live stream, so a return visit paints last
 // visit's answer (flagged `refetching`) and the first emission confirms it.
 export const pageData = createPageData<
   RecordItemData,
-  RecordError | InfoError | SocialError
+  RecordError | ReportError | InfoError | SocialError
 >("RecordItemPage", {
   cache: true,
 });
+
+/** The record's line classifications + the category list for line visibility. */
+export function lineSources(recordId: string) {
+  const revs = Stream.merge(service.report.get.revision, service.record.get.revision);
+  return {
+    lines: revs.pipe(Stream.mapEffect(() => service.report.get.lines(recordId))),
+    categories: service.report.get.revision.pipe(
+      Stream.mapEffect(() => service.report.get.categories()),
+    ),
+  };
+}
 
 /** The record in full, re-read on every write. `null` = its id is gone. */
 export function recordSource(id: string): Stream.Stream<RecordFull | null, RecordError> {

@@ -14,7 +14,7 @@ import {
 } from "~/components/ui/dialog";
 import { InputCurrency } from "~/components/ui/input-currency";
 import { Textarea } from "~/components/ui/textarea";
-import { useUser } from "~/hooks/use-user";
+import { useCan, useUser } from "~/hooks/use-user";
 import type { RecordFull, RecordListing } from "~/services/record";
 import { roundToFix } from "~/services/record/round";
 import { useChangeLineCapital } from "./use-change-line-capital";
@@ -34,10 +34,10 @@ import { useChangeLineCapital } from "./use-change-line-capital";
  */
 export function LineCapital({ record, listing }: { record: RecordFull; listing: RecordListing }) {
   const user = useUser();
+  const can = useCan();
   // The gate lives here, not only in the caller that decides whether to render a
-  // cost column: a purchase shows its cost to every cashier, and the pencil that
-  // sits beside it must still be the admin's alone.
-  if (user.role !== "admin") return null;
+  // cost column: viewing a cost does not grant rewriting it.
+  if (!can("record.edit")) return null;
   return <CapitalDialog record={record} listing={listing} by={user.name} />;
 }
 

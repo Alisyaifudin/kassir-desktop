@@ -3,7 +3,7 @@ import { ExtraForm } from "./z-ExtraForm";
 import { NotFound } from "~/components/NotFound";
 import { service } from "~/services";
 import type { Extra } from "~/services/extra";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { Skeleton } from "~/components/ui/skeleton";
 import { ExtraErrorFallback } from "../z-Error";
 import { pageData } from "../data";
@@ -32,9 +32,8 @@ export default function Page({ id }: { id: string }) {
 }
 
 function Loading() {
-  const role = useUser().role;
-  switch (role) {
-    case "admin":
+  const can = useCan();
+  if (can("extra.manage")) {
       return (
         <div className="flex flex-col py-1 gap-2 text-base mx-auto w-full max-w-4xl">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -53,8 +52,8 @@ function Loading() {
           <Skeleton className="h-4 w-64" />
         </div>
       );
-    case "user":
-      return (
+  }
+  return (
         <div className="grid grid-cols-[150px_1fr] h-fit gap-3 w-full">
           <Skeleton className="h-8 w-64 col-span-2" />
           {Array.from({ length: 3 }).map((_, i) => (
@@ -64,16 +63,11 @@ function Loading() {
             </div>
           ))}
         </div>
-      );
-  }
+  );
 }
 
 function Detail({ extra }: { extra: Extra }) {
-  const role = useUser().role;
-  switch (role) {
-    case "admin":
-      return <ExtraForm extra={extra} />;
-    case "user":
-      return <Info extra={extra} />;
-  }
+  const can = useCan();
+  if (can("extra.manage")) return <ExtraForm extra={extra} />;
+  return <Info extra={extra} />;
 }

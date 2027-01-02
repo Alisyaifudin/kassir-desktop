@@ -9,6 +9,7 @@ import { makeTestDatabase } from "~/services/db/test-support";
 import { makeTestLocalStorage } from "~/services/local-storage/test-support";
 import { makeTestStore } from "~/services/store/test-support";
 import { buildAppLive, makeService } from "~/services/wiring";
+import { ALL_PERMISSION_CODES } from "~/lib/permissions";
 
 /**
  * The Product screen, integrated: the real catalog service over the real schema,
@@ -22,9 +23,7 @@ import { buildAppLive, makeService } from "~/services/wiring";
 const { db, layer: dbLayer } = makeTestDatabase();
 const store = makeTestStore();
 // An admin session; the auth service verifies this id against `cashiers`.
-const storage = makeTestLocalStorage({
-  user: { id: "c1", name: "Ani", role: "admin" },
-});
+const storage = makeTestLocalStorage({ user: { id: "c1" } });
 
 const service = offerService(
   makeService(buildAppLive(Layer.mergeAll(
@@ -37,8 +36,13 @@ const service = offerService(
 
 const Page = (await import("~/pages/Product/page")).default;
 
-db.exec(`INSERT INTO cashiers (cashier_id, cashier_name, cashier_role, cashier_hash)
-  VALUES ('c1', 'Ani', 'admin', 'h')`);
+db.exec(`INSERT INTO cashiers (cashier_id, cashier_name, cashier_policy_id, cashier_hash)
+  VALUES ('c1', 'Ani', 'pol_admin', 'h')`);
+for (const code of ALL_PERMISSION_CODES) {
+  db.query(
+    "INSERT INTO cashier_permissions (cashier_id, permission_code) VALUES ('c1', ?)",
+  ).run(code);
+}
 
 function addProduct(name: string, price: number, code: string | null = null) {
   return Effect.runPromise(

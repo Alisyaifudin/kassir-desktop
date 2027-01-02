@@ -1,11 +1,29 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
+import { ALL_PERMISSION_CODES } from "~/lib/permissions";
+import { offerServiceStub } from "~/integration/service-proxy";
 import { route } from "~/services/route/instance";
 import { RouteSync } from "~/services/route/react";
 import { PhoneDock } from "./PhoneDock";
 import { PhoneTopbar } from "./PhoneTopbar";
+
+const user = {
+  id: "c1",
+  name: "Raisya",
+  policyId: "pol_admin",
+  policyName: "Admin",
+  permissions: [...ALL_PERMISSION_CODES],
+};
+offerServiceStub({
+  service: {
+    auth: {
+      get: () => Effect.succeed(user),
+      changes: Stream.make(user),
+    },
+  },
+});
 
 function Shell() {
   return (

@@ -14,7 +14,15 @@ const submitted: { id: string; cashier: string; credit: boolean | undefined }[] 
 const errors: string[] = [];
 let outcome: "ok" | "fail" = "ok";
 
-scopedModuleMock("~/hooks/use-user", { useUser: () => ({ name: "Kasir", role: "admin" }) });
+scopedModuleMock("~/hooks/use-user", {
+  useUser: () => ({
+    id: "c1",
+    name: "Kasir",
+    policyId: "pol_admin",
+    policyName: "Admin",
+    permissions: ["pos.sell", "record.edit"],
+  }),
+});
 // One export spied, the rest of the live module kept: this spy is scoped to the
 // file instead of replacing `sonner` for every test that follows.
 const toastError = spyOn(realModule("sonner").toast, "error").mockImplementation((message: unknown) => {

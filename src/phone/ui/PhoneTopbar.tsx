@@ -39,6 +39,7 @@ const EXACT_TITLES: Record<string, string> = {
   "/setting/image": "Gambar",
   "/setting/sync": "Sinkronisasi",
   "/setting/printer": "Printer",
+  "/setting/policies": "Kebijakan",
 };
 
 function titleFor(pathname: string): string {

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Show } from "~/components/Show";
 import { useScrollOffset } from "~/hooks/use-scroll-offset";
 import type { RecordFull } from "~/services/record";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { ExtrasTable } from "./ExtrasTable";
 import { Listings } from "./z-Listings";
 import { Parties } from "./z-Parties";
@@ -28,6 +29,8 @@ export function Ledger({
   identity,
   shelf,
   editableCapital = false,
+  lines,
+  categories,
 }: {
   record: RecordFull;
   /** `<Identity>` for this face: the page's corrections, the pane's close. */
@@ -39,6 +42,9 @@ export function Ledger({
    * and the pane leaves: the preview reads, the page corrects.
    */
   editableCapital?: boolean;
+  /** Line classifications and categories, used to filter lines by permission. */
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
 }) {
   const empty = record.listings.length === 0 && record.extras.length === 0;
   // One place for the ledger, whoever read it last: a record is a record, and the
@@ -55,10 +61,10 @@ export function Ledger({
           </p>
         ) : null}
         <Show when={record.listings.length > 0}>
-          <Listings record={record} editableCapital={editableCapital} />
+          <Listings record={record} editableCapital={editableCapital} lines={lines} categories={categories} />
         </Show>
         <Show when={record.extras.length > 0}>
-          <ExtrasTable record={record} parentClass="max-h-none overflow-visible" />
+          <ExtrasTable record={record} parentClass="max-h-none overflow-visible" lines={lines} categories={categories} />
         </Show>
         <Parties record={record} />
         {shelf}

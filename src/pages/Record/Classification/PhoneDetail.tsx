@@ -9,6 +9,8 @@ import { Button } from "~/components/ui/button";
 import { Combobox } from "~/components/ui/combobox";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useSelected } from "~/hooks/use-selected";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine } from "~/lib/record-lines";
 import { formatDate, formatTime } from "~/lib/date";
 import { discountLabel, discountTotals } from "~/lib/record-discounts";
 import { extraAmount, extrasRunningTotals, rupiah } from "~/lib/record-money";
@@ -104,17 +106,26 @@ function ClassifierBody({
     () => new Map(lines.map((line) => [line.lineId, line] as const)),
     [lines],
   );
+  const access = useLineAccess();
+  const visibleListings = record.listings.filter((listing) =>
+    canViewLine(listing.id, byLine, categories, access),
+  );
+  const running = extrasRunningTotals(record);
+  const visibleExtras = record.extras
+    .map((extra, index) => ({ extra, index, running: running[index] ?? record.total }))
+    .filter(({ extra }) => canViewLine(extra.id, byLine, categories, access));
+  const hiddenListings = record.listings.length - visibleListings.length;
+  const hiddenExtras = record.extras.length - visibleExtras.length;
   const stale = lines.some((line) => line.sourceRev !== record.updatedAt);
   const index = records.findIndex((row) => row.id === record.id);
   const previous = incompleteNeighbor(records, record.id, -1);
   const next = incompleteNeighbor(records, record.id, 1);
   const empty = record.listings.length === 0 && record.extras.length === 0;
-  const totalLines = record.listings.length + record.extras.length;
+  const totalLines = visibleListings.length + visibleExtras.length;
   const missing = [
-    ...record.listings.map((line) => line.id),
-    ...record.extras.map((line) => line.id),
+    ...visibleListings.map((line) => line.id),
+    ...visibleExtras.map(({ extra }) => extra.id),
   ].filter((id) => byLine.get(id) === undefined).length;
-  const running = extrasRunningTotals(record);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -176,12 +187,17 @@ function ClassifierBody({
           <section className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-xs font-medium text-muted-foreground">Kategori item</h2>
-              <span className="text-xs text-muted-foreground">{record.listings.length} item</span>
+              <span className="text-xs text-muted-foreground">{visibleListings.length} item</span>
             </div>
+            {hiddenListings > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {hiddenListings} baris disembunyikan
+              </p>
+            ) : null}
             <p className="text-[11px] text-muted-foreground">
               Pilih kategori tiap baris agar masuk ke laporan.
             </p>
-            {record.listings.map((listing) => {
+            {visibleListings.map((listing) => {
               const totals = discountTotals(listing.price, listing.qty, listing.discounts);
               return (
                 <div
@@ -231,13 +247,18 @@ function ClassifierBody({
           <section className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-xs font-medium text-muted-foreground">Biaya & potongan</h2>
-              <span className="text-xs text-muted-foreground">{record.extras.length} biaya</span>
+              <span className="text-xs text-muted-foreground">{visibleExtras.length} biaya</span>
             </div>
+            {hiddenExtras > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {hiddenExtras} baris disembunyikan
+              </p>
+            ) : null}
             <div className="flex items-center justify-between gap-2 rounded-none border bg-muted/30 px-3 py-2 text-sm">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="tabular-nums">{rupiah(record.subTotal, record.fix)}</span>
             </div>
-            {record.extras.map((extra, extraIndex) => (
+            {visibleExtras.map(({ extra, running: rowRunning }) => (
               <div key={extra.id} className="flex flex-col gap-2 rounded-none border border-border bg-card p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -247,7 +268,7 @@ function ClassifierBody({
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold tabular-nums">
-                    {rupiah(running[extraIndex] ?? record.total, record.fix)}
+                    {rupiah(rowRunning, record.fix)}
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">

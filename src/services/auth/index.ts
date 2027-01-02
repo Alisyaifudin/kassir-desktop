@@ -1,12 +1,14 @@
 import { Effect, Context, Data, Stream } from "effect";
-import type { Role } from "../cashier";
 
 export class AuthError extends Data.TaggedError("AuthError")<{ message: string }> {}
 
 export type User = {
   id: string;
   name: string;
-  role: Role;
+  policyId: string;
+  policyName: string;
+  /** Effective permission codes from the assigned policy (Admin = every code). */
+  permissions: string[];
 };
 
 export class AuthService extends Context.Tag("AuthService")<

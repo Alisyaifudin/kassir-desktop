@@ -5,7 +5,9 @@ import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine, linesById } from "~/lib/record-lines";
 import { MODE_NAMES } from "~/lib/constants";
 import { formatDate, formatTime } from "~/lib/date";
 import {
@@ -18,11 +20,12 @@ import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { service } from "~/services";
 import type { RecordFull, RecordListing } from "~/services/record";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { roundToFix } from "~/services/record/round";
 import { Link, useBack, useLocation } from "~/services/route/react";
 import { useSetPhoneBack, useSetPhoneTitle } from "~/phone/ui/PhoneTitle";
 import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
-import { pageData, recordSource } from "../Item/data";
+import { lineSources, pageData, recordSource } from "../Item/data";
 import { usePrint } from "../Item/z-Receipt/use-print";
 import { usePrintReceipt } from "../Item/z-Receipt/use-print-receipt";
 import { publicMethodLabel } from "../Item/z-Receipt/format-method";
@@ -50,6 +53,7 @@ export function PhoneRecordItemPage({
   const sources = useMemo(
     () => ({
       record: recordSource(recordId),
+      ...lineSources(recordId),
       info: service.info.changes,
       socials: service.social.get.changes,
     }),
@@ -119,18 +123,18 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
         )}
       >
         <pageData.Gate
-          keys={["record"]}
+          keys={["record", "lines", "categories"]}
           pulse={<ItemLoading />}
           error={(error) => (
             <PhoneErrorState
               title="Catatan bermasalah"
               description="Detail transaksi gagal dimuat."
               detail={error.message}
-              onRetry={() => refresh("record")}
+              onRetry={() => refresh("record", "lines", "categories")}
             />
           )}
         >
-          {({ record }) =>
+          {({ record, lines, categories }) =>
             record === null ? (
               <PhoneEmptyState
                 icon={<ReceiptText className="size-6" />}
@@ -138,9 +142,15 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
                 description="Catatan ini mungkin sudah dihapus atau tautannya tidak lagi berlaku."
               />
             ) : tab === "detail" ? (
-              <PhoneDetailTab key={record.id} record={record} onDeleted={onBack} />
+              <PhoneDetailTab
+                key={record.id}
+                record={record}
+                lines={lines}
+                categories={categories}
+                onDeleted={onBack}
+              />
             ) : (
-              <PhoneReceiptTab record={record} />
+              <PhoneReceiptTab record={record} lines={lines} categories={categories} />
             )
           }
         </pageData.Gate>
@@ -151,13 +161,26 @@ function ItemScreen({ onBack }: { onBack?: () => void }) {
 
 function PhoneDetailTab({
   record,
+  lines,
+  categories,
   onDeleted,
 }: {
   record: RecordFull;
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
   onDeleted?: () => void;
 }) {
-  const role = useUser().role;
-  const isAdmin = role === "admin";
+  const can = useCan();
+  const access = useLineAccess();
+  const byLine = useMemo(() => linesById(lines), [lines]);
+  const visibleListings = record.listings.filter((listing) =>
+    canViewLine(listing.id, byLine, categories, access),
+  );
+  const visibleExtras = record.extras.filter((extra) =>
+    canViewLine(extra.id, byLine, categories, access),
+  );
+  const hiddenListings = record.listings.length - visibleListings.length;
+  const hiddenExtras = record.extras.length - visibleExtras.length;
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `record:${record.id}:detail`));
   const [editOpen, setEditOpen] = useState(false);
@@ -167,7 +190,7 @@ function PhoneDetailTab({
   const [capitalListing, setCapitalListing] = useState<RecordListing | null>(null);
   const draft = useToDraft(record.id, record.mode);
   const copyable = record.listings.length > 0;
-  const showCapital = record.mode === "outcoming" || isAdmin;
+  const showCapital = record.mode === "outcoming" || can("record.cost.view");
   const storedMethods = record.methods.filter((method) => method.pay !== 0);
   const empty = record.listings.length === 0 && record.extras.length === 0;
 
@@ -245,17 +268,22 @@ function PhoneDetailTab({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Barang</h3>
               <span className="text-xs text-muted-foreground">
-                {record.listings.length} item
+                {visibleListings.length} item
               </span>
             </div>
+            {hiddenListings > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {hiddenListings} baris disembunyikan
+              </p>
+            ) : null}
             <ul className="flex flex-col divide-y divide-border">
-              {record.listings.map((listing) => (
+              {visibleListings.map((listing) => (
                 <ListingCard
                   key={listing.id}
                   record={record}
                   listing={listing}
                   showCapital={showCapital}
-                  canEditCapital={isAdmin}
+                  canEditCapital={can("record.edit")}
                   onEditCapital={() => setCapitalListing(listing)}
                 />
               ))}
@@ -268,15 +296,20 @@ function PhoneDetailTab({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Biaya &amp; potongan</h3>
               <span className="text-xs text-muted-foreground">
-                {record.extras.length} biaya
+                {visibleExtras.length} biaya
               </span>
             </div>
+            {hiddenExtras > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {hiddenExtras} baris disembunyikan
+              </p>
+            ) : null}
             <dl className="flex flex-col divide-y divide-border text-sm">
               <div className="flex items-center justify-between gap-3 py-2">
                 <dt className="text-muted-foreground">Subtotal</dt>
                 <dd className="shrink-0 tabular-nums">{rupiah(record.subTotal, record.fix)}</dd>
               </div>
-              {record.extras.map((extra) => (
+              {visibleExtras.map((extra) => (
                 <div key={extra.id} className="flex items-center justify-between gap-3 py-2">
                   <dt className="min-w-0 break-words">{extra.name}</dt>
                   <dd className="shrink-0 text-right tabular-nums">
@@ -326,7 +359,7 @@ function PhoneDetailTab({
         <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Pembayaran</h3>
-            {!record.isCredit ? (
+            {!record.isCredit && can("record.edit") ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -389,14 +422,14 @@ function PhoneDetailTab({
           </dl>
         </section>
 
-        {isAdmin && (record.paidAt !== null || record.creditAt !== null) ? (
+        {can("record.edit") && (record.paidAt !== null || record.creditAt !== null) ? (
           <PhoneDateCorrections record={record} />
         ) : null}
 
         <section className="flex flex-col gap-2 border-t-2 border-foreground px-3 py-3">
           <h3 className="text-sm font-semibold">Aksi</h3>
           <div className="flex flex-col gap-2">
-            {record.isCredit && isAdmin ? (
+            {record.isCredit && can("record.settle") ? (
               <Button
                 type="button"
                 className="min-h-11 w-full rounded-none border border-primary bg-primary text-primary-foreground hover:bg-primary/90"
@@ -406,15 +439,17 @@ function PhoneDetailTab({
               </Button>
             ) : null}
             <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 h-11 rounded-none border border-border px-2 text-xs"
-                onClick={() => setEditOpen(true)}
-              >
-                <Pencil className="size-4" />
-                Edit
-              </Button>
+              {can("record.edit") ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 h-11 rounded-none border border-border px-2 text-xs"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil className="size-4" />
+                  Edit
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
@@ -427,7 +462,7 @@ function PhoneDetailTab({
               </Button>
             </div>
             <TextError>{draft.error}</TextError>
-            {isAdmin ? (
+            {can("record.delete") ? (
               <Button
                 type="button"
                 variant="outline"
@@ -632,9 +667,28 @@ function PhoneDateCorrections({ record }: { record: RecordFull }) {
   );
 }
 
-function PhoneReceiptTab({ record }: { record: RecordFull }) {
+function PhoneReceiptTab({
+  record,
+  lines,
+  categories,
+}: {
+  record: RecordFull;
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
+}) {
+  const access = useLineAccess();
+  const byLine = useMemo(() => linesById(lines), [lines]);
+  const visibleListings = record.listings.filter((listing) =>
+    canViewLine(listing.id, byLine, categories, access),
+  );
+  const visibleExtras = record.extras.filter((extra) =>
+    canViewLine(extra.id, byLine, categories, access),
+  );
+  const hiddenLines =
+    record.listings.length + record.extras.length - visibleListings.length - visibleExtras.length;
+  const visibleRecord = { ...record, listings: visibleListings, extras: visibleExtras };
   const [printRef] = usePrint();
-  const { loading, error, print } = usePrintReceipt(record);
+  const { loading, error, print } = usePrintReceipt(visibleRecord);
   const refresh = pageData.useRefresh();
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, `record:${record.id}:receipt`));
@@ -664,7 +718,7 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
         }
         const headers = info.header === "" ? [] : info.header.split("\n");
         const footers = info.footer === "" ? [] : info.footer.split("\n");
-        const totalQty = record.listings.reduce((sum, item) => sum + item.qty, 0);
+        const totalQty = visibleListings.reduce((sum, item) => sum + item.qty, 0);
         const num = (value: number) => roundToFix(value, record.fix).toLocaleString("id-ID");
         const methods = record.methods.filter((method) => method.pay !== 0);
         const methodText = methods.map(publicMethodLabel).join(", ");
@@ -702,7 +756,12 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
                     )}
                   </div>
                   <hr className="border-t-2 border-dashed border-current opacity-60" />
-                  {record.listings.map((item) => (
+                  {hiddenLines > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {hiddenLines} baris disembunyikan
+                    </p>
+                  ) : null}
+                  {visibleListings.map((item) => (
                     <div key={item.id} className="flex flex-col">
                       <p className="break-words">{item.name}</p>
                       <div className="flex justify-between gap-2">
@@ -741,7 +800,7 @@ function PhoneReceiptTab({ record }: { record: RecordFull }) {
                     record.listings.length > 0 ? (
                       <p className="text-end tabular-nums">{rupiah(record.subTotal, record.fix)}</p>
                     ) : null}
-                    {record.extras.map((extra) => {
+                    {visibleExtras.map((extra) => {
                       const sign = extra.eff > 0 ? "" : "-";
                       return (
                         <div

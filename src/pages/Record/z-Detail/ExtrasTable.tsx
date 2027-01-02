@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { ForEach } from "~/components/ForEach";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine, linesById } from "~/lib/record-lines";
 import {
   Table,
   TableBody,
@@ -9,6 +12,7 @@ import {
 } from "~/components/ui/table";
 import { cn } from "~/lib/utils";
 import type { RecordFull } from "~/services/record";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { extraAmount, extrasRunningTotals, rupiah } from "~/lib/record-money";
 
 /**
@@ -19,15 +23,34 @@ import { extraAmount, extrasRunningTotals, rupiah } from "~/lib/record-money";
 export function ExtrasTable({
   record,
   parentClass,
+  lines,
+  categories,
 }: {
   record: RecordFull;
   /** Forwarded to the shared Table's wrapper, e.g. to lift its scroll cap. */
   parentClass?: string;
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
 }) {
+  const access = useLineAccess();
+  const byLine = useMemo(() => linesById(lines), [lines]);
   const running = extrasRunningTotals(record);
+  const visible = record.extras
+    .map((extra, index) => ({ extra, index, running: running[index] ?? record.subTotal }))
+    .filter(({ extra }) => canViewLine(extra.id, byLine, categories, access));
+  const hidden = record.extras.length - visible.length;
+
+  if (visible.length === 0) {
+    return hidden === 0 ? null : (
+      <p className="px-1 text-sm text-muted-foreground">
+        {hidden} baris disembunyikan
+      </p>
+    );
+  }
 
   return (
-    <Table className="text-base" parentClass={parentClass}>
+    <>
+      <Table className="text-base" parentClass={parentClass}>
       <TableHeader>
         <TableRow>
           <TableHead className="w-[57px] font-normal">No</TableHead>
@@ -49,21 +72,27 @@ export function ExtrasTable({
             {rupiah(record.subTotal, record.fix)}
           </TableCell>
         </TableRow>
-        <ForEach items={record.extras}>
-          {(extra, index) => (
-            <TableRow>
+        <ForEach items={visible}>
+          {({ extra, index, running: rowRunning }) => (
+            <TableRow key={extra.id}>
               <TableCell>{index + 1}</TableCell>
               <TableCell>{extra.name}</TableCell>
               <TableCell className="text-end tabular-nums">
                 {extraAmount(extra, record.fix)}
               </TableCell>
               <TableCell className="text-end tabular-nums">
-                {rupiah(running[index] ?? record.subTotal, record.fix)}
+                {rupiah(rowRunning, record.fix)}
               </TableCell>
             </TableRow>
           )}
         </ForEach>
       </TableBody>
-    </Table>
+      </Table>
+      {hidden > 0 ? (
+        <p className="px-1 pt-1 text-sm text-muted-foreground">
+          {hidden} baris disembunyikan
+        </p>
+      ) : null}
+    </>
   );
 }

@@ -14,7 +14,7 @@ import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
 import { NotFound } from "~/components/NotFound";
 import { cn } from "~/lib/utils";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { useImageUrl } from "~/hooks/use-image";
 import type { ProductImage } from "~/services/product";
 import { pageData } from "../data";
@@ -53,8 +53,9 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
   const [index, handlePrev, handleNext] = useChange(gallery.items);
   const [refContainer, container] = useContainerSize();
   const [ref, control] = useControlSize();
-  const drop = useFileDrop(addAndShow);
-  const role = useUser().role;
+  const can = useCan();
+  const canManage = can("product.image.manage");
+  const drop = useFileDrop(canManage ? addAndShow : () => {});
   const draft = selected?.draft ?? null;
   const pill = useRef<HTMLDivElement>(null);
   const [reserve, setReserve] = useState(0);
@@ -124,7 +125,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
           <PreviewImage item={selected} />
           {draft !== null ? (
             <DiscardDraft onDiscard={() => gallery.discard(draft)} />
-          ) : selected !== null && role === "admin" ? (
+          ) : selected !== null && canManage ? (
             <DeleteImg productId={productId} item={selected} />
           ) : null}
         </div>
@@ -141,12 +142,12 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
         <Reorder.Group
           axis="x"
           values={gallery.items}
-          onReorder={gallery.move}
+          onReorder={canManage ? gallery.move : () => {}}
           className={cn(
             "flex h-36 items-center gap-1 overflow-x-scroll overflow-y-hidden rounded-lg px-1",
             { "ring-2 ring-primary": drop.active },
           )}
-          {...drop.handlers}
+          {...(canManage ? drop.handlers : {})}
         >
           {gallery.items.map((item) => (
             <Thumb
@@ -156,7 +157,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
               onSelect={() => setSelected(item.id)}
             />
           ))}
-          <AddTile onFiles={addAndShow} disabled={gallery.saving} />
+          {canManage ? <AddTile onFiles={addAndShow} disabled={gallery.saving} /> : null}
           {/* not an image: room for the floating pill, which sits over this corner */}
           {reserve > 0 ? <li aria-hidden className="shrink-0" style={{ width: reserve }} /> : null}
         </Reorder.Group>

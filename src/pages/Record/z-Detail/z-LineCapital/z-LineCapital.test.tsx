@@ -15,7 +15,7 @@ import { scopedModuleMock } from "../../../../../test/real-modules";
  */
 
 const calls: { id: string; listingId: string; capital: number; reason: string; by: string }[] = [];
-let role: "admin" | "user" = "admin";
+let canEdit = true;
 
 offerServiceStub({
   service: {
@@ -35,7 +35,13 @@ offerServiceStub({
 });
 
 scopedModuleMock("~/hooks/use-user", {
-  useUser: () => ({ id: "u1", name: "Ali", role }),
+  useUser: () => ({
+    id: "u1",
+    name: "Ali",
+    policyId: canEdit ? "pol_admin" : "pol_user",
+    policyName: canEdit ? "Admin" : "User",
+    permissions: canEdit ? ["record.view", "record.edit"] : ["record.view"],
+  }),
 });
 
 const { LineCapital } = await import(".");
@@ -93,11 +99,11 @@ async function open() {
 describe("LineCapital", () => {
   beforeEach(() => {
     calls.length = 0;
-    role = "admin";
+    canEdit = true;
   });
 
-  test("a cashier has no door to open", () => {
-    role = "user";
+  test("a read-only policy has no door to open", () => {
+    canEdit = false;
     render(<LineCapital record={record} listing={listing} />);
     expect(trigger()).toBeNull();
   });

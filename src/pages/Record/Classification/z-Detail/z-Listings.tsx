@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { ForEach } from "~/components/ForEach";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine, linesById } from "~/lib/record-lines";
 import { Show } from "~/components/Show";
 import {
   Table,
@@ -37,7 +40,23 @@ export function KategoriListings({
   byLine: Map<string, LineClassification>;
   categories: Categories;
 }) {
+  const access = useLineAccess();
+  const lineMap = useMemo(() => linesById([...byLine.values()]), [byLine]);
+  const visible = record.listings.filter((listing) =>
+    canViewLine(listing.id, lineMap, categories, access),
+  );
+  const hidden = record.listings.length - visible.length;
+
+  if (visible.length === 0) {
+    return hidden === 0 ? null : (
+      <p className="px-1 text-sm text-muted-foreground">
+        {hidden} baris disembunyikan
+      </p>
+    );
+  }
+
   return (
+    <>
     <Table className="text-base" parentClass="max-h-none overflow-visible">
       <TableHeader>
         <TableRow>
@@ -48,7 +67,7 @@ export function KategoriListings({
         </TableRow>
       </TableHeader>
       <TableBody className="border-b">
-        <ForEach items={record.listings}>
+        <ForEach items={visible}>
           {(listing, index) => {
             const totals = discountTotals(listing.price, listing.qty, listing.discounts);
             return (
@@ -93,6 +112,12 @@ export function KategoriListings({
           }}
         </ForEach>
       </TableBody>
-    </Table>
+      </Table>
+      {hidden > 0 ? (
+        <p className="px-1 pt-1 text-sm text-muted-foreground">
+          {hidden} baris disembunyikan
+        </p>
+      ) : null}
+    </>
   );
 }

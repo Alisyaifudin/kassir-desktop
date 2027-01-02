@@ -1,40 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import { Context, Effect, Layer, Stream } from "effect";
+import { ALL_PERMISSION_CODES, normalizeAccountGrants } from "~/lib/permissions";
 import { ActivityLive } from "../activity/live";
 import { CashierLive } from "../cashier/live";
 import { makeTestDatabase } from "../db/test-support";
 import { makeTestLocalStorage } from "../local-storage/test-support";
+import { PolicyLive } from "../policy/live";
 import { makeTestStore } from "../store/test-support";
 import { AuthService, type User } from ".";
 import { AuthLive } from "./live";
 
-/**
- * The stored session is a hint, not a fact: the cashier it names may have been
- * deleted since, and the entry may be malformed by a crashed write. Either way
- * the app must open signed out — a login screen that trusts localStorage would
- * let a removed cashier straight back in.
- */
-type Cashier = { id: string; name: string; role: "admin" | "user"; hash: string };
+type Cashier = {
+  id: string;
+  name: string;
+  policyId: string | null;
+  hash: string;
+  permissions?: string[];
+};
 
 function setup(seed: { cashiers?: Cashier[]; storage?: Record<string, unknown> } = {}) {
   const { db, layer: dbLayer } = makeTestDatabase();
   for (const cashier of seed.cashiers ?? []) {
     db.query(
-      `INSERT INTO cashiers (cashier_id, cashier_name, cashier_role, cashier_hash)
+      `INSERT INTO cashiers (cashier_id, cashier_name, cashier_policy_id, cashier_hash)
        VALUES (?, ?, ?, ?)`,
-    ).run(cashier.id, cashier.name, cashier.role, cashier.hash);
+    ).run(cashier.id, cashier.name, cashier.policyId, cashier.hash);
+    for (const code of cashier.permissions ?? []) {
+      db.query(
+        "INSERT INTO cashier_permissions (cashier_id, permission_code) VALUES (?, ?)",
+      ).run(cashier.id, code);
+    }
   }
 
   const storage = makeTestLocalStorage(seed.storage);
   const hidden = Layer.mergeAll(dbLayer, makeTestStore().layer);
   const activityLayer = ActivityLive.pipe(Layer.provide(hidden));
   const base = Layer.mergeAll(hidden, activityLayer, storage.layer);
-  const cashierLayer = CashierLive.pipe(Layer.provide(base));
+  const policyLayer = PolicyLive.pipe(Layer.provide(base));
+  const cashierLayer = CashierLive.pipe(Layer.provide(base), Layer.provide(policyLayer));
   return {
     db,
     entries: storage.entries,
     state: storage.state,
-    layer: AuthLive.pipe(Layer.provide(Layer.mergeAll(base, cashierLayer))),
+    layer: AuthLive.pipe(Layer.provide(base), Layer.provide(cashierLayer)),
   };
 }
 
@@ -50,13 +58,36 @@ function run<A>(
   );
 }
 
-const ANI: User = { id: "c1", name: "Ani", role: "admin" };
+const ANI: User = {
+  id: "c1",
+  name: "Ani",
+  policyId: "pol_admin",
+  policyName: "Admin",
+  permissions: normalizeAccountGrants(ALL_PERMISSION_CODES),
+};
+
+const ADMIN_CASHIER: Cashier = {
+  id: "c1",
+  name: "Ani",
+  policyId: "pol_admin",
+  hash: "h1",
+  permissions: normalizeAccountGrants(ALL_PERMISSION_CODES),
+};
 
 describe("AuthService", () => {
   test("a stored session whose cashier still exists is restored", async () => {
     const { layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+      cashiers: [ADMIN_CASHIER],
       storage: { user: ANI },
+    });
+
+    expect(await run(layer, (auth) => auth.get())).toEqual(ANI);
+  });
+
+  test("a legacy stored session with only an id upgrades from the database", async () => {
+    const { layer } = setup({
+      cashiers: [ADMIN_CASHIER],
+      storage: { user: { id: "c1", name: "Ani", role: "admin" } },
     });
 
     expect(await run(layer, (auth) => auth.get())).toEqual(ANI);
@@ -66,19 +97,13 @@ describe("AuthService", () => {
     const { entries, layer } = setup({ storage: { user: ANI } });
 
     expect(await run(layer, (auth) => auth.get())).toBeNull();
-    // The next launch must not retry it.
     expect(entries.has("user")).toBe(false);
   });
 
   test("a malformed session is signed out rather than crashing the app", async () => {
-    for (const stored of [
-      { id: "", name: "Ani", role: "admin" },
-      { id: "c1", name: "Ani", role: "manager" },
-      { id: "c1" },
-      "Ani",
-    ]) {
+    for (const stored of [{ id: "" }, { name: "Ani" }, "Ani", null]) {
       const { layer } = setup({
-        cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+        cashiers: [ADMIN_CASHIER],
         storage: { user: stored },
       });
       expect(await run(layer, (auth) => auth.get())).toBeNull();
@@ -86,9 +111,7 @@ describe("AuthService", () => {
   });
 
   test("signing in persists the user; signing out removes the entry", async () => {
-    const { entries, layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
-    });
+    const { entries, layer } = setup({ cashiers: [ADMIN_CASHIER] });
 
     await run(layer, (auth) => auth.set(ANI));
     expect(entries.get("user")).toEqual(ANI);
@@ -101,7 +124,7 @@ describe("AuthService", () => {
 
   test("a storage that cannot be read is treated as signed out", async () => {
     const { state, layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+      cashiers: [ADMIN_CASHIER],
       storage: { user: ANI },
     });
     state.failure = "local storage penuh";
@@ -109,10 +132,9 @@ describe("AuthService", () => {
     expect(await run(layer, (auth) => auth.get())).toBeNull();
   });
 
-
   test("a restored session on hydrate does not emit auth.login", async () => {
     const { db, layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+      cashiers: [ADMIN_CASHIER],
       storage: { user: ANI },
     });
 
@@ -122,9 +144,7 @@ describe("AuthService", () => {
   });
 
   test("signing in emits auth.login and signing out emits auth.logout with the old actor", async () => {
-    const { db, layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
-    });
+    const { db, layer } = setup({ cashiers: [ADMIN_CASHIER] });
 
     await run(layer, (auth) => auth.set(ANI));
     await run(layer, (auth) => auth.set(ANI));
@@ -139,22 +159,45 @@ describe("AuthService", () => {
     expect(rows[0]).toMatchObject({
       actor_id: "c1",
       actor_name: "Ani",
-      actor_role: "admin",
+      actor_role: "Admin",
       outcome: "ok",
     });
-    expect(JSON.parse(String(rows[0]?.detail))).toEqual({ role: "admin" });
+    expect(JSON.parse(String(rows[0]?.detail))).toEqual({ role: "Admin" });
     expect(rows[1]).toMatchObject({
       actor_id: "c1",
       actor_name: "Ani",
-      actor_role: "admin",
+      actor_role: "Admin",
       outcome: "ok",
     });
-    expect(JSON.parse(String(rows[1]?.detail))).toEqual({ role: "admin" });
+    expect(JSON.parse(String(rows[1]?.detail))).toEqual({ role: "Admin" });
+  });
+
+  test("an account with custom permissions restores them from cashier_permissions", async () => {
+    const { layer } = setup({
+      cashiers: [
+        {
+          id: "c2",
+          name: "Budi",
+          policyId: null,
+          hash: "h2",
+          permissions: ["record.view"],
+        },
+      ],
+      storage: { user: { id: "c2" } },
+    });
+
+    expect(await run(layer, (auth) => auth.get())).toEqual({
+      id: "c2",
+      name: "Budi",
+      policyId: "custom",
+      policyName: "Custom",
+      permissions: ["record.view"],
+    });
   });
 
   test("`changes` hydrates on first subscribe, so the router waits for the check", async () => {
     const { layer } = setup({
-      cashiers: [{ id: "c1", name: "Ani", role: "admin", hash: "h1" }],
+      cashiers: [ADMIN_CASHIER],
       storage: { user: ANI },
     });
 

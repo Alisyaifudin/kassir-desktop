@@ -6,6 +6,6 @@ import { navGroupsOf, navOf } from "./util-nav";
  * `groups` sectioned for the index card grid.
  */
 export function useNav() {
-  const { role } = useUser();
-  return { items: navOf(role), groups: navGroupsOf(role) };
+  const { permissions } = useUser();
+  return { items: navOf(permissions), groups: navGroupsOf(permissions) };
 }

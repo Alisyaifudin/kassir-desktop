@@ -3,11 +3,7 @@ import { Button } from "~/components/ui/button";
 import { useDeviceId } from "~/hooks/use-device-id";
 import { useUser } from "~/hooks/use-user";
 import { capitalize } from "~/lib/utils";
-import type { Role } from "~/services/cashier";
 import { useLogout } from "./use-logout";
-
-/** What each stored role is called on screen. */
-const roleLabel: Record<Role, string> = { admin: "Admin", user: "Kasir" };
 
 /**
  * Who is signed in, and the way out.
@@ -43,7 +39,7 @@ export function Header() {
         </span>
         <div className="flex min-w-0 flex-col">
           <p className="truncate text-base font-semibold">{name}</p>
-          <p className="text-sm text-muted-foreground">Masuk sebagai {roleLabel[user.role]}</p>
+          <p className="text-sm text-muted-foreground">Masuk sebagai {user.policyName}</p>
           {deviceId !== null && (
             // Truncated rather than wrapped: a UUID broken across two lines is
             // harder to transcribe than one cut short, and `title` still shows the

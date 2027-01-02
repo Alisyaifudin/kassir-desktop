@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useDelayedFlag } from "~/components/Loader";
-import { pageData, recordSource } from "./data";
+import { lineSources, pageData, recordSource } from "./data";
 import { service } from "~/services";
 import { Views } from "./z-Views";
 
@@ -15,6 +15,7 @@ export default function Page({ recordId }: { recordId: string }) {
   const sources = useMemo(
     () => ({
       record: recordSource(recordId),
+      ...lineSources(recordId),
       info: service.info.changes,
       socials: service.social.get.changes,
     }),

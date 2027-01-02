@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneSyncPage } from "../phone/SyncPage";
@@ -13,17 +13,17 @@ import { PhoneSyncPage } from "../phone/SyncPage";
  */
 function DesktopSyncPage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="device.manage">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhoneSyncRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="device.manage">
       <PhoneSyncPage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

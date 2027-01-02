@@ -1,4 +1,6 @@
-import { UserRound, Users } from "lucide-react";
+import { ShieldCheck, UserRound, Users } from "lucide-react";
+import { Link } from "~/services/route/react";
+import { Button } from "~/components/ui/button";
 import { TextError } from "~/components/TextError";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Badge } from "~/components/ui/badge";
@@ -23,11 +25,19 @@ export default function Page() {
               <div className="flex min-w-0 flex-col gap-1">
                 <h1 className="text-2xl font-bold text-foreground">Daftar Kasir</h1>
                 <p className="text-base text-muted-foreground">
-                  Kelola akun kasir dan peran pengguna
+                  Kelola akun kasir dan kebijakan akses
                 </p>
               </div>
             </div>
-            <NewCashier />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline">
+                <Link to="/setting/policies" behavior="push">
+                  <ShieldCheck className="size-5" aria-hidden="true" />
+                  Kelola kebijakan
+                </Link>
+              </Button>
+              <NewCashier />
+            </div>
           </header>
 
           <CashierList />

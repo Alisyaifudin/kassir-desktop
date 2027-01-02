@@ -8,7 +8,6 @@ import {
   Upload as UploadIcon,
   Wallet,
 } from "lucide-react";
-import Redirect from "~/components/Redirect";
 import { NumberField } from "~/components/NumberField";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
@@ -16,7 +15,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { formatDate, formatTime, getDayName } from "~/lib/date";
 import { cn } from "~/lib/utils";
 import { PhoneDateRange } from "~/phone/ui/PhoneDateRange";
@@ -53,7 +52,6 @@ const SORT_LABEL: Record<SortKey, string> = {
 };
 
 export function PhoneMoneyHistoryPage({ pocketId }: { pocketId: string }) {
-  const role = useUser().role;
   const { start, endExclusive, range, setRange } = useRange();
 
   const sources = useMemo(
@@ -63,8 +61,6 @@ export function PhoneMoneyHistoryPage({ pocketId }: { pocketId: string }) {
     }),
     [pocketId, start, endExclusive],
   );
-
-  if (role !== "admin") return <Redirect to="/" />;
 
   return (
     <pageData.Provider sources={sources} deps={[pocketId, start, endExclusive]}>
@@ -126,6 +122,8 @@ function PocketHistory({
   setRange: (start: number, end: number) => void;
 }) {
   const refresh = pageData.useRefresh();
+  const can = useCan();
+  const canManage = can("money.manage");
   const [sort, setSort] = useState<SortKey>("newest");
   const [sortOpen, setSortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -141,17 +139,19 @@ function PocketHistory({
           <span className="text-xs text-muted-foreground">
             {pocket.type === "change" ? "Kantong berjalan" : "Kantong mutlak"}
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Pengaturan kantong"
-            title="Pengaturan kantong"
-            className="size-11 shrink-0"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <SlidersHorizontal className="size-5" />
-          </Button>
+          {canManage ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Pengaturan kantong"
+              title="Pengaturan kantong"
+              className="size-11 shrink-0"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <SlidersHorizontal className="size-5" />
+            </Button>
+          ) : null}
         </div>
 
         <PhoneDateRange range={range} setRange={setRange} />
@@ -187,13 +187,15 @@ function PocketHistory({
               entries={entries}
               type={pocket.type}
               sort={sort}
-              onDelete={setDeleteRow}
+              onDelete={canManage ? setDeleteRow : undefined}
             />
           )}
         </pageData.Gate>
       </PhoneScrollBox>
 
-      <PhoneFabButton label="Tambah catatan" onClick={() => setAddOpen(true)} />
+      {canManage ? (
+        <PhoneFabButton label="Tambah catatan" onClick={() => setAddOpen(true)} />
+      ) : null}
 
       <PhoneSheet
         open={sortOpen}
@@ -225,7 +227,7 @@ function PocketHistory({
         </div>
       </PhoneSheet>
 
-      {settingsOpen ? (
+      {canManage && settingsOpen ? (
         <PocketSettingsSheet
           pocket={pocket}
           onClose={() => setSettingsOpen(false)}
@@ -236,7 +238,7 @@ function PocketHistory({
         />
       ) : null}
 
-      {uploadOpen ? (
+      {canManage && uploadOpen ? (
         <PhoneSheet
           open
           onOpenChange={(open) => {
@@ -271,11 +273,11 @@ function PocketHistory({
         </PhoneSheet>
       ) : null}
 
-      {addOpen ? (
+      {canManage && addOpen ? (
         <AddEntrySheet pocket={pocket} onClose={() => setAddOpen(false)} />
       ) : null}
 
-      {deleteRow !== null ? (
+      {canManage && deleteRow !== null ? (
         <DeleteEntrySheet row={deleteRow} onClose={() => setDeleteRow(null)} />
       ) : null}
     </div>
@@ -291,7 +293,7 @@ function PocketEntries({
   entries: MoneyRow[];
   type: Pocket["type"];
   sort: SortKey;
-  onDelete: (row: MoneyRow) => void;
+  onDelete?: (row: MoneyRow) => void;
 }) {
   const sorted = useMemo(() => {
     const list = [...entries];
@@ -390,7 +392,7 @@ function PocketEntries({
                     ) : null}
                   </div>
                 </div>
-                {row.id === newestId ? (
+                {row.id === newestId && onDelete !== undefined ? (
                   <div className="flex justify-end">
                     <Button
                       type="button"

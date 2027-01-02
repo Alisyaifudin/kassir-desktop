@@ -11,7 +11,7 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import { TextError } from "~/components/TextError";
 import { Separator } from "~/components/ui/separator";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import type { RecordFull } from "~/services/record";
 import { useSaveEdit } from "./use-edit";
 import { ChangeMode } from "./z-ChangeMode";
@@ -23,7 +23,7 @@ export function EditDialog({ record }: { record: RecordFull }) {
   const edit = useSaveEdit(record, close, open);
   // Flipping the mode replaces the record and moves stock, the same weight as
   // moving its dates — an admin correction, not day-to-day cashier work.
-  const isAdmin = useUser().role === "admin";
+  const can = useCan();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -36,7 +36,7 @@ export function EditDialog({ record }: { record: RecordFull }) {
         </DialogHeader>
         <DialogDescription>
           Ubah catatan pada catatan riwayat ini.
-          {isAdmin
+          {can("record.edit")
             ? " Mengubah mode membuat catatan baru dengan isi yang sama, lalu menghapus yang lama."
             : null}
         </DialogDescription>
@@ -67,7 +67,7 @@ export function EditDialog({ record }: { record: RecordFull }) {
           {/* Moving a record out of its mode is a different kind of edit: it
               replaces the record instead of rewriting it, so it sits apart from
               the fields above rather than beside Simpan. */}
-          {isAdmin ? (
+          {can("record.edit") ? (
             <div className="flex flex-col gap-4">
               <Separator />
               <ChangeMode record={record} />

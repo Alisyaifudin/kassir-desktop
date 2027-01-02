@@ -1,7 +1,7 @@
 import type { ProductFull } from "~/services/product";
 import { TextError } from "~/components/TextError";
 import { NotFound } from "~/components/NotFound";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { pageData } from "../data";
 import { useId } from "../use-id";
 import { History } from "./History";
@@ -53,12 +53,12 @@ export default function Page() {
  * remounted at all, because it is the same element in the same position).
  */
 function Body({ id, product }: { id: string; product: ProductFull | undefined }) {
-  const role = useUser().role;
+  const can = useCan();
 
   return (
     <div className="grid h-full grid-cols-1 gap-3 overflow-hidden p-4 md:grid-cols-[5fr_3fr]">
       <div className="min-h-0 overflow-y-auto px-1">
-        {role === "admin" ? (
+        {can("product.edit") ? (
           product === undefined ? <EditPaneSkeleton /> : <EditPane product={product} />
         ) : (
           <UserInfo product={product} />

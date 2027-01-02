@@ -1,11 +1,12 @@
 import { Package, Settings, ShoppingCart } from "lucide-react";
 import { Link, useLocation } from "~/services/route/react";
 import { cn } from "~/lib/utils";
+import { useCan } from "~/hooks/use-user";
 
 const PRIMARY = [
-  { label: "Toko", path: "/pos", icon: ShoppingCart },
-  { label: "Produk", path: "/products", icon: Package },
-  { label: "Pengaturan", path: "/setting", icon: Settings },
+  { label: "Toko", path: "/pos", icon: ShoppingCart, permission: "pos.sell" },
+  { label: "Produk", path: "/products", icon: Package, permission: "product.view" },
+  { label: "Pengaturan", path: "/setting", icon: Settings, permission: undefined },
 ] as const;
 
 function activeDock(path: string, pathname: string): boolean {
@@ -21,6 +22,10 @@ function activeDock(path: string, pathname: string): boolean {
  */
 export function PhoneDock() {
   const { pathname } = useLocation();
+  const can = useCan();
+  const items = PRIMARY.filter(
+    (item) => item.permission === undefined || can(item.permission),
+  );
 
   return (
     <nav
@@ -31,7 +36,7 @@ export function PhoneDock() {
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >
-      {PRIMARY.map((item) => {
+      {items.map((item) => {
         const Icon = item.icon;
         const active = activeDock(item.path, pathname);
         return (

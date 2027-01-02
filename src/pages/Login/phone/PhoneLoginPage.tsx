@@ -173,7 +173,7 @@ function PhoneLoginForm({ cashiers }: { cashiers: Cashier[] }) {
                             {capitalize(cashier.name)}
                           </span>
                           <span className="text-xs text-muted-foreground">
-                            {cashier.role === "admin" ? "Admin" : "Kasir"}
+                            {cashier.policyName}
                           </span>
                         </span>
                         {selected ? (

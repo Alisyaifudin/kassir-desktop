@@ -9,7 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { MethodPicker } from "~/components/MethodPicker";
-import { useUser } from "~/hooks/use-user";
+import { useCan, useUser } from "~/hooks/use-user";
 import { MODE_NAMES } from "~/lib/constants";
 import { service } from "~/services";
 import type { RecordFull, RecordListing } from "~/services/record";
@@ -34,7 +34,7 @@ export function PhoneEditSheet({
 }) {
   const close = () => onOpenChange(false);
   const edit = useSaveEdit(record, close, open);
-  const isAdmin = useUser().role === "admin";
+  const can = useCan();
   const { loading: changing, error: changeError, change } = useChangeMode(record.id);
   const { loading: crediting, error: creditError, makeCredit } = useToCredit(record.id, close);
   const [confirmMode, setConfirmMode] = useState(false);
@@ -109,7 +109,7 @@ export function PhoneEditSheet({
             </div>
           ) : null}
 
-          {isAdmin ? (
+          {can("record.edit") ? (
             <div className="flex flex-col gap-2 rounded-none border border-destructive/30 bg-destructive/5 p-3">
               <p className="text-sm font-medium text-destructive">Mode transaksi</p>
               <p className="text-sm text-muted-foreground">

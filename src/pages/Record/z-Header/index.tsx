@@ -6,6 +6,7 @@ import { formatDate } from "~/lib/date";
 import { Filter } from "./FilterDialog";
 import { SearchBars } from "./SearchBars";
 import { ModeTab } from "./ModeTab";
+import { ViewTab } from "./ViewTab";
 import { useTime } from "~/hooks/use-time";
 
 export function Header({ busy }: { busy: boolean }) {
@@ -68,6 +69,8 @@ export function Header({ busy }: { busy: boolean }) {
           <ChevronRight className="size-5 [--icon-stroke:2.5]" />
         </Button>
       </div>
+
+      <ViewTab />
     </fieldset>
   );
 }

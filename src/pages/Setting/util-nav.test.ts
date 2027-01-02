@@ -1,18 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { ALL_PERMISSION_CODES } from "~/lib/permissions";
 import { navGroupsOf, navItemOf, navOf } from "./util-nav";
+
+const ADMIN = [...ALL_PERMISSION_CODES];
+const USER: string[] = [];
 
 /**
  * The single source of truth for the settings destinations. The hub row list and
- * the sidebar both read it, so the order, the role gate and the wording a page
- * quotes in its head all come from one table.
+ * the sidebar both read it, so the order, the permission gate and the wording a
+ * page quotes in its head all come from one table.
  */
 describe("navOf", () => {
-  test("a cashier may open only their profile", () => {
-    expect(navOf("user").map((item) => item.path)).toEqual(["/setting/profile"]);
+  test("an account with no permissions may open only their profile", () => {
+    expect(navOf(USER).map((item) => item.path)).toEqual(["/setting/profile"]);
   });
 
   test("an admin sees every destination, in sidebar order", () => {
-    expect(navOf("admin").map((item) => item.label)).toEqual([
+    expect(navOf(ADMIN).map((item) => item.label)).toEqual([
       "Profil",
       "Toko",
       "Data",
@@ -20,6 +24,7 @@ describe("navOf", () => {
       "Sinkronisasi",
       "Printer",
       "Aktivitas",
+      "Kebijakan",
     ]);
   });
 });
@@ -39,9 +44,9 @@ describe("navItemOf", () => {
 });
 
 describe("navGroupsOf", () => {
-  test("groups in section order and drops sections the role cannot open", () => {
-    expect(navGroupsOf("user").map((group) => group.section)).toEqual(["Akun"]);
-    expect(navGroupsOf("admin").map((group) => group.section)).toEqual([
+  test("groups in section order and drops sections the account cannot open", () => {
+    expect(navGroupsOf(USER).map((group) => group.section)).toEqual(["Akun"]);
+    expect(navGroupsOf(ADMIN).map((group) => group.section)).toEqual([
       "Akun",
       "Toko",
       "Sistem",
@@ -49,18 +54,19 @@ describe("navGroupsOf", () => {
   });
 
   test("each group keeps the sidebar's item order", () => {
-    const sistem = navGroupsOf("admin").find((group) => group.section === "Sistem");
+    const sistem = navGroupsOf(ADMIN).find((group) => group.section === "Sistem");
     expect(sistem?.items.map((item) => item.label)).toEqual([
       "Data",
       "Gambar",
       "Sinkronisasi",
       "Printer",
       "Aktivitas",
+      "Kebijakan",
     ]);
   });
 
-  test("only the listed destinations are marked for admins", () => {
-    expect(navItemOf("/setting/profile").roles).toContain("user");
-    expect(navItemOf("/setting/shop").roles).toEqual(["admin"]);
+  test("profile has no permission; the admin screens carry their own code", () => {
+    expect(navItemOf("/setting/profile").permission).toBeUndefined();
+    expect(navItemOf("/setting/policies").permission).toBe("policy.manage");
   });
 });

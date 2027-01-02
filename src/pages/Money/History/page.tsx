@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { TextError } from "~/components/TextError";
-import Redirect from "~/components/Redirect";
 import { NotFound } from "~/components/NotFound";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import { HeaderLoading, TableLoading } from "../z-Loading";
 import { useRange } from "../use-range";
@@ -12,7 +11,6 @@ import { TableList } from "./z-TableList";
 import { NewRecord } from "./z-NewRecord";
 
 export default function Page({ pocketId }: { pocketId: string }) {
-  const role = useUser().role;
   const { start, endExclusive } = useRange();
 
   const sources = useMemo(
@@ -22,8 +20,6 @@ export default function Page({ pocketId }: { pocketId: string }) {
     }),
     [pocketId, start, endExclusive],
   );
-
-  if (role !== "admin") return <Redirect to="/" />;
 
   return (
     <pageData.Provider sources={sources} deps={[pocketId, start, endExclusive]}>
@@ -40,6 +36,8 @@ export default function Page({ pocketId }: { pocketId: string }) {
  * the header already showed.
  */
 function Screen({ pocketId }: { pocketId: string }) {
+  const can = useCan();
+  const canManage = can("money.manage");
   return (
     <main className="flex flex-col gap-2 w-full p-0.5 mx-auto flex-1 overflow-hidden">
       <pageData.Gate
@@ -70,7 +68,7 @@ function Screen({ pocketId }: { pocketId: string }) {
               >
                 {({ entries }) => <TableList money={entries} type={pocket.type} />}
               </pageData.Gate>
-              <NewRecord pocket={pocket} />
+              {canManage ? <NewRecord pocket={pocket} /> : null}
             </>
           );
         }}

@@ -11,6 +11,7 @@ import { makeTestStore } from "~/services/store/test-support";
 import type { Binding } from "~/services/db";
 import { buildAppLive, makeService } from "~/services/wiring";
 import type { DraftMode } from "~/services/transaction";
+import { ADMIN_POLICY_ID, ALL_PERMISSION_CODES } from "~/lib/permissions";
 
 /**
  * The two till screens, wired to the real service layers over the real
@@ -37,7 +38,13 @@ export type TillSeed = {
   suppliers?: { name: string; note?: string }[];
 };
 
-const CASHIER = { id: "c1", name: "Raisya", role: "admin" as const };
+const CASHIER = {
+  id: "c1",
+  name: "Raisya",
+  policyId: ADMIN_POLICY_ID,
+  policyName: "Admin",
+  permissions: [...ALL_PERMISSION_CODES],
+};
 
 import { currentService, offerService } from "./service-proxy";
 
@@ -61,7 +68,14 @@ export async function freshTill(seed: TillSeed = {}) {
   pageCache.clear();
 
   await Effect.runPromise(
-    current.cashier.add({ id: CASHIER.id, name: CASHIER.name, role: "admin", hash: "h" }),
+    current.cashier.add({
+      id: CASHIER.id,
+      name: CASHIER.name,
+      policyId: CASHIER.policyId,
+      policyName: CASHIER.policyName,
+      permissions: CASHIER.permissions,
+      hash: "h",
+    }),
   );
   for (const product of seed.products ?? []) {
     await Effect.runPromise(

@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import { RouteObject } from "react-router";
+import { RequirePermission } from "~/components/RequirePermission";
 import { withPhone } from "~/phone/with-phone";
 import Page from "./page";
 import PhoneShell from "./PhoneShell";
@@ -19,6 +20,14 @@ const PhonePayments = lazy(() => import("./Payments/PhonePage"));
 const PhoneNetwork = lazy(() => import("./Network/PhonePage"));
 
 const ShellRoute = withPhone(Page, PhoneShell);
+
+function GuardedShell() {
+  return (
+    <RequirePermission permission="analytics.view" fallback="/">
+      <ShellRoute />
+    </RequirePermission>
+  );
+}
 const CashflowRoute = withPhone(Cashflow, PhoneCashflow);
 const ProfitRoute = withPhone(Profit, PhoneProfit);
 const ProductsRoute = withPhone(Products, PhoneProducts);
@@ -38,7 +47,7 @@ const NetworkRoute = withPhone(Network, PhoneNetwork);
  */
 export const analyticsRoute: RouteObject = {
   path: "analytics",
-  Component: ShellRoute,
+  Component: GuardedShell,
   children: [
     { index: true, Component: CashflowRoute },
     { path: "profit", Component: ProfitRoute },
@@ -51,6 +60,6 @@ export const analyticsRoute: RouteObject = {
 /** The product network keeps the Analytics shell but owns the top-level `/network` URL. */
 export const networkRoute: RouteObject = {
   path: "network",
-  Component: ShellRoute,
+  Component: GuardedShell,
   children: [{ index: true, Component: NetworkRoute }],
 };

@@ -6,10 +6,8 @@ import { freshTill, tillService } from "~/integration/till-harness";
 import { PhoneExtrasPage } from "./PhonePage";
 import { PhoneExtraDetailPage } from "./PhoneDetailPage";
 
-let storage: Awaited<ReturnType<typeof freshTill>>["storage"];
-
 beforeEach(async () => {
-  ({ storage } = await freshTill());
+  await freshTill();
 });
 
 function renderExtras() {
@@ -103,7 +101,7 @@ describe("phone extra list", () => {
   });
 
   test("non-admin does not get the FAB", async () => {
-    storage.entries.set("user", { id: "c1", name: "Raisya", role: "user" });
+    await Effect.runPromise(tillService().cashier.set.policy("c1", "pol_user"));
     renderExtras();
     expect(await screen.findByText("Belum ada biaya lainnya")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Tambah biaya lainnya" })).toBeNull();

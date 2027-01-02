@@ -85,7 +85,7 @@ function Body({ report }: { report: ReportSnapshot }) {
             <p>{totals.stale} baris rekamannya berubah setelah diklasifikasi.</p>
           ) : null}
           <Link
-            to={`/report/classification?time=${firstIncompleteDay}`}
+            to={`/records?view=classify&time=${firstIncompleteDay}`}
             behavior="push"
             className="mt-1 inline-block font-semibold underline"
           >

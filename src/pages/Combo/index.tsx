@@ -1,5 +1,5 @@
 import { Outlet, type RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import { withPhone } from "~/phone/with-phone";
 import { comboDetailRoute } from "./Detail/index";
 import { newComboRoute } from "./New/index";
@@ -8,9 +8,9 @@ import Page from "./page";
 
 function ComboAdminRoutes() {
   return (
-    <AdminOnly fallback="/products">
+    <RequirePermission permission="combo.manage" fallback="/">
       <Outlet />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

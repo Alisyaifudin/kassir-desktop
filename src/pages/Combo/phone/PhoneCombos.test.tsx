@@ -5,12 +5,10 @@ import { Effect } from "effect";
 import { freshTill, tillService } from "~/integration/till-harness";
 import { PhoneCombosPage } from "./PhonePage";
 
-let storage: Awaited<ReturnType<typeof freshTill>>["storage"];
-
 beforeEach(async () => {
-  ({ storage } = await freshTill({
+  await freshTill({
     products: [{ name: "Kopi", price: 10_000, stock: 10, capital: 6_000 }],
-  }));
+  });
 });
 
 function renderCombos() {
@@ -77,7 +75,7 @@ describe("phone combo list", () => {
   });
 
   test("non-admin does not get the FAB", async () => {
-    storage.entries.set("user", { id: "c1", name: "Raisya", role: "user" });
+    await Effect.runPromise(tillService().cashier.set.policy("c1", "pol_user"));
     renderCombos();
     expect(await screen.findByText("Belum ada combo")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Buat combo" })).toBeNull();

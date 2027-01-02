@@ -3,13 +3,13 @@ import { useBack, useNavigate } from "~/services/route/react";
 import { Either } from "effect";
 import Redirect from "~/components/Redirect";
 import { useMutation } from "~/components/Loader";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import type { ProductInput } from "~/services/product";
 import { ProductForm } from "../Form/ProductForm";
 
 export default function Page() {
-  const role = useUser().role;
+  const can = useCan();
   const navigate = useNavigate();
   const { pending, mutate } = useMutation(service.product.add);
   // Leaving the form is the list it was opened from — the whole list URL, filters
@@ -19,7 +19,7 @@ export default function Page() {
   const [error, setError] = useState<string | null>(null);
   const [duplicateCode, setDuplicateCode] = useState<string | null>(null);
 
-  if (role !== "admin") return <Redirect to="/products" />;
+  if (!can("product.create")) return <Redirect to="/products" />;
 
   async function handleSubmit(input: ProductInput) {
     setError(null);

@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { cn } from "~/lib/utils";
 import { rupiah } from "~/components/cart/util-rupiah";
@@ -118,7 +118,7 @@ export function PhoneCombosPage() {
 
 function List() {
   const { state, set } = useListState();
-  const role = useUser().role;
+  const can = useCan();
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "combos-list"));
 
@@ -143,7 +143,7 @@ function List() {
           )}
         </pageData.Gate>
       </div>
-      {role === "admin" ? <PhoneFabLink to="/combos/new" label="Buat combo" /> : null}
+      {can("combo.manage") ? <PhoneFabLink to="/combos/new" label="Buat combo" /> : null}
     </main>
   );
 }

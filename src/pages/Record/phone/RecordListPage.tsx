@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Stream } from "effect";
 import { useDebouncedCallback } from "use-debounce";
 import {
   ArrowDownNarrowWide,
@@ -23,7 +24,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { useSelected } from "~/hooks/use-selected";
 import { useTime } from "~/hooks/use-time";
 import { METHOD_NAMES, MODE_NAMES, SEARCH_DELAY, type MethodKind } from "~/lib/constants";
-import { formatDate, formatTime } from "~/lib/date";
+import { formatDate, formatTime, hourOf } from "~/lib/date";
 import { capitalize, cn } from "~/lib/utils";
 import { PhoneCalendar } from "~/phone/ui/PhoneCalendar";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
@@ -47,6 +48,16 @@ import { useQuery } from "../use-query";
 import { useRecordSearch } from "../use-search";
 import { recordsTotal } from "../z-Record/total";
 import { PhoneRecordItemPage } from "./RecordItemPage";
+import { PhoneViewTab } from "./z-ViewTab";
+import { useViewMode } from "../use-view";
+import { PhoneClassifyBar } from "../Classification/PhoneBar";
+import { PhoneClassifyOverlay } from "../Classification/PhoneOverlay";
+import { useHour } from "../Classification/use-hour";
+import {
+  attentionOf,
+  classificationSources,
+  pageData as classificationPageData,
+} from "../Classification/data";
 
 const KIND_ICON: Record<MethodKind, typeof Banknote> = {
   cash: Banknote,
@@ -60,23 +71,55 @@ const KIND_ICON: Record<MethodKind, typeof Banknote> = {
  * as a full-screen layer over the list so the scroll position survives a trip
  * into a record and back.
  */
+const EMPTY_CLASSIFICATION_SOURCES = {
+  day: Stream.empty,
+  progress: Stream.empty,
+  categories: Stream.empty,
+};
+
 export function PhoneRecordListPage() {
   const [day] = useTime();
+  const { view } = useViewMode();
+  const classify = view === "classify";
 
   const sources = useMemo(
     () => ({ records: recordsSource(day.start, day.end) }),
     [day.start, day.end],
   );
+  const classifySources = useMemo(
+    () =>
+      classify
+        ? classificationSources({ start: day.start, end: day.end })
+        : EMPTY_CLASSIFICATION_SOURCES,
+    [classify, day.start, day.end],
+  );
 
   return (
     <pageData.Provider sources={sources} deps={[day.start, day.end]}>
-      <Screen />
+      <classificationPageData.Provider
+        sources={classifySources}
+        deps={[day.start, day.end, classify]}
+      >
+        <Screen time={day.time} classify={classify} />
+      </classificationPageData.Provider>
     </pageData.Provider>
   );
 }
 
-function Screen() {
+function Screen({ time, classify }: { time: number; classify: boolean }) {
   const [selected, setSelected] = useSelected();
+  const [hour] = useHour();
+  const dayRes = classificationPageData.use("day");
+  const attention = useMemo(
+    () => (classify && dayRes.type === "success" ? attentionOf(dayRes.data.records) : undefined),
+    [classify, dayRes],
+  );
+  const [visibleIds, setVisibleIds] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    setVisibleIds(null);
+  }, [classify, time]);
+
   const [mode, setMode] = useMode();
   const [query, setQuery] = useQuery();
   const [{ order, sort }, setOrder] = useOrder();
@@ -142,6 +185,8 @@ function Screen() {
               </Button>
             ))}
           </div>
+
+          <PhoneViewTab />
 
           <div className="flex min-w-0 items-stretch border-b border-border bg-background">
             <div className="relative flex min-w-0 flex-1 items-center">
@@ -260,6 +305,7 @@ function Screen() {
           <div className="flex min-w-0 items-stretch border-b border-border bg-background">
             <DayStep />
           </div>
+          {classify ? <PhoneClassifyBar time={time} /> : null}
         </fieldset>
 
         <div
@@ -296,6 +342,9 @@ function Screen() {
                   clearSearch();
                   filter.clear();
                 }}
+                attention={attention}
+                hour={classify ? hour : null}
+                onVisibleIds={classify ? setVisibleIds : undefined}
               />
             )}
           </pageData.Gate>
@@ -304,7 +353,15 @@ function Screen() {
 
       {selected !== null ? (
         <div className="absolute inset-0 z-30 flex min-h-0 flex-col overflow-hidden bg-background">
-          <PhoneRecordItemPage recordId={selected} onBack={() => setSelected(null)} />
+          {classify ? (
+            <PhoneClassifyOverlay
+              selected={selected}
+              visibleIds={visibleIds}
+              onBack={() => setSelected(null)}
+            />
+          ) : (
+            <PhoneRecordItemPage recordId={selected} onBack={() => setSelected(null)} />
+          )}
         </div>
       ) : null}
 
@@ -365,6 +422,9 @@ function PhoneRecordsBody({
   onSelect,
   query,
   onReset,
+  attention,
+  hour = null,
+  onVisibleIds,
 }: {
   records: RecordModel[];
   lineNames: RecordLineName[];
@@ -376,13 +436,22 @@ function PhoneRecordsBody({
   onSelect: (id: string) => void;
   query: string;
   onReset: () => void;
+  attention?: ReadonlyMap<string, { unclassified: number; stale: number }>;
+  hour?: number | null;
+  onVisibleIds?: (ids: string[]) => void;
 }) {
   const { pathname: recPathname, search: recSearch } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(recPathname, recSearch, "records-list"));
   const matched = useRecordSearch(records, lineNames, query);
   const filtered = useMemo(
-    () => matched.filter((record) => record.mode === mode && matchesMethod(record, selection)),
-    [matched, mode, selection],
+    () =>
+      matched.filter(
+        (record) =>
+          record.mode === mode &&
+          matchesMethod(record, selection) &&
+          (hour === null || hourOf(record.date) === hour),
+      ),
+    [matched, mode, selection, hour],
   );
   const sorted = useMemo(() => {
     if (order === "score") return filtered;
@@ -391,6 +460,9 @@ function PhoneRecordsBody({
       order === "time" ? sign * (a.date - b.date) : sign * (a.grandTotal - b.grandTotal),
     );
   }, [filtered, order, sort]);
+  useEffect(() => {
+    onVisibleIds?.(sorted.map((record) => record.id));
+  }, [sorted, onVisibleIds]);
   const linesById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof recordPaymentLines>>();
     for (const record of filtered) map.set(record.id, recordPaymentLines(record, selection));
@@ -474,6 +546,26 @@ function PhoneRecordsBody({
                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                             {formatTime(record.date)}
                           </span>
+                          {(() => {
+                            const state = attention?.get(record.id);
+                            if (
+                              state === undefined ||
+                              (state.unclassified === 0 && state.stale === 0)
+                            ) {
+                              return null;
+                            }
+                            const label =
+                              state.stale > 0
+                                ? `${state.stale} baris berubah setelah diklasifikasi`
+                                : `${state.unclassified} baris belum diklasifikasi`;
+                            return (
+                              <span
+                                aria-label={label}
+                                title={label}
+                                className="size-1.5 shrink-0 rounded-full bg-amber-600"
+                              />
+                            );
+                          })()}
                           {record.isCredit ? (
                             <span className="shrink-0 rounded-none bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">
                               Kredit

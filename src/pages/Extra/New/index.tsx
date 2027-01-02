@@ -1,5 +1,5 @@
 import { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneNewExtraPage } from "../phone/PhoneNewPage.tsx";
 import Page from "./page.tsx";
@@ -8,9 +8,9 @@ const PhoneAwarePage = withPhone(Page, PhoneNewExtraPage);
 
 export const newExtraRoute: RouteObject = {
   Component: () => (
-    <AdminOnly fallback="/extras">
+    <RequirePermission permission="extra.manage" fallback="/extras">
       <PhoneAwarePage />
-    </AdminOnly>
+    </RequirePermission>
   ),
   path: "new",
 };

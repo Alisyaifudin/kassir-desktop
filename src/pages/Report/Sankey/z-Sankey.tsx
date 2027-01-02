@@ -513,7 +513,6 @@ export function Sankey({
           active={expanded?.kind === "mode" && expanded.mode === "incoming"}
           hovered={hovered === "masuk"}
           onHover={setHovered}
-          onToggle={(mode, focus) => onToggle({ kind: "mode", mode }, focus)}
         />
         <MidNode
           node={keluar}
@@ -521,7 +520,6 @@ export function Sankey({
           active={expanded?.kind === "mode" && expanded.mode === "outcoming"}
           hovered={hovered === "keluar"}
           onHover={setHovered}
-          onToggle={(mode, focus) => onToggle({ kind: "mode", mode }, focus)}
         />
       </svg>
     </motion.div>
@@ -534,61 +532,20 @@ function MidNode({
   active,
   hovered,
   onHover,
-  onToggle,
 }: {
   node: SankeyMidNode;
   x: number;
   active: boolean;
   hovered: boolean;
   onHover: (id: string | null) => void;
-  onToggle: (mode: RecordMode, focus: SankeyFocus) => void;
 }) {
   const color = MODE_COLOR[node.mode];
   const label = MODE_LABEL[node.mode];
   const fullId = node.mode === "incoming" ? "masuk" : "keluar";
   return (
     <g
-      role="button"
-      tabIndex={0}
-      aria-pressed={active}
-      aria-label={`${label} ${fullRupiah(node.total)}, ${
-        active ? "tutup distribusi" : "lihat distribusi"
-      }`}
-      onClick={() =>
-        onToggle(node.mode, {
-          x: x + SANKEY_NODE_WIDTH / 2,
-          y: node.centerY,
-          rect: {
-            x,
-            y: node.y,
-            width: SANKEY_NODE_WIDTH,
-            height: Math.max(node.height, 2),
-          },
-          label,
-          amount: node.total,
-          color,
-        })
-      }
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        onToggle(node.mode, {
-          x: x + SANKEY_NODE_WIDTH / 2,
-          y: node.centerY,
-          rect: {
-            x,
-            y: node.y,
-            width: SANKEY_NODE_WIDTH,
-            height: Math.max(node.height, 2),
-          },
-          label,
-          amount: node.total,
-          color,
-        });
-      }}
       onMouseEnter={() => onHover(fullId)}
       onMouseLeave={() => onHover(null)}
-      className="cursor-pointer outline-none"
     >
       {active ? (
         <rect

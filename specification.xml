@@ -13,14 +13,16 @@
     subscribe to, and read through the page-data layer
     (src/components/page-data/). Includes thermal receipt printing (the layout and
     the PDF are built in Rust with printpdf, then handed to the Windows spooler),
-    role-based access (admin/user), multi-cashier login,
+    policy-based access (named permission policies; built-in Admin = every code, built-in User =
+    pos.sell + product.view + record.line.basic.view + record.view + transaction.manage, per-account Custom permissions),
+    multi-cashier login,
     and a seq-based cloud sync of all nine groups (money, customer, supplier,
     method, social, extra, product, combo, record) implemented as a background task
     (pull → merge → push → pull, manual trigger, status pill) whose contract is
     SYNC-V2.md — see &lt;sync_system&gt; and &lt;sync_ui_design&gt;.
   </description>
   <backend_docs href="backend-docs/openapi.yaml" />
-  <version>8.18.87</version>
+  <version>8.18.88</version>
   <language>id</language>
 
   <ui_notes>
@@ -110,7 +112,7 @@
       <file name="package.json">
         <entry key="name">kassir</entry>
         <entry key="private">true</entry>
-        <entry key="version">8.18.87</entry>
+        <entry key="version">8.18.88</entry>
         <entry key="type">module</entry>
         <script name="dev" command="vite" />
         <script name="build" command="tsc &amp;&amp; vite build" />
@@ -126,7 +128,7 @@
       </file>
       <file name="Cargo.toml">
         <entry key="package.name">kassir</entry>
-        <entry key="package.version">8.18.87</entry>
+        <entry key="package.version">8.18.88</entry>
         <entry key="package.edition">2021</entry>
         <entry key="lib.name">kassir_lib</entry>
         <entry key="lib.crate-type">staticlib, cdylib, rlib</entry>
@@ -219,7 +221,7 @@
         <description>cart/ is shared UI and hooks for Pos and Restock, not a route.</description>
       </dir>
       <dir name="components/">
-        <description>Shared UI. page-data/ is the async-data layer (&lt;page_data&gt;); cart/ is the POS machinery (&lt;cart&gt;); sync/ is the status pill, its dialog, the shell's bottom-left rail and the run-state reader hook (&lt;sync_ui_design&gt;); Loader.tsx carries useStream/useQuery/useMutation; ui/ holds the shadcn primitives; the rest are app-wide pieces (AdminOnly, ErrorBoundary, createErrorBoundary, DateRange, DateTime, NumberField, Password, MethodPicker, FileDropZone, SaveError, Show, ForEach, Loading, Spinner, TextError, ErrorComponent, NotFound, Calendar, Redirect).</description>
+        <description>Shared UI. page-data/ is the async-data layer (&lt;page_data&gt;); cart/ is the POS machinery (&lt;cart&gt;); sync/ is the status pill, its dialog, the shell's bottom-left rail and the run-state reader hook (&lt;sync_ui_design&gt;); Loader.tsx carries useStream/useQuery/useMutation; ui/ holds the shadcn primitives; the rest are app-wide pieces (RequirePermission, ErrorBoundary, createErrorBoundary, DateRange, DateTime, NumberField, Password, MethodPicker, FileDropZone, SaveError, Show, ForEach, Loading, Spinner, TextError, ErrorComponent, NotFound, Calendar, Redirect).</description>
       </dir>
       <dir name="layouts/">root.tsx (UI size → body class) and authenticated/ (AuthLayout guard, Topbar, nav, shortcuts, flush-on-exit; renders the BottomRail outside the scrollport so the status pill does not scroll away).</dir>
       <dir name="hooks/">use-user, use-zoom, use-day-start, use-dialog-lock, use-extra-search, use-image, use-get-url-back, use-generate-url-back.</dir>
@@ -439,7 +441,7 @@
     </capabilities>
 
     <migrations>
-      <database name="data.db" migration_count="62">
+      <database name="data.db" migration_count="76">
         <description>
           The only database. Every migration in src-tauri/src/database/&lt;range&gt;/migration-N.sql is embedded by
           database/mod.rs and applied on boot; the frontend also applies the same files in the e2e harness. The schema
@@ -486,6 +488,22 @@
           - 62: name-key indexes for the image refcount (`images.image_name`, `record_images.record_image_name`,
             `tx_images.tx_image_name`, `combos.combo_cover_name`), which the optimizer's dedupe turns from
             one-name-one-file into many-rows-one-file, so an unlink has to count who names it first
+          - 63-69: report tables, report group sync, product-event/stock soft delete, activity audit trail, and
+            method internal/public names
+          - 70: policy-based accounts — `policies` + `policy_permissions` (seeded `pol_admin` = every code,
+            `pol_user` = none), and `cashiers.cashier_policy_id` replaces `cashier_role` (existing admin/user rows
+            map to the two system policies; `cashier_roles` dropped)
+          - 71: per-account permissions — `cashier_permissions` stores each account's own effective codes and
+            `cashiers.cashier_policy_id` becomes nullable. `cashier_policy_id IS NULL` is the `custom` policy
+            (permissions edited manually that match no saved preset); existing accounts copy their preset codes
+          - 72: seeds the built-in User policy with `pos.sell`, `product.view`, `record.view`, and
+            `transaction.manage`, and refreshes accounts still holding that preset (Custom accounts untouched)
+          - 73: updates the built-in User policy description to match its seeded permissions
+          - 74: adds `classification.view` (depends on `record.view`) and grants it to the Admin preset
+            and accounts still pointing at that preset
+          - 75: adds tiered record-line viewing permissions (`record.line.basic.view` for built-in
+            categories, `record.line.full.view` for all categories) and backfills existing grants
+          - 76: explicitly ensures the built-in User preset and its holders keep `record.line.basic.view`
           Read indexes for the hot queries (records' effective date, listings, product_events' product/stock/record)
           are created in 43.
 
@@ -532,39 +550,39 @@
       <route path="/" error_boundary="ErrorBoundary">
         <route path="login" page="Login" auth="public" />
         <route path="/" guard="AuthLayout">
-          <route path="pos" page="Pos" />
-          <route path="restock" page="Restock" />
-          <route path="transaction" page="Transaction" />
-          <route path="products" page="Product">
+          <route path="pos" page="Pos" guard="RequirePermission" permission="pos.sell" />
+          <route path="restock" page="Restock" guard="RequirePermission" permission="restock.manage" />
+          <route path="transaction" page="Transaction" guard="RequirePermission" permission="transaction.manage" />
+          <route path="products" page="Product" guard="RequirePermission" permission="product.view">
             <route index="true" />
-            <route path="new" page="ProductNew" guard="in-page admin" />
+            <route path="new" page="ProductNew" guard="RequirePermission" permission="product.create" />
             <route path=":id" page="ProductDetail">
               <route index="true" page="ProductDetail.Info" />
               <route path="image" page="ProductDetail.Image" />
               <route path="performance" page="ProductDetail.Performance" />
             </route>
           </route>
-          <route path="records" page="Record">
+          <route path="records" page="Record" guard="RequirePermission" permission="record.view">
             <route index="true" />
             <route path="search" page="RecordSearch" />
             <route path=":recordId" page="RecordItem" />
           </route>
-          <route path="money" page="Money" guard="in-page admin">
+          <route path="money" page="Money" guard="RequirePermission" permission="money.view">
             <route index="true" />
-            <route path=":pocketId" page="MoneyHistory" guard="in-page admin" />
+            <route path=":pocketId" page="MoneyHistory" guard="RequirePermission" permission="money.view" />
           </route>
-          <route path="extras" page="Extra">
+          <route path="extras" page="Extra" guard="RequirePermission" permission="extra.view">
             <route index="true" />
-            <route path="new" page="ExtraNew" guard="AdminOnly" />
-            <route path=":id" page="ExtraDetail" guard="in-page role switch" />
+            <route path="new" page="ExtraNew" guard="RequirePermission" permission="extra.manage" />
+            <route path=":id" page="ExtraDetail" guard="RequirePermission" permission="extra.view" />
           </route>
-          <route path="combos" page="Combo" guard="AdminOnly" />
-          <route path="debt" page="Debt" />
-          <route path="cashier" page="Cashier" />
-          <route path="customer" page="Customer" />
-          <route path="method" page="Method" />
-          <route path="social" page="Social" />
-          <route path="analytics" page="Analytics">
+          <route path="combos" page="Combo" guard="RequirePermission" permission="combo.manage" />
+          <route path="debt" page="Debt" guard="RequirePermission" permission="debt.view" />
+          <route path="cashier" page="Cashier" guard="RequirePermission" permission="user.manage" />
+          <route path="customer" page="Customer" guard="RequirePermission" permission="customer.manage" />
+          <route path="method" page="Method" guard="RequirePermission" permission="method.manage" />
+          <route path="social" page="Social" guard="RequirePermission" permission="social.manage" />
+          <route path="analytics" page="Analytics" guard="RequirePermission" permission="analytics.view">
             <route index="true" page="Analytics.Cashflow" />
             <route path="laba" page="Analytics.Profit" />
             <route path="produk" page="Analytics.Products" />
@@ -574,11 +592,13 @@
           <route path="setting" page="Setting" layout="SettingLayout">
             <route index="true" />
             <route path="profile" page="SettingProfile" />
-            <route path="shop" page="SettingShop" guard="AdminOnly" />
-            <route path="data" page="SettingData" guard="AdminOnly" />
-            <route path="image" page="SettingImage" guard="AdminOnly" />
-            <route path="log" page="SettingLog" guard="AdminOnly" />
-            <route path="printer" page="SettingPrinter" />
+            <route path="shop" page="SettingShop" guard="RequirePermission" permission="shop.profile.edit" />
+            <route path="data" page="SettingData" guard="RequirePermission" permission="data.manage" />
+            <route path="image" page="SettingImage" guard="RequirePermission" permission="image.manage" />
+            <route path="sync" page="SettingSync" guard="RequirePermission" permission="device.manage" />
+            <route path="printer" page="SettingPrinter" guard="RequirePermission" permission="printer.manage" />
+            <route path="activity" page="SettingActivity" guard="RequirePermission" permission="audit.view" />
+            <route path="policies" page="SettingPolicy" guard="RequirePermission" permission="policy.manage" />
           </route>
           <route path="dev/page-data" page="Dev.PageData" dev-only="true" />
           <route path="dev/page-cache" page="Dev.PageCache" dev-only="true" />
@@ -588,23 +608,27 @@
 
     <guards>
       <description>
-        There is no route middleware. Protection is the AuthLayout component plus in-page role checks, and the
-        shortcuts are not role-gated, so the in-page check is what actually stops a non-admin.
+        There is no route middleware. Protection is the AuthLayout component plus `RequirePermission` at each
+        route boundary; in-page checks use the `useCan()` hook over the signed-in user's policy permissions.
       </description>
       <guard name="AuthLayout" file="src/layouts/authenticated/index.tsx">
         Subscribes to service.auth.changes; while the session resolves it renders a loader, on null it redirects to
         /login. Wraps every route but /login.
       </guard>
-      <guard name="AdminOnly" file="src/components/AdminOnly.tsx">
-        Children for admins, `&lt;Redirect to={fallback}&gt;` for everyone else. Used by Setting shop/data/log, Extra new and Combo management.
+      <guard name="RequirePermission" file="src/components/RequirePermission.tsx">
+        Children for an account whose policy grants `permission`, `&lt;Redirect to={fallback}&gt;` otherwise. Each
+        screen route names its permission: pos.sell, restock.manage, product.view/create/category/combo, record.view,
+        money.view, report.view, analytics.view, debt.view, extra.view/manage, customer/method/social.manage,
+        user.manage, policy.manage, shop.profile.edit, data.manage, image.manage, device.manage, printer.manage,
+        audit.view.
       </guard>
-      <guard name="in-page admin" file="src/pages/Money/page.tsx, src/pages/Money/History/page.tsx, src/pages/Product/New/page.tsx">
-        Renders `&lt;Redirect to="/"&gt;` itself when useUser().role is not admin.
+      <guard name="in-page permission switch" file="src/pages/Extra/Detail/page.tsx, src/pages/Money, src/pages/Product/Detail, src/pages/Record">
+        `useCan(code)` gates write controls and sensitive panels (money.manage, product.create/edit/delete/publish/image.manage,
+        extra.manage, record.edit/delete/settle/cost.view) while the route keeps the read screen.
       </guard>
-      <guard name="in-page role switch" file="src/pages/Extra/Detail/page.tsx">
-        Admins get the edit form; other roles get a read-only info panel.
-      </guard>
-      <note>Setting printer is reachable by any signed-in user: the sidebar hides it from non-admins but the route is ungated (see &lt;open_questions&gt;).</note>
+      <note>The built-in Admin policy resolves to every known code; built-in User starts with `pos.sell`,
+        `product.view`, `record.line.basic.view`, `record.view`, and `transaction.manage`. An account with zero permissions (Custom) sees only
+        Beranda and Setting → Profil. Navigation (TopNav, Home menu, PhoneDock, Setting nav) filters by permission.</note>
     </guards>
 
     <layouts>
@@ -614,7 +638,7 @@
         overflow-y-auto`: pages get a definite height from this chain, which is what every `h-full` page and its
         scroll box relies on — do not go back to min-height on the shell.
         <component name="Topbar" file="z-Topbar.tsx">Back button (unless on "/"), the route title (longest-prefix map), the dynamic shop title, TopNavList, Refresh and SettingLink.</component>
-        <component name="TopNavList" file="z-TopNavList.tsx">Desktop tab bar: Toko (/pos), Restock (/restock), Produk (/products), Riwayat (/records), Uang (/money, admin only).</component>
+        <component name="TopNavList" file="z-TopNavList.tsx">Desktop tab bar filtered by permission: Toko (/pos, pos.sell), Stok (/restock, restock.manage), Produk (/products, product.view), Riwayat (/records, record.view), Uang (/money, money.view).</component>
         <component name="Title" file="z-Title.tsx">The shop name from the info service, shown once the form has answered.</component>
         <component name="Refresh" file="z-Refresh.tsx">window.location.reload(); there is no cache to bust.</component>
         <component name="SettingLink" file="z-SettingLink.tsx">Gear → /setting, with the alt+5 hint.</component>
@@ -631,7 +655,7 @@
         <shortcut key="Alt+1" action="/restock" />
         <shortcut key="Alt+2" action="/products" />
         <shortcut key="Alt+3" action="/records" />
-        <shortcut key="Alt+4" action="/money (admins; the page redirects others)" />
+        <shortcut key="Alt+4" action="/money (guarded by money.view; the route redirects others)" />
         <shortcut key="Alt+5" action="/setting" />
       </group>
       <group name="cart">
@@ -663,9 +687,10 @@
       <description>
         src/lib/auth.ts is only the two Tauri bridges — hash(password) and verify(password, storedHash) — plus the
         Unauthenticated error. The session lives in the auth service: persisted under the localStorage key "user"
-        through the hidden local-storage service, validated with a Zod schema { id, name, role }, and checked
-        against the cashiers table on hydrate (a session pointing at a deleted cashier is dropped and the key
-        cleared). auth.get / auth.set / auth.changes drive the guard, useUser() and the topbar.
+        through the hidden local-storage service as { id, name, policyId, policyName, permissions }, and hydrate
+        re-resolves the id against the cashiers + policies tables (a session pointing at a deleted cashier is dropped,
+        and legacy { id, name, role } entries upgrade from the database). auth.get / auth.set / auth.changes drive the
+        guard, useUser(), useCan() and the topbar.
       </description>
     </auth_module>
 
@@ -715,7 +740,7 @@
       <component name="useMutation">Runs an Effect on demand and tracks pending/error/data; mutate resolves with an Either so callers branch without try/catch.</component>
       <component name="Loader">Renders a Result: init → fallback (delayed 200 ms so fast loads do not flash), error → throws to the nearest boundary, success → children. LoaderMany does the same for several results.</component>
       <component name="createErrorBoundary">Builds a React error boundary for one or more typed error classes; foreign errors rethrow to an ancestor boundary. createManyErrorBoundary takes several.</component>
-      <component name="AdminOnly / Redirect">Role guard / hash-router-aware redirect (optional hard reload).</component>
+      <component name="RequirePermission / Redirect">Permission guard (useCan) / hash-router-aware redirect (optional hard reload).</component>
       <component name="Show / ForEach">Conditional render (by `when`, or by `value` where only null/undefined fall through) and the keyed array map.</component>
       <component name="NumberField / Password / FileDropZone / MethodPicker">The locale-aware numeric input (caret survives grouping dots), the password field with reveal, the import file panel (keyboard-reachable, drop or click), and the payment-method picker (kind + account).</component>
       <component name="Calendar / DateRange / DateTime">The date picker, the URL-driven range picker, and the Temporal-backed date+time field (a DateTimeField, never a native datetime-local). DateTime's optional `max` is a wall, not a fence: a reading past it stays pickable, and the complaint (`Tidak bisa memilih waktu di masa depan setelah &lt;YYYY mmmm DD, HH.MM&gt;`) waits for `showError` — set after a refused Simpan, or by the picker's own `onBlur` where the control has no submit. Holding the commit is the caller's job.</component>
@@ -823,7 +848,7 @@
         <table name="tx_discounts / tx_extras / tx_methods / tx_images">per-line discounts, whole-cart charges, payments, attached images</table>
       </group>
       <group name="directories">
-        <table name="cashiers / cashier_roles">login accounts (name UNIQUE, role, bcrypt hash); not synced</table>
+        <table name="cashiers / cashier_permissions / policies / policy_permissions">login accounts (name UNIQUE, nullable policy_id → policies where NULL = Custom, bcrypt hash) plus their own permission codes; policies are named permission presets (Admin/User system templates read-only, custom soft-delete, holder count blocks delete, edits propagate to holders); not synced</table>
         <table name="customers / suppliers">sale-side and purchase-side counterparties, name-sorted, soft delete</table>
         <table name="methods / method_enum">the payment catalog: base rows (name NULL) + named accounts, kind cash|qris|transfer|debit</table>
         <table name="extras">the charge catalog with extra_flag (DUAL_FLAG)</table>
@@ -835,7 +860,8 @@
 
     <ownership>
       <description>Which table — or store/localStorage key — each service is the only writer of.</description>
-      <owner service="cashier">cashiers</owner>
+      <owner service="cashier">cashiers, cashier_permissions</owner>
+      <owner service="policy">policies, policy_permissions</owner>
       <owner service="customer">customers</owner>
       <owner service="supplier">suppliers</owner>
       <owner service="method">methods (store: default-{transfer,debit,qris})</owner>
@@ -913,7 +939,7 @@
       preferably, through page-data. Typed errors are caught by createErrorBoundary or rendered per key by
       pageData.Gate. src/services/index.ts composes the layers and exports the app-level `service` object.
       Public services: analytics, auth, cashier, category, combo, config, customer, extra, info, listing, log, method,
-      money, printer, product, record, scroll, social, supplier, sync, transaction, zoom. Hidden backends: db, store,
+      money, policy, printer, product, record, scroll, social, supplier, sync, transaction, zoom. Hidden backends: db, store,
       local-storage.
       Sync additionally injects its transport (SyncTransportService) so the loops can be tested against an
       in-memory server.
@@ -939,9 +965,9 @@
     </service>
 
     <service name="auth" module="src/services/auth/">
-      <description>The signed-in session, persisted under the localStorage key "user".</description>
+      <description>The signed-in session, persisted under the localStorage key "user". User is { id, name, policyId, policyName, permissions[] }; permissions come from the account's own cashier_permissions rows and policyId is a saved preset id or `custom`.</description>
       <error name="AuthError" tag="AuthError" />
-      <state>One SubscriptionRef holding User | null. Hydrating validates the stored id against the cashiers table; a session pointing at a deleted cashier is dropped and the key cleared.</state>
+      <state>One SubscriptionRef holding User | null. Hydrating validates the stored id against the cashiers table, reads the account's policy and cashier_permissions and refreshes the stored entry; a session pointing at a deleted cashier is dropped and the key cleared.</state>
       <interface>
         <method name="get()">User | null.</method>
         <method name="set(user)">Persist (or clear) the session; null signs out.</method>
@@ -950,15 +976,27 @@
     </service>
 
     <service name="cashier" module="src/services/cashier/">
-      <description>Login accounts. Local-only — cashiers are not synced. Names are stored trimmed with inner whitespace collapsed, and cashier_name is UNIQUE, so a duplicate is refused as a CashierError rather than a driver string.</description>
+      <description>Login accounts. Local-only — cashiers are not synced. Names are stored trimmed with inner whitespace collapsed, and cashier_name is UNIQUE, so a duplicate is refused as a CashierError rather than a driver string. Each account stores its own permissions (cashier_permissions) and an optional preset reference; assigning a preset copies its codes onto the account, manually editing them marks the account `custom` (or re-matches a preset when identical), and cache refreshes after policy-holder changes.</description>
       <error name="CashierError" tag="CashierError" />
       <interface>
-        <method name="get.all / get.byId(id) / get.changes">The roster, name-sorted. byId also returns the bcrypt hash and fails with NotFound.</method>
-        <method name="add({id, name, role, hash})">Create an account; the caller hashes the password.</method>
-        <method name="set.name / set.role / set.password">Rename, re-role, or replace the stored hash.</method>
+        <method name="get.all / get.byId(id) / get.refresh() / get.changes">The roster, name-sorted, carrying policyId/policyName and permissions. byId also returns the bcrypt hash and fails with NotFound. refresh() re-reads after policy edits.</method>
+        <method name="add({id, name, policyId, policyName, permissions, hash})">Create an account under a preset (copies its codes) or `custom` (uses the supplied grantable permissions); the caller hashes the password.</method>
+        <method name="set.name / set.policy / set.permissions / set.password">Rename, assign a preset (copies codes) or Custom (keeps codes), manually edit permissions (marks Custom unless the exact set matches a preset), or replace the stored hash.</method>
         <method name="delete(id)">Remove the account (a real delete; cashiers are not synced).</method>
       </interface>
       <note>Hashing and verification live in lib/auth (Tauri bcrypt commands); the service stores whatever hash it is handed.</note>
+    </service>
+
+    <service name="policy" module="src/services/policy/">
+      <description>Named permission presets backed by policies + policy_permissions. The static catalog is src/lib/permissions.ts: codes carry labels, group, dependencies (auto-added on write / normalized on read) and superAdminOnly codes (never grantable in the editor). Built-in Admin (`pol_admin`) always resolves to every code; built-in User (`pol_user`) seeds `pos.sell`, `product.view`, `record.line.basic.view`, `record.view`, and `transaction.manage`. System policies are read-only and copyable; custom policies are soft-deleted and cannot be deleted while any cashier holds them; editing a preset copies its new codes onto every holder account (custom accounts keep theirs). Writes are recorded in the activity trail (policy.create/update/duplicate/delete).</description>
+      <error name="PolicyError" tag="PolicyError" />
+      <interface>
+        <method name="get.all / get.byId(id) / get.refresh() / get.changes">Policies sorted system-first then name, with normalized permissions and live userCount. refresh() re-reads holder counts after cashier assignment changes.</method>
+        <method name="add({name, description, permissions})">Create a custom policy (validates name, grants, dependencies, unique name).</method>
+        <method name="set.info(id, {name, description, permissions})">Update a custom policy and propagate its new permissions to holder accounts; system policies refuse.</method>
+        <method name="duplicate(id)">Copy any policy as a custom one with a unique "(salinan)" name; super-admin-only codes never travel into a copy.</method>
+        <method name="delete.byId(id)">Soft-delete an unused custom policy; system policies and policies with holders refuse.</method>
+      </interface>
     </service>
 
     <service name="config" module="src/services/config/">
@@ -1417,7 +1455,7 @@
 
     <page name="login" path="/login">
       <description>Two-mode login over the cashier service. With no cashiers it shows FreshForm (Buat Toko: shop name, owner name, password), otherwise LoginForm (pick a cashier, enter the password). Already-signed-in users are redirected by AuthLayout.</description>
-      <fresh_form>Buat Toko: name, password, confirm. Creates the first admin (Rust hash_password → cashier.add), signs the session in through auth.set, and lands on /setting so the shop identity can be filled in next. It does not write the shop name itself.</fresh_form>
+      <fresh_form>Buat Toko: name, password, confirm. Creates the first cashier under the built-in Admin policy (Rust hash_password → cashier.add), signs the session in through auth.set with Admin's permissions, and lands on /setting so the shop identity can be filled in next. It does not write the shop name itself.</fresh_form>
       <login_form>Lists cashier names, verifies with the Rust verify_password command, then auth.set.</login_form>
     </page>
 
@@ -1503,14 +1541,14 @@
       <note>The record list does not filter RECORD_FLAG_ADJUSTMENT yet, so a dual charge's extras-only twin shows as a goods-less outcoming row — see &lt;open_questions&gt;.</note>
     </page>
 
-    <page name="money" path="/money" guard="in-page admin">
+    <page name="money" path="/money" guard="RequirePermission money.view">
       <description>
         Pockets ("kantong") over the money service. A draggable grid of cards (name, relative time, latest balance) —
         dragging persists the order through set.ordering — plus the Kantong Baru dialog. The page redirects
         non-admins itself because the alt+4 shortcut is not role-gated.
       </description>
       <subpages>
-        <subpage path="/money/:pocketId" guard="in-page admin">One pocket's ledger over a date range in the URL: editable name and type, the entries table (day, date, time, diff for `change` pockets, value, note), expandable rows, a settings dialog with delete-pocket / JSON upload / JSON download, and the new-entry button.</subpage>
+        <subpage path="/money/:pocketId" guard="RequirePermission money.view">One pocket's ledger over a date range in the URL: editable name and type, the entries table (day, date, time, diff for `change` pockets, value, note), expandable rows, a settings dialog with delete-pocket / JSON upload / JSON download, and the new-entry button.</subpage>
       </subpages>
     </page>
 
@@ -1523,7 +1561,7 @@
       </description>
     </page>
 
-    <page name="combo" path="/combos" guard="AdminOnly" status="new">
+    <page name="combo" path="/combos" guard="RequirePermission combo.manage" status="new">
       <description>
         Admin-only management for reusable combo templates: name, active state, ordered listing components with
         quantities, references to existing Extra presets, and an optional cover image. In POS search, active combos
@@ -1539,7 +1577,7 @@
         see a read-only panel.
       </description>
       <subpages>
-        <subpage path="/extras/new" guard="AdminOnly">Create: name, kind, the amount in that kind's own field (dotted rupiah or clamped ±100 percent), and the dual flag.</subpage>
+        <subpage path="/extras/new" guard="RequirePermission extra.manage">Create: name, kind, the amount in that kind's own field (dotted rupiah or clamped ±100 percent), and the dual flag.</subpage>
         <subpage path="/extras/:id">Detail: edit form for admins (with delete), read-only info panel for users.</subpage>
       </subpages>
     </page>
@@ -1608,14 +1646,15 @@
     </page>
 
     <page name="setting" path="/setting" status="migrated">
-      <description>One nav source (util-nav.ts) drives the index card grid and the sidebar, including which roles may open each destination; each screen's header quotes that row verbatim. Below the destinations sits the one control that is not a page: the Tampilan zoom slider (100 / 150 / 200%), written through the zoom service.</description>
+      <description>One nav source (util-nav.ts) drives the index card grid and the sidebar, including which permission opens each destination; each screen's header quotes that row verbatim. Below the destinations sits the one control that is not a page: the Tampilan zoom slider (100 / 150 / 200%), written through the zoom service.</description>
       <subpages>
-        <subpage path="/setting/profile">Signed-in account: rename (cashier.set.name + auth.set) and change password (Rust hash, then cashier.set.password).</subpage>
-        <subpage path="/setting/shop" guard="AdminOnly">Shop identity (owner, address, header, footer) through info, plus the show-cashier toggle; every field label and the save button are static and only the values pulse. The form patches the current info instead of overwriting it.</subpage>
-        <subpage path="/setting/data" guard="AdminOnly">JSON export (Rust export_file) and import for products and records, with the skipped-row panel and a derived success/warning/error toast (describeUpload). Above them sits the whole-install backup (Rust backup_data): one .zip of data.db (VACUUM INTO snapshot), store.json with `sync.token` stripped, the whole images/ folder and a manifest, written through a Save dialog — the pictures ride along because a receipt's photo has no other copy; old backups may still contain a token and require re-entry after restore.</subpage>
-        <subpage path="/setting/image" guard="AdminOnly">The image optimizer: what the files under AppData/images weigh now (count, bytes, how many are candidates for WebP — a candidate becomes WebP only if the encode is smaller — how many are duplicates, and how many files nothing names), then a Jalankan Optimasi action with a staged progress bar (scan, convert, sweep), a Batal button and a role="status" summary. Below it a second panel, Periksa berkas, runs the integrity pass with its own progress and summary. Reads through one read-once page-data key (not cached: the answer describes files on disk); both actions are mutations that re-read it, so the figures above are the figures after.</subpage>
+        <subpage path="/setting/profile">Signed-in account: rename (cashier.set.name + auth.set) and change password (Rust hash, then cashier.set.password). Available to any policy.</subpage>
+        <subpage path="/setting/policies" guard="RequirePermission policy.manage">Policy editor (only the built-in Admin policy carries policy.manage): list system/custom policies with permission count and holder count; create/edit custom policies with a grouped permission checkbox tree that auto-adds dependencies and disables Admin-only codes; duplicate any policy; delete an unused custom policy (blocked while holders exist, system policies read-only).</subpage>
+        <subpage path="/setting/shop" guard="RequirePermission shop.profile.edit">Shop identity (owner, address, header, footer) through info, plus the show-cashier toggle; every field label and the save button are static and only the values pulse. The form patches the current info instead of overwriting it.</subpage>
+        <subpage path="/setting/data" guard="RequirePermission data.manage">JSON export (Rust export_file) and import for products and records, with the skipped-row panel and a derived success/warning/error toast (describeUpload). Above them sits the whole-install backup (Rust backup_data): one .zip of data.db (VACUUM INTO snapshot), store.json with `sync.token` stripped, the whole images/ folder and a manifest, written through a Save dialog — the pictures ride along because a receipt's photo has no other copy; old backups may still contain a token and require re-entry after restore.</subpage>
+        <subpage path="/setting/image" guard="RequirePermission image.manage">The image optimizer: what the files under AppData/images weigh now (count, bytes, how many are candidates for WebP — a candidate becomes WebP only if the encode is smaller — how many are duplicates, and how many files nothing names), then a Jalankan Optimasi action with a staged progress bar (scan, convert, sweep), a Batal button and a role="status" summary. Below it a second panel, Periksa berkas, runs the integrity pass with its own progress and summary. Reads through one read-once page-data key (not cached: the answer describes files on disk); both actions are mutations that re-read it, so the figures above are the figures after.</subpage>
         <subpage path="/setting/printer">Printer picker, paper width in mm (Lebar Struk) and a test print, over the printer service and the Rust printer commands. The width decides how the receipt PDF is laid out.</subpage>
-        <subpage path="/setting/sync" guard="AdminOnly">The server address (editable, seeded with SYNC_DEFAULT_BASE_URL) + write-only masked token field backed by the Rust OS-keyring vault (metadata-only status, confirmed Hapus token, migration action, explicit insecure plaintext opt-in warning), Cek pinging /v2/health with typed override or stored token inline, the pull cursor, and the Sinkronisasi / Sinkronisasi Ulang actions with per-phase progress, over the sync service.</subpage>
+        <subpage path="/setting/sync" guard="RequirePermission device.manage">The server address (editable, seeded with SYNC_DEFAULT_BASE_URL) + write-only masked token field backed by the Rust OS-keyring vault (metadata-only status, confirmed Hapus token, migration action, explicit insecure plaintext opt-in warning), Cek pinging /v2/health with typed override or stored token inline, the pull cursor, and the Sinkronisasi / Sinkronisasi Ulang actions with per-phase progress, over the sync service.</subpage>
       </subpages>
     </page>
 
@@ -1793,8 +1832,8 @@
   </next_features>
 
   <open_questions>
-    <item name="setting_printer_guard" status="TODO">
-      <description>Setting printer has no role guard: the sidebar and util-nav mark it admin-only, but the route renders for any signed-in user. Either wrap it in AdminOnly or change the nav metadata.</description>
+    <item name="setting_printer_guard" status="DONE">
+      <description>Resolved by policy-based accounts: the route is guarded by RequirePermission printer.manage and util-nav carries the same permission.</description>
     </item>
     <item name="dual_twin_row" status="DONE">
       <description>Decided: the twin reads as its own goods-less outcoming row, in both /records and the report's classifier rail, and contributes no money to the report (its sale already carries the charge). See FLAGS.md — lists show bit 0, the money skips it, the day's work counts it.</description>

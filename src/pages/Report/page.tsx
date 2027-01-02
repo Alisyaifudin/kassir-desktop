@@ -20,7 +20,7 @@ import { DebtInfo } from "./z-DebtInfo";
  *
  * Classification is no longer a face of this screen. `/report` never lists a
  * day's records, never auto-classifies, and never exposes category management;
- * those live at `/report/classification`. Opening a report now reads a period
+ * those live at `/records?view=classify`. Opening a report now reads a period
  * and nothing narrower.
  */
 export default function Page() {

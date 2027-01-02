@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Link, type LinkProps } from "~/services/route/react";
 import { Show } from "~/components/Show";
 import { SkeletonText } from "~/components/ui/skeleton";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { pageData } from "./data";
 import { formatMoney } from "./format";
@@ -33,6 +34,7 @@ import { RegionError } from "./z-Error";
  * See `.pi/skills/page-data.md` §3 for the rule this file is the example of.
  */
 export function Band() {
+  const can = useCan();
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <TodayStat
@@ -47,7 +49,7 @@ export function Band() {
         icon={ArrowUpRight}
         tile="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
       />
-      <DebtStat />
+      {can("debt.view") ? <DebtStat /> : null}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { productRoute } from "./pages/Product";
 import { settingRoute } from "./pages/Setting";
 import { recordRoute } from "./pages/Record";
 import { reportRoute } from "./pages/Report";
-import { reportClassificationRoute } from "./pages/Report/Classification";
+import { reportClassificationRoute } from "./pages/Record/Classification/redirect";
 import { reportCategoriesRoute } from "./pages/Report/Categories";
 import { moneyRoute } from "./pages/Money";
 import { cashierRoute } from "./pages/Cashier/index.tsx";

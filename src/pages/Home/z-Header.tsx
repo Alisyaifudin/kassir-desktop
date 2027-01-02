@@ -1,7 +1,7 @@
 import { Link } from "~/services/route/react";
 import { PackagePlus, Plus } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { useUser } from "~/hooks/use-user";
+import { useCan, useUser } from "~/hooks/use-user";
 import { formatDate, getDayName } from "~/lib/date";
 import { capitalize } from "~/lib/utils";
 
@@ -16,6 +16,7 @@ import { capitalize } from "~/lib/utils";
  */
 export function Header({ dayStart }: { dayStart: number }) {
   const user = useUser();
+  const can = useCan();
 
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -30,18 +31,22 @@ export function Header({ dayStart }: { dayStart: number }) {
       {/* Both buttons open a section, not a step: `Back` from either belongs on
           Beranda — the stack's root, which is where this page already is. */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline">
-          <Link to="/restock" behavior="root">
-            <PackagePlus aria-hidden="true" />
-            Catat pembelian
-          </Link>
-        </Button>
-        <Button asChild className="bg-active text-active-foreground hover:bg-active/90">
-          <Link to="/pos" behavior="root">
-            <Plus aria-hidden="true" />
-            Transaksi Baru
-          </Link>
-        </Button>
+        {can("restock.manage") ? (
+          <Button asChild variant="outline">
+            <Link to="/restock" behavior="root">
+              <PackagePlus aria-hidden="true" />
+              Catat pembelian
+            </Link>
+          </Button>
+        ) : null}
+        {can("pos.sell") ? (
+          <Button asChild className="bg-active text-active-foreground hover:bg-active/90">
+            <Link to="/pos" behavior="root">
+              <Plus aria-hidden="true" />
+              Transaksi Baru
+            </Link>
+          </Button>
+        ) : null}
       </div>
     </header>
   );

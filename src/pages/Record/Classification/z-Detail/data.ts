@@ -2,7 +2,7 @@ import { Stream } from "effect";
 import { createPageData } from "~/components/page-data";
 import { recordSource } from "~/pages/Record/Item/data";
 import { service } from "~/services";
-import type { LineClassification, ReportError } from "~/services/report";
+import type { LineClassification, ReportCategory, ReportError } from "~/services/report";
 import type { RecordFull } from "~/services/record";
 import type { ClassificationPageError } from "../data";
 
@@ -39,6 +39,6 @@ export function detailSources(recordId: string) {
 }
 
 /** The category list, as the cells need it. Never null — an empty list is a list. */
-export type Categories = readonly { id: string; name: string }[];
+export type Categories = readonly ReportCategory[];
 
 export type { ReportError };

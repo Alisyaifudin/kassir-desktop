@@ -2,7 +2,7 @@ import { Outlet } from "react-router";
 import { Link, useLocation, useParams } from "~/services/route/react";
 import { pageData } from "./data";
 import { useEscapeBack } from "./use-escape-back";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { service } from "~/services";
 import { SkeletonText } from "~/components/ui/skeleton";
@@ -43,7 +43,7 @@ export default function Page() {
 function Content() {
   const { id } = useParams();
   const { pathname } = useLocation();
-  const role = useUser().role;
+  const can = useCan();
   // Esc is the way out of the screen: the app's own history, and `/products` only
   // for a detail with nothing behind it — a deep link, a relaunched webview.
   useEscapeBack();
@@ -69,7 +69,7 @@ function Content() {
                   <span className="flex min-w-0 items-center text-base font-semibold">
                     <SkeletonText className="w-40" />
                   </span>
-                  {role === "admin" ? <PublishToggle product={undefined} /> : null}
+                  {can("product.publish") ? <PublishToggle product={undefined} /> : null}
                 </>
               }
               error={() => (
@@ -92,12 +92,14 @@ function Content() {
                     <span className="flex min-w-0 items-center text-base font-semibold">
                       <span className="truncate">{product.name}</span>
                     </span>
-                    {role === "admin" ? (
+                    {can("product.publish") || can("product.edit") ? (
                       <>
                         {/* The chip is chrome: it is here before the row is, disabled.
                             Only the word inside it — the published state — is a value. */}
-                        <PublishToggle product={product} />
-                        <ProductSyncButton productId={product.id} productName={product.name} />
+                        {can("product.publish") ? <PublishToggle product={product} /> : null}
+                        {can("product.edit") ? (
+                          <ProductSyncButton productId={product.id} productName={product.name} />
+                        ) : null}
                       </>
                     ) : null}
                   </>

@@ -3,7 +3,7 @@ import { Link } from "~/services/route/react";
 import { Plus } from "lucide-react";
 import { TextError } from "~/components/TextError";
 import { Button } from "~/components/ui/button";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import type { Product } from "~/services/product";
 import type { Category } from "~/services/category";
@@ -39,7 +39,7 @@ export default function Page() {
  */
 function List() {
   const { state, set } = useListState();
-  const role = useUser().role;
+  const can = useCan();
 
   return (
     <main className="relative flex h-[calc(100vh-52px)] flex-col overflow-hidden">
@@ -59,7 +59,7 @@ function List() {
 
       <ListFooter state={state} set={set} />
 
-      {role === "admin" ? (
+      {can("product.create") ? (
         // A step: the form is opened from this list, and `Back` from it — or from
         // the product it creates — returns to the list on the filters it was left
         // on, because the stack keeps the whole URL, query included.

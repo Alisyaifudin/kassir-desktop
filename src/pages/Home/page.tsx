@@ -1,7 +1,7 @@
 import { Stream } from "effect";
 import { useMemo } from "react";
 import { useDayStart } from "~/hooks/use-day-start";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { service } from "~/services";
 import { pageData } from "./data";
@@ -23,37 +23,48 @@ import { Uang } from "./z-Uang";
  */
 export default function Page() {
   const dayStart = useDayStart();
-  const role = useUser().role;
-  const isAdmin = role === "admin";
+  const can = useCan();
+  const canViewMoney = can("money.view");
+  const canViewRecords = can("record.view");
 
   const sources = useMemo(
     () => ({
-      ...daySources(dayStart),
-      // A cashier must not be able to read the till's balances from Beranda
-      // (`/money` redirects them), so the key is left unsubscribed instead of
-      // read and hidden.
-      pockets: isAdmin ? service.money.pockets.get.changes : Stream.empty,
+      ...(canViewRecords
+        ? daySources(dayStart)
+        : {
+            today: Stream.empty,
+            yesterday: Stream.empty,
+            debt: Stream.empty,
+            records: Stream.empty,
+          }),
+      // A policy without `money.view` must not read the till's balances from
+      // Beranda, so the key is left unsubscribed instead of read and hidden.
+      pockets: canViewMoney ? service.money.pockets.get.changes : Stream.empty,
     }),
-    [dayStart, isAdmin],
+    [dayStart, canViewMoney, canViewRecords],
   );
 
   return (
-    <pageData.Provider sources={sources} deps={[dayStart, role]}>
+    <pageData.Provider sources={sources} deps={[dayStart, canViewMoney, canViewRecords]}>
       <main className="h-[calc(100vh-48px)] w-full overflow-x-hidden overflow-y-auto bg-muted/50">
         <div className="flex w-full flex-col gap-4 px-6 py-6 pb-12">
           <Header dayStart={dayStart} />
-          <div className="flex flex-col gap-4">
-            <Band />
-            <div
-              className={cn(
-                "grid items-start gap-4",
-                isAdmin && "md:grid-cols-[minmax(0,1fr)_clamp(320px,38%,540px)]",
-              )}
-            >
-              <Ledger />
-              {isAdmin ? <Uang /> : null}
+          {canViewRecords || canViewMoney ? (
+            <div className="flex flex-col gap-4">
+              {canViewRecords ? <Band /> : null}
+              <div
+                className={cn(
+                  "grid items-start gap-4",
+                  canViewRecords &&
+                    canViewMoney &&
+                    "md:grid-cols-[minmax(0,1fr)_clamp(320px,38%,540px)]",
+                )}
+              >
+                {canViewRecords ? <Ledger /> : null}
+                {canViewMoney ? <Uang /> : null}
+              </div>
             </div>
-          </div>
+          ) : null}
           <Menu />
         </div>
       </main>

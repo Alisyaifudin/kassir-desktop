@@ -7,8 +7,8 @@ import { Identity } from "./z-Identity";
 import { KategoriExtras } from "./z-Extras";
 import { KategoriListings } from "./z-Listings";
 import { OutOfScope } from "./z-OutOfScope";
-import { PaneSkeleton } from "../../z-Loading";
-import { ReportErrorFallback } from "../../z-Error";
+import { PaneSkeleton } from "~/pages/Report/z-Loading";
+import { ReportErrorFallback } from "~/pages/Report/z-Error";
 import { incompleteNeighbor } from "./nav";
 
 /**

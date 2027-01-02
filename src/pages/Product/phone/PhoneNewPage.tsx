@@ -6,7 +6,7 @@ import { useMutation } from "~/components/Loader";
 import { TextError } from "~/components/TextError";
 import { Spinner } from "~/components/Spinner";
 import { Button } from "~/components/ui/button";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import { useLocation } from "~/services/route/react";
 import { phoneSlot, usePhoneScroll } from "~/phone/ui/use-phone-scroll";
@@ -16,7 +16,7 @@ import { useProductForm } from "../Form/useProductForm";
 import { PhoneProductFields } from "./PhoneFormFields";
 
 export function PhoneNewProductPage() {
-  const role = useUser().role;
+  const can = useCan();
   const navigate = useNavigate();
   const back = useBack("/products");
   const { pending, mutate } = useMutation(service.product.add);
@@ -28,7 +28,7 @@ export function PhoneNewProductPage() {
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "product-new"));
 
-  if (role !== "admin") return <Redirect to="/products" />;
+  if (!can("product.create")) return <Redirect to="/products" />;
 
   const locked = pending || busy;
 

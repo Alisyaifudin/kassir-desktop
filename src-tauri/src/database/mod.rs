@@ -444,5 +444,47 @@ pub fn generate_migration() -> Vec<Migration> {
             sql: include_str!("../../src/database/61-70/migration-69.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 70,
+            description: "policy_based_accounts",
+            sql: include_str!("../../src/database/61-70/migration-70.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 71,
+            description: "account_permissions_custom_policy",
+            sql: include_str!("../../src/database/71-80/migration-71.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 72,
+            description: "seed_user_policy_permissions",
+            sql: include_str!("../../src/database/71-80/migration-72.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 73,
+            description: "describe_user_policy_permissions",
+            sql: include_str!("../../src/database/71-80/migration-73.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 74,
+            description: "classification_view_permission",
+            sql: include_str!("../../src/database/71-80/migration-74.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 75,
+            description: "record_line_category_permissions",
+            sql: include_str!("../../src/database/71-80/migration-75.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 76,
+            description: "user_policy_basic_line_view",
+            sql: include_str!("../../src/database/71-80/migration-76.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }

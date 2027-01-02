@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { RecordFull } from "~/services/record";
 import { useUnselect } from "~/hooks/use-selected";
 import { RecordsErrorFallback } from "../z-Error";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { Ledger } from "./z-Ledger";
 import { DetailSkeleton } from "./z-Loading";
 import { detailSources, pageData } from "./data";
@@ -27,17 +28,29 @@ export function Detail({ recordId }: { recordId: string }) {
     // stays on screen while the next one is read, exactly as `keepPrevious` did.
     <pageData.Provider sources={sources} deps={[recordId]}>
       <pageData.Gate
-        keys={["record"]}
+        keys={["record", "lines", "categories"]}
         pulse={<DetailSkeleton close />}
         error={(error) => <RecordsErrorFallback error={error} />}
       >
-        {({ record }) => (record === null ? null : <Body record={record} />)}
+        {({ record, lines, categories }) =>
+          record === null ? null : (
+            <Body record={record} lines={lines} categories={categories} />
+          )
+        }
       </pageData.Gate>
     </pageData.Provider>
   );
 }
 
-function Body({ record }: { record: RecordFull }) {
+function Body({
+  record,
+  lines,
+  categories,
+}: {
+  record: RecordFull;
+  lines: LineClassification[];
+  categories: ReportCategory[];
+}) {
   const unselect = useUnselect();
   return (
     <Ledger
@@ -50,6 +63,8 @@ function Body({ record }: { record: RecordFull }) {
         />
       }
       shelf={<Shelf record={record} />}
+      lines={lines}
+      categories={categories}
     />
   );
 }

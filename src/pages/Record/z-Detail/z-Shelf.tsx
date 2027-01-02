@@ -1,7 +1,7 @@
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import type { RecordFull } from "~/services/record";
 import { DeleteBtn } from "./DeleteBtn";
 import { Money } from "./z-Money";
@@ -24,7 +24,7 @@ import { useToDraft } from "./use-to-draft";
  * record ends with its money instead of losing it behind a pinned band.
  */
 export function Shelf({ record }: { record: RecordFull }) {
-  const isAdmin = useUser().role === "admin";
+  const can = useCan();
   const draft = useToDraft(record.id, record.mode);
   const copyable = record.listings.length > 0;
 
@@ -47,7 +47,7 @@ export function Shelf({ record }: { record: RecordFull }) {
             Jadikan Transaksi <Spinner when={draft.loading} />
           </Button>
         </div>
-        {isAdmin ? <DeleteBtn recordId={record.id} /> : null}
+        {can("record.delete") ? <DeleteBtn recordId={record.id} /> : null}
       </div>
       <TextError>{draft.error}</TextError>
     </section>

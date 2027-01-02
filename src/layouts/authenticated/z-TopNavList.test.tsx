@@ -3,8 +3,15 @@ import { render, screen } from "@testing-library/react";
 import { Effect, Stream } from "effect";
 import { MemoryRouter } from "react-router";
 import { offerServiceStub } from "~/integration/service-proxy";
+import { ALL_PERMISSION_CODES } from "~/lib/permissions";
 
-const user = { id: "c1", name: "Raisya", role: "admin" as const };
+const user = {
+  id: "c1",
+  name: "Raisya",
+  policyId: "pol_admin",
+  policyName: "Admin",
+  permissions: [...ALL_PERMISSION_CODES],
+};
 offerServiceStub({
   service: {
     auth: {

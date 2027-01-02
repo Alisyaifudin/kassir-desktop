@@ -189,7 +189,7 @@ function PhoneReportHeader({
       </div>
 
       <Button variant="outline" className="min-h-11 w-full gap-1.5" asChild>
-        <Link to={`/report/classification?time=${time}`} behavior="push">
+        <Link to={`/records?view=classify&time=${time}`} behavior="push">
           <ListChecks className="size-4" />
           Buka klasifikasi
         </Link>
@@ -277,7 +277,7 @@ function DocumentBody({
               </div>
             </div>
             <Link
-              to={`/report/classification?time=${firstIncompleteDay}`}
+              to={`/records?view=classify&time=${firstIncompleteDay}`}
               behavior="push"
               className="flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-amber-800 underline-offset-4 hover:underline dark:text-amber-200"
             >
@@ -304,7 +304,7 @@ function DocumentBody({
               className="min-h-11 w-full"
               asChild
             >
-              <Link to={`/report/classification?time=${range.start}`} behavior="push">
+              <Link to={`/records?view=classify&time=${range.start}`} behavior="push">
                 Lihat rekaman
               </Link>
             </Button>

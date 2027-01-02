@@ -8,15 +8,17 @@ import { log } from "~/lib/log";
 
 const USER_KEY = "user";
 
-const userSchema = z.object({
-  id: z.string().nonempty(),
-  name: z.string(),
-  role: z.enum(["admin", "user"]),
-});
+/**
+ * The stored session is a pointer to a cashier, never the authority for its
+ * permissions. Old builds stored `{ id, name, role }`; those entries still have
+ * an `id`, so they upgrade by re-reading the cashier and its policy from SQLite
+ * on the next launch.
+ */
+const storedSessionSchema = z.object({ id: z.string().nonempty() });
 
-function parseUser(value: unknown): User | null {
-  const parsed = userSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+function readStoredId(value: unknown): string | null {
+  const parsed = storedSessionSchema.safeParse(value);
+  return parsed.success ? parsed.data.id : null;
 }
 
 function toAuthError(error: { message: string }): AuthError {
@@ -36,11 +38,17 @@ export const AuthLive = Layer.effect(
     const userRef = yield* SubscriptionRef.make<User | null>(null);
     let loaded = false;
 
-    // Persisted user, or null if missing/malformed. A malformed entry is
+    function setSessionActor(user: User | null): Effect.Effect<void> {
+      return activity.setActor(
+        user === null ? null : { id: user.id, name: user.name, role: user.policyName },
+      );
+    }
+
+    // Persisted session id, or null if missing/malformed. A malformed entry is
     // treated as signed out rather than crashing the app.
-    function readStored(): Effect.Effect<User | null> {
+    function readStoredIdEffect(): Effect.Effect<string | null> {
       return storage.get<unknown>(USER_KEY).pipe(
-        Effect.map(parseUser),
+        Effect.map(readStoredId),
         Effect.catchTag("NotFound", () => Effect.succeed(null)),
         // A failing store reads as "signed out" — indistinguishable from a
         // fresh install — so the failure is recorded before the fallback.
@@ -52,37 +60,59 @@ export const AuthLive = Layer.effect(
       );
     }
 
-    function existsInDb(id: string): Effect.Effect<boolean, AuthError> {
-      return cashiers.get.byId(id).pipe(
-        Effect.as(true),
-        Effect.catchTag("NotFound", () => Effect.succeed(false)),
-        Effect.catchTag("CashierError", (error) => Effect.fail(toAuthError(error))),
+    function eraseStored(): Effect.Effect<void> {
+      return storage.remove(USER_KEY).pipe(
+        Effect.catchTag("LocalStorageError", (error) =>
+          Effect.sync(() =>
+            log.error(`auth: gagal menghapus sesi kedaluwarsa: ${error.message}`),
+          ),
+        ),
       );
+    }
+
+    function resolveUser(id: string): Effect.Effect<User | null, AuthError> {
+      return Effect.gen(function* () {
+        const cashier = yield* cashiers.get.byId(id).pipe(
+          Effect.map((found) => found),
+          Effect.catchTag("NotFound", () => Effect.succeed(null)),
+          Effect.catchTag("CashierError", (error) => Effect.fail(toAuthError(error))),
+        );
+        if (cashier === null) return null;
+
+        return {
+          id: cashier.id,
+          name: cashier.name,
+          policyId: cashier.policyId,
+          policyName: cashier.policyName,
+          permissions: cashier.permissions,
+        } satisfies User;
+      });
     }
 
     function hydrate(): Effect.Effect<void, AuthError> {
       return Effect.gen(function* () {
-        const stored = yield* readStored();
+        const storedId = yield* readStoredIdEffect();
         let user: User | null = null;
 
-        if (stored !== null) {
-          if (yield* existsInDb(stored.id)) {
-            user = stored;
-          } else {
-            // Session points at a cashier that no longer exists — drop it.
-            yield* storage.remove(USER_KEY).pipe(
-              // If the pointer cannot be deleted, hydration keeps re-evaluating
-              // a session pointing at a missing cashier — record it.
+        if (storedId !== null) {
+          user = yield* resolveUser(storedId);
+          if (user !== null) {
+            // Persist the current shape (and a policy change made while signed
+            // out) so the next launch starts from the same session.
+            yield* storage.set(USER_KEY, user).pipe(
               Effect.catchTag("LocalStorageError", (error) =>
                 Effect.sync(() =>
-                  log.error(`auth: gagal menghapus sesi kedaluwarsa: ${error.message}`),
+                  log.error(`auth: gagal menyegarkan sesi tersimpan: ${error.message}`),
                 ),
               ),
             );
+          } else {
+            // Session points at a cashier that no longer exists — drop it.
+            yield* eraseStored();
           }
         }
 
-        yield* activity.setActor(user);
+        yield* setSessionActor(user);
         yield* SubscriptionRef.set(userRef, user);
         loaded = true;
       });
@@ -108,7 +138,7 @@ export const AuthLive = Layer.effect(
           }
           // The logout event carries the user being signed out: clear the
           // session actor only after reading it, then pass it explicitly.
-          yield* activity.setActor(user);
+          yield* setSessionActor(user);
           yield* SubscriptionRef.set(userRef, user);
           loaded = true;
 
@@ -119,8 +149,8 @@ export const AuthLive = Layer.effect(
                 entity: "auth",
                 entityId: user.id,
                 entityLabel: user.name,
-                actor: { id: user.id, name: user.name, role: user.role },
-                detail: { role: user.role },
+                actor: { id: user.id, name: user.name, role: user.policyName },
+                detail: { role: user.policyName },
               })
               .pipe(
                 Effect.catchAll((error) =>
@@ -128,7 +158,7 @@ export const AuthLive = Layer.effect(
                 ),
               );
           } else if (user === null && previous !== null) {
-            const actor = { id: previous.id, name: previous.name, role: previous.role };
+            const actor = { id: previous.id, name: previous.name, role: previous.policyName };
             yield* activity
               .record({
                 action: "auth.logout",

@@ -3,7 +3,7 @@ import { Package, Pencil, Search as SearchIcon, X } from "lucide-react";
 import { useDebouncedCallback } from "use-debounce";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { SEARCH_DELAY } from "~/lib/constants";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneFabLink } from "~/phone/ui/PhoneFab";
@@ -27,7 +27,7 @@ export function PhoneExtrasPage() {
 
 function Body() {
   const [query, setQuery] = useQuery();
-  const role = useUser().role;
+  const can = useCan();
   const { pathname, search } = useLocation();
   const scrollRef = usePhoneScroll(phoneSlot(pathname, search, "extras-list"));
 
@@ -53,7 +53,7 @@ function Body() {
           )}
         </pageData.Gate>
       </div>
-      {role === "admin" ? (
+      {can("extra.manage") ? (
         <PhoneFabLink to="/extras/new" label="Tambah biaya lainnya" />
       ) : null}
     </main>

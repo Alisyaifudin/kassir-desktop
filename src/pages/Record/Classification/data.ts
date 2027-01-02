@@ -3,6 +3,7 @@ import { createPageData } from "~/components/page-data";
 import { service } from "~/services";
 import type {
   DayProgress,
+  DayRecord,
   ReportCategory,
   ReportDay,
   ReportError,
@@ -65,6 +66,17 @@ export function classificationSources(day: { start: number; end: number }) {
  */
 export function startDay(start: number, end: number) {
   return service.report.set.startDay(start, end);
+}
+
+export type RecordAttention = { unclassified: number; stale: number };
+
+export function attentionOf(records: readonly DayRecord[]): Map<string, RecordAttention> {
+  return new Map(
+    records.map((record) => [
+      record.id,
+      { unclassified: record.unclassified, stale: record.stale },
+    ]),
+  );
 }
 
 export type { ReportError };

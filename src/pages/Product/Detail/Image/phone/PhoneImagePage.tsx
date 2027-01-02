@@ -10,7 +10,7 @@ import { NotFound } from "~/components/NotFound";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { useImageUrl } from "~/hooks/use-image";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { service } from "~/services";
 import { useLocation } from "~/services/route/react";
@@ -64,7 +64,8 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
   const gallery = useGallery(productId, images);
   const [selected, setSelected] = useSelected(gallery.items);
   const [index, handlePrev, handleNext] = useChange(gallery.items);
-  const role = useUser().role;
+  const can = useCan();
+  const canManage = can("product.image.manage");
   const draft = selected?.draft ?? null;
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -148,7 +149,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
                 >
                   <X className="size-5" />
                 </button>
-              ) : selected !== null && role === "admin" ? (
+              ) : selected !== null && canManage ? (
                 <button
                   type="button"
                   aria-label="Hapus gambar"
@@ -174,7 +175,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
                   Tambahkan foto agar produk tampil menarik di Toko.
                 </p>
               </div>
-              <FilePickButton onFiles={addAndShow} disabled={gallery.saving} full />
+              {canManage ? <FilePickButton onFiles={addAndShow} disabled={gallery.saving} full /> : null}
               <p className="text-xs text-muted-foreground">Belum ada gambar utama</p>
             </section>
           )}
@@ -194,7 +195,7 @@ function Wrapper({ productId, images }: { productId: string; images: ProductImag
                   onSelect={() => setSelected(item.id)}
                 />
               ))}
-              <FilePickButton onFiles={addAndShow} disabled={gallery.saving} />
+              {canManage ? <FilePickButton onFiles={addAndShow} disabled={gallery.saving} /> : null}
             </div>
             <p className="text-xs text-muted-foreground">
               Gambar pertama otomatis menjadi gambar utama.

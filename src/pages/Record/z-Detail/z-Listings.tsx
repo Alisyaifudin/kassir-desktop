@@ -1,9 +1,13 @@
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { ForEach } from "~/components/ForEach";
 import { Show } from "~/components/Show";
-import { useUser } from "~/hooks/use-user";
+import { useMemo } from "react";
+import { useCan } from "~/hooks/use-user";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine, linesById } from "~/lib/record-lines";
 import { cn } from "~/lib/utils";
 import type { RecordFull } from "~/services/record";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { ListingRow } from "./z-ListingRow";
 
 /**
@@ -21,19 +25,38 @@ import { ListingRow } from "./z-ListingRow";
 export function Listings({
   record,
   editableCapital = false,
+  lines,
+  categories,
 }: {
   record: RecordFull;
   editableCapital?: boolean;
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
 }) {
-  const user = useUser();
-  const showCapital = record.mode === "outcoming" || user.role === "admin";
+  const can = useCan();
+  const access = useLineAccess();
+  const byLine = useMemo(() => linesById(lines), [lines]);
+  const visible = record.listings.filter((listing) =>
+    canViewLine(listing.id, byLine, categories, access),
+  );
+  const hidden = record.listings.length - visible.length;
+  const showCapital = record.mode === "outcoming" || can("record.cost.view");
+
+  if (visible.length === 0) {
+    return hidden === 0 ? null : (
+      <p className="px-1 text-sm text-muted-foreground">
+        {hidden} baris disembunyikan
+      </p>
+    );
+  }
   // These tables sit in the page's one scroll container; the shared Table box
   // must not cap — and must not scroll — on its own. `overflow-visible` matters
   // as much as `max-h-none`: as a flex child, an `overflow-y-auto` box shrinks to
   // the leftover height and scrolls its rows internally, which puts a second
   // scrollbar inside the band and stops the sticky header from tracking the band.
   return (
-    <Table className="text-base" parentClass="max-h-none overflow-visible">
+    <>
+      <Table className="text-base" parentClass="max-h-none overflow-visible">
       <TableHeader>
         <TableRow>
           <TableHead className="w-[40px]">No</TableHead>
@@ -49,7 +72,7 @@ export function Listings({
         </TableRow>
       </TableHeader>
       <TableBody className="border-b">
-        <ForEach items={record.listings}>
+        <ForEach items={visible}>
           {(listing, index) => (
             <ListingRow
               key={listing.id}
@@ -62,6 +85,12 @@ export function Listings({
           )}
         </ForEach>
       </TableBody>
-    </Table>
+      </Table>
+      {hidden > 0 ? (
+        <p className="px-1 pt-1 text-sm text-muted-foreground">
+          {hidden} baris disembunyikan
+        </p>
+      ) : null}
+    </>
   );
 }

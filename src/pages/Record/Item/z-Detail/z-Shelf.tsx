@@ -1,7 +1,7 @@
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import type { RecordFull } from "~/services/record";
 import { useToDraft } from "../../z-Detail/use-to-draft";
 import { Money } from "../../z-Detail/z-Money";
@@ -17,7 +17,7 @@ import { EditDialog } from "./z-Edit";
  * money look like a separate screen from the goods it priced.
  */
 export function Shelf({ record }: { record: RecordFull }) {
-  const isAdmin = useUser().role === "admin";
+  const can = useCan();
   const draft = useToDraft(record.id, record.mode);
   const copyable = record.listings.length > 0;
 
@@ -31,10 +31,10 @@ export function Shelf({ record }: { record: RecordFull }) {
       ) : null}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          {record.isCredit && isAdmin ? (
+          {record.isCredit && can("record.settle") ? (
             <DebtDialog grandTotal={record.grandTotal} recordId={record.id} />
           ) : null}
-          <EditDialog record={record} />
+          {can("record.edit") ? <EditDialog record={record} /> : null}
           <Button
             type="button"
             variant="secondary"
@@ -46,7 +46,7 @@ export function Shelf({ record }: { record: RecordFull }) {
             Jadikan Transaksi <Spinner when={draft.loading} />
           </Button>
         </div>
-        {isAdmin ? <DeleteBtn recordId={record.id} /> : null}
+        {can("record.delete") ? <DeleteBtn recordId={record.id} /> : null}
       </div>
       <TextError>{draft.error}</TextError>
     </section>

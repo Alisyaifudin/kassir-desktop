@@ -7,6 +7,7 @@ import { formatTime } from "~/lib/date";
 import { MODE_NAMES } from "~/lib/constants";
 import { capitalize, cn } from "~/lib/utils";
 import type { Record as RecordModel } from "~/services/record";
+import { useCan } from "~/hooks/use-user";
 import { pageData } from "./data";
 import { formatMoney } from "./format";
 import { Card, CardHead, CardLink } from "./z-Card";
@@ -185,6 +186,7 @@ function Status({ record, className }: { record: RecordModel; className?: string
 }
 
 function Empty() {
+  const can = useCan();
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -196,11 +198,13 @@ function Empty() {
           Transaksi yang dicatat akan muncul di sini.
         </p>
       </div>
-      <Button asChild variant="outline">
-        <Link to="/pos" behavior="root">
-          Buka Toko
-        </Link>
-      </Button>
+      {can("pos.sell") ? (
+        <Button asChild variant="outline">
+          <Link to="/pos" behavior="root">
+            Buka Toko
+          </Link>
+        </Button>
+      ) : null}
     </div>
   );
 }

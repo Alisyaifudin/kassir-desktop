@@ -23,7 +23,7 @@ import type {
   Stock,
 } from "~/services/product";
 import { NotFound } from "~/components/NotFound";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { categoryMessage } from "~/pages/Category/util-category";
 import { draftFromProduct, parseNumber, toListingInput } from "../../../Form/types";
@@ -86,8 +86,8 @@ export function PhoneInfoPage() {
 }
 
 function InfoBody({ product }: { product: ProductFull }) {
-  const role = useUser().role;
-  if (role !== "admin") return <ReadOnlyInfo product={product} />;
+  const can = useCan();
+  if (!can("product.edit")) return <ReadOnlyInfo product={product} />;
   return <PhoneEditPane product={product} />;
 }
 
@@ -134,6 +134,7 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { undo, redo, canUndo, canRedo } = form;
+  const can = useCan();
   const busy = pending || deleting || recalculating;
 
   const lockedStockKeys = useMemo(
@@ -373,21 +374,23 @@ function PhoneEditPane({ product }: { product: ProductFull }) {
         >
           <Redo2 className="size-5" />
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 shrink-0 gap-1 rounded-none border border-destructive px-3 text-sm text-destructive shadow-none hover:bg-destructive/10 hover:text-destructive"
-          aria-label="Hapus produk"
-          title="Hapus produk"
-          disabled={busy}
-          onClick={() => {
-            setDeleteError(null);
-            setConfirmOpen(true);
-          }}
-        >
-          <Trash2 className="size-4" />
-          Hapus
-        </Button>
+        {can("product.delete") ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0 gap-1 rounded-none border border-destructive px-3 text-sm text-destructive shadow-none hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Hapus produk"
+            title="Hapus produk"
+            disabled={busy}
+            onClick={() => {
+              setDeleteError(null);
+              setConfirmOpen(true);
+            }}
+          >
+            <Trash2 className="size-4" />
+            Hapus
+          </Button>
+        ) : null}
         <Button
           type="submit"
           className="min-h-11 min-w-0 flex-1 rounded-none border border-foreground bg-foreground text-background shadow-none hover:bg-foreground/90"

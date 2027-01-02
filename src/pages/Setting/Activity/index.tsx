@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneActivityPage } from "../phone/ActivityPage";
@@ -11,17 +11,17 @@ import { PhoneActivityPage } from "../phone/ActivityPage";
  */
 function DesktopActivityPage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="audit.view">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhoneActivityRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="audit.view">
       <PhoneActivityPage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

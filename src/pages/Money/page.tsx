@@ -3,8 +3,7 @@ import { SortableContext, rectSortingStrategy, arrayMove } from "@dnd-kit/sortab
 import type { DragEndEvent } from "@dnd-kit/core";
 import { TextError } from "~/components/TextError";
 import { useMutation } from "~/components/Loader";
-import Redirect from "~/components/Redirect";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { service } from "~/services";
 import type { PocketSummary } from "~/services/money";
 import { pageData } from "./data";
@@ -13,11 +12,6 @@ import { NewPocket } from "./z-NewPocket";
 import { CardsLoading } from "./z-Loading";
 
 export default function Page() {
-  // `/money` replaced a route middleware that gate-kept the whole tree; the
-  // alt+3 shortcut still reaches it, so the gate lives here now.
-  const role = useUser().role;
-  if (role !== "admin") return <Redirect to="/" />;
-
   return (
     <pageData.Provider sources={{ pockets: service.money.pockets.get.changes }}>
       <Grid />
@@ -30,6 +24,8 @@ export default function Page() {
  * read is a line where the grid would be, not a full-page takeover.
  */
 function Grid() {
+  const can = useCan();
+  const canManage = can("money.manage");
   const { mutate } = useMutation(service.money.pockets.set.ordering);
 
   return (
@@ -45,10 +41,15 @@ function Grid() {
         error={(error) => <TextError>{error.message}</TextError>}
       >
         {({ pockets }) => (
-          <Sortable summaries={pockets} onReorder={(items) => void mutate(items)} />
+          <Sortable
+            summaries={pockets}
+            onReorder={(items) => {
+              if (canManage) void mutate(items);
+            }}
+          />
         )}
       </pageData.Gate>
-      <NewPocket />
+      {canManage ? <NewPocket /> : null}
     </main>
   );
 }

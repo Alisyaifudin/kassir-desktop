@@ -22,6 +22,7 @@ export const ACTIVITY_GROUPS = [
   { id: "product", label: "Produk" },
   { id: "catalog", label: "Kategori & Paket" },
   { id: "cashier", label: "Kasir" },
+  { id: "policy", label: "Kebijakan" },
   { id: "customer", label: "Pelanggan" },
   { id: "supplier", label: "Supplier" },
   { id: "method", label: "Metode Pembayaran" },
@@ -218,14 +219,20 @@ export const ACTIVITY_ACTION_DEFS = [
   { key: "combo.delete", group: "catalog", detail: "{ name }" },
 
   // ── Kasir ─────────────────────────────────────────────────────────────────
-  { key: "cashier.create", group: "cashier", detail: "{ name, role }" },
+  { key: "cashier.create", group: "cashier", detail: "{ name, policy }" },
   {
     key: "cashier.update",
     group: "cashier",
-    detail: "{ changes: { name?: { from, to }, role?: { from, to } } }",
+    detail: "{ changes: { name?: { from, to }, policy?: { from, to } }, permissions?: { from, to } }",
   },
   { key: "cashier.password_update", group: "cashier", detail: "{ self }" },
-  { key: "cashier.delete", group: "cashier", detail: "{ name, role }" },
+  { key: "cashier.delete", group: "cashier", detail: "{ name, policy }" },
+
+  // ── Kebijakan ─────────────────────────────────────────────────────────────
+  { key: "policy.create", group: "policy", detail: "{ name, permissions }" },
+  { key: "policy.update", group: "policy", detail: "{ name, permissions }" },
+  { key: "policy.duplicate", group: "policy", detail: "{ from, name, permissions }" },
+  { key: "policy.delete", group: "policy", detail: "{ name }" },
 
   // ── Pelanggan ─────────────────────────────────────────────────────────────
   { key: "customer.create", group: "customer", detail: "{ name, phone }" },

@@ -1,5 +1,5 @@
 import { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneCategoriesPage } from "./phone/PhonePage";
 import Page from "./page";
@@ -10,9 +10,9 @@ export const categoryRoute: RouteObject = {
   Component: () => (
     // Filing products under categories is catalogue management, like adding a
     // product — the till only reads the result.
-    <AdminOnly fallback="/products">
+    <RequirePermission permission="product.category.manage" fallback="/">
       <PhoneAwarePage />
-    </AdminOnly>
+    </RequirePermission>
   ),
   path: "categories",
 };

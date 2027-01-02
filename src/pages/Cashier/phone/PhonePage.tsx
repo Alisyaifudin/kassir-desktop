@@ -4,7 +4,6 @@ import { Either } from "effect";
 import { Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
-import { FieldError } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
@@ -16,19 +15,20 @@ import {
 } from "~/components/ui/select";
 import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
-import { useMutation } from "~/components/Loader";
+import { useMutation, useStream } from "~/components/Loader";
 import { PhoneSheet } from "~/phone/ui/PhoneSheet";
 import { PhoneEmptyState, PhoneErrorState } from "~/phone/ui/PhoneStates";
 import { PhoneFabButton } from "~/phone/ui/PhoneFab";
 import { useUser } from "~/hooks/use-user";
 import { service } from "~/services";
-import type { Cashier, Role } from "~/services/cashier";
+import type { Cashier } from "~/services/cashier";
+import { CUSTOM_POLICY_ID, USER_POLICY_ID, isSuperAdminOnly } from "~/lib/permissions";
+import { PolicyPermissionPicker } from "~/components/PolicyPermissionPicker";
+import { PolicySummary } from "~/components/PolicySummary";
 import { pageData } from "../data";
 import { useNewCashier } from "../use-new-cashier";
 import { useRename } from "../use-rename";
 import { PhoneField } from "../../Product/phone/ui";
-
-const ROLE_TITLE: Record<Role, string> = { admin: "Admin", user: "User" };
 
 export function PhoneCashierPage() {
   const [addOpen, setAddOpen] = useState(false);
@@ -73,7 +73,7 @@ function CashierList({ cashiers }: { cashiers: Cashier[] }) {
     <div className="flex flex-col gap-3 pb-2">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
-          Kelola akun kasir dan peran pengguna
+          Kelola akun kasir dan kebijakan akses
         </p>
         <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary tabular-nums">
           {cashiers.length} akun
@@ -87,7 +87,7 @@ function CashierList({ cashiers }: { cashiers: Cashier[] }) {
         ))}
       </ul>
       <p className="px-1 text-[11px] text-muted-foreground">
-        Peran akun menentukan akses menu dan pengaturan.
+        Kebijakan akun menentukan menu dan pengaturan yang boleh dibuka.
       </p>
     </div>
   );
@@ -102,16 +102,10 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-function RoleBadge({ role }: { role: Role }) {
+function PolicyBadge({ name }: { name: string }) {
   return (
-    <span
-      className={
-        role === "admin"
-          ? "inline-flex w-fit items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
-          : "inline-flex w-fit items-center rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-      }
-    >
-      {ROLE_TITLE[role]}
+    <span className="inline-flex w-fit items-center rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+      {name}
     </span>
   );
 }
@@ -135,7 +129,7 @@ function CashierCard({ cashier }: { cashier: Cashier }) {
           <span className="break-words text-sm font-medium">{cashier.name}</span>
           <span className="text-[11px] text-muted-foreground">Akun Anda</span>
         </div>
-        <RoleBadge role={cashier.role} />
+        <PolicyBadge name={cashier.policyName} />
       </div>
     );
   }
@@ -163,8 +157,9 @@ function CashierCard({ cashier }: { cashier: Cashier }) {
             />
           </PhoneField>
         </div>
-        <PhoneField label="Peran">
-          <PhoneRoleSelect cashier={cashier} />
+        <PhoneField label="Kebijakan & izin">
+          <PhonePolicySelect cashier={cashier} />
+          <PhonePermissionsButton cashier={cashier} />
         </PhoneField>
         <button type="submit" className="hidden">
           Simpan
@@ -225,31 +220,136 @@ function CashierCard({ cashier }: { cashier: Cashier }) {
   );
 }
 
-function PhoneRoleSelect({ cashier }: { cashier: Cashier }) {
-  const { pending, mutate } = useMutation((role: Role) =>
-    service.cashier.set.role(cashier.id, role),
+function PhonePolicySelect({ cashier }: { cashier: Cashier }) {
+  const policiesRes = useStream(service.policy.get.changes);
+  const policies = policiesRes.type === "success" ? policiesRes.data : [];
+  const { pending, mutate } = useMutation((policyId: string) =>
+    service.cashier.set.policy(cashier.id, policyId),
   );
 
-  async function handleChange(role: string) {
-    if (role !== "admin" && role !== "user") return;
-    const result = await mutate(role);
+  async function handleChange(policyId: string) {
+    const result = await mutate(policyId);
     if (Either.isLeft(result)) toast.error(result.left.message);
   }
 
   return (
-    <Select value={cashier.role} onValueChange={(role) => void handleChange(role)}>
+    <Select
+      value={cashier.policyId}
+      onValueChange={(policyId) => void handleChange(policyId)}
+      disabled={policiesRes.type === "init"}
+    >
       <SelectTrigger
         className="h-11 w-full min-w-0"
-        aria-label={`Peran ${cashier.name}`}
+        aria-label={`Kebijakan ${cashier.name}`}
         disabled={pending}
       >
-        <SelectValue placeholder="Peran" />
+        <SelectValue placeholder="Kebijakan" />
       </SelectTrigger>
       <SelectContent position="item-aligned">
-        <SelectItem value="admin">Admin</SelectItem>
-        <SelectItem value="user">User</SelectItem>
+        {policies.map((policy) => (
+          <SelectItem key={policy.id} value={policy.id}>
+            {policy.name}
+          </SelectItem>
+        ))}
+        <SelectItem value={CUSTOM_POLICY_ID} disabled>
+          Custom
+        </SelectItem>
       </SelectContent>
     </Select>
+  );
+}
+
+function PhonePermissionsButton({ cashier }: { cashier: Cashier }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 w-full gap-1.5"
+        onClick={() => setOpen(true)}
+      >
+        Atur izin ({cashier.permissions.length})
+      </Button>
+      <PhonePermissionsSheet cashier={cashier} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function editablePermissions(codes: readonly string[]): string[] {
+  return codes.filter((code) => !isSuperAdminOnly(code));
+}
+
+function samePermissionSet(a: ReadonlySet<string>, b: readonly string[]): boolean {
+  return a.size === b.length && b.every((code) => a.has(code));
+}
+
+function PhonePermissionsSheet({
+  cashier,
+  open,
+  onOpenChange,
+}: {
+  cashier: Cashier;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(editablePermissions(cashier.permissions)),
+  );
+  const { error, pending, mutate } = useMutation((permissions: string[]) =>
+    service.cashier.set.permissions(cashier.id, permissions),
+  );
+
+  async function save() {
+    if (samePermissionSet(selected, editablePermissions(cashier.permissions))) {
+      onOpenChange(false);
+      return;
+    }
+    const result = await mutate([...selected]);
+    if (Either.isRight(result)) onOpenChange(false);
+  }
+
+  return (
+    <PhoneSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setSelected(new Set(editablePermissions(cashier.permissions)));
+        if (pending) return;
+        onOpenChange(next);
+      }}
+      title={`Atur izin ${cashier.name}`}
+      description="Izin disimpan pada akun ini. Jika tidak cocok dengan kebijakan mana pun, kebijakan akun menjadi Custom."
+      footer={
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 flex-1"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            className="min-h-11 flex-1"
+            disabled={pending}
+            onClick={() => void save()}
+          >
+            Simpan izin
+            <Spinner when={pending} />
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">
+          Izin khusus Admin hanya berlaku lewat preset Admin dan tidak bisa dipilih manual.
+        </p>
+        <PolicyPermissionPicker selected={selected} onChange={setSelected} />
+        <TextError>{error?.message ?? null}</TextError>
+      </div>
+    </PhoneSheet>
   );
 }
 
@@ -260,7 +360,32 @@ function AddCashierSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { error, form } = useNewCashier(() => onOpenChange(false));
+  const [name, setName] = useState("");
+  const [policyId, setPolicyId] = useState<string>(USER_POLICY_ID);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const { create, error, pending } = useNewCashier(() => onOpenChange(false));
+  const policiesRes = useStream(service.policy.get.changes);
+  const policies = policiesRes.type === "success" ? policiesRes.data : [];
+  const custom = policyId === CUSTOM_POLICY_ID;
+  const selectedPolicy = policies.find((policy) => policy.id === policyId) ?? null;
+  const ready =
+    name.trim() !== "" &&
+    (custom ? selected.size > 0 : policyId !== "" && selectedPolicy !== null);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ready || pending) return;
+    const ok = await create({
+      name: name.trim(),
+      policyId: custom ? CUSTOM_POLICY_ID : policyId,
+      ...(custom ? { permissions: [...selected] } : {}),
+    });
+    if (ok) {
+      setName("");
+      setPolicyId(USER_POLICY_ID);
+      setSelected(new Set());
+    }
+  }
 
   return (
     <PhoneSheet
@@ -269,76 +394,76 @@ function AddCashierSheet({
       title="Tambah Kasir"
       description="Kasir baru bisa dipilih saat login."
       footer={
-        <form.Subscribe
-          selector={(state) => ({
-            isSubmitting: state.isSubmitting,
-            empty: state.values.name.trim() === "",
-          })}
-        >
-          {({ isSubmitting, empty }) => (
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 flex-1"
-                disabled={isSubmitting}
-                onClick={() => onOpenChange(false)}
-              >
-                Batal
-              </Button>
-              <Button
-                type="submit"
-                form="phone-cashier-add"
-                className="min-h-11 flex-1"
-                disabled={isSubmitting || empty}
-              >
-                Tambahkan
-                <Spinner when={isSubmitting} />
-              </Button>
-            </div>
-          )}
-        </form.Subscribe>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 flex-1"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            form="phone-cashier-add"
+            className="min-h-11 flex-1"
+            disabled={pending || !ready}
+          >
+            Tambahkan
+            <Spinner when={pending} />
+          </Button>
+        </div>
       }
     >
       <form
         id="phone-cashier-add"
         onSubmit={(event) => {
           event.preventDefault();
-          form.handleSubmit();
+          void handleSubmit(event);
         }}
         className="flex flex-col gap-3"
       >
-        <form.Field name="name">
-          {(field) => (
-            <PhoneField label="Nama" htmlFor="phone-cashier-name">
-              <Input
-                id="phone-cashier-name"
-                name={field.name}
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.currentTarget.value)}
-                onBlur={field.handleBlur}
-                disabled={field.form.state.isSubmitting}
-                placeholder="Nama kasir"
-                required
-                className="h-11 w-full min-w-0"
-              />
-              <FieldError errors={field.state.meta.errors} className="text-xs" />
-            </PhoneField>
-          )}
-        </form.Field>
+        <PhoneField label="Nama" htmlFor="phone-cashier-name">
+          <Input
+            id="phone-cashier-name"
+            name="name"
+            value={name}
+            onChange={(event) => setName(event.currentTarget.value)}
+            disabled={pending}
+            placeholder="Nama kasir"
+            required
+            className="h-11 w-full min-w-0"
+          />
+        </PhoneField>
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Peran</span>
-          <div
-            className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 text-base text-muted-foreground shadow-sm"
-            aria-label="Peran"
-          >
-            <span>User (Kasir)</span>
-            <span aria-hidden="true">⌄</span>
-          </div>
+          <span className="text-sm font-medium">Kebijakan</span>
+          <Select value={policyId} onValueChange={setPolicyId} disabled={pending}>
+            <SelectTrigger className="h-11 w-full min-w-0">
+              <SelectValue placeholder="Pilih kebijakan" />
+            </SelectTrigger>
+            <SelectContent position="item-aligned">
+              {policies.map((policy) => (
+                <SelectItem key={policy.id} value={policy.id}>
+                  {policy.name}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM_POLICY_ID}>Custom — pilih izin sendiri</SelectItem>
+            </SelectContent>
+          </Select>
           <p className="text-xs text-muted-foreground">
-            Akun baru dibuat sebagai kasir dengan peran User.
+            Preset izin; memilih Custom berarti izin diatur manual pada akun ini.
           </p>
         </div>
+        {custom ? (
+          <div className="max-h-72 overflow-y-auto rounded-xl border p-3">
+            <PolicyPermissionPicker selected={selected} onChange={setSelected} />
+          </div>
+        ) : selectedPolicy === null ? (
+          <p className="text-xs text-muted-foreground">Memuat kebijakan…</p>
+        ) : (
+          <PolicySummary policy={selectedPolicy} />
+        )}
         <TextError>{error}</TextError>
       </form>
     </PhoneSheet>

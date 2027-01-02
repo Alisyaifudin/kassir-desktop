@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "~/services/route/react";
 import type { FlowBucket, FlowLine, ReportTotals } from "~/services/report";
 import type { RecordMode } from "~/services/record";
 import { formatDate, formatTime, hourOf } from "~/lib/date";
 import { hourRangeOf, labelOf, rangeOf } from "~/services/report/period";
-import { capitalize, cn } from "~/lib/utils";
+import { capitalize } from "~/lib/utils";
 import { pageData, type FlowSnapshot, type ReportSnapshot } from "../data";
 import { PaneSkeleton } from "../z-Loading";
 import { ReportErrorFallback } from "../z-Error";
-import { colorForCategory, fullRupiah, MODE_COLOR } from "./colors";
+import { colorForCategory, MODE_COLOR } from "./colors";
 import { Sankey, type SankeySelection } from "./z-Sankey";
 import type { SankeyFocus } from "./types";
 import { DrillSankey } from "./z-DrillSankey";
 import {
   SankeyCanvas,
-  SANKEY_CAMERA_MS,
   type SankeyCanvasHandle,
   type ScreenRect,
 } from "./z-SankeyCanvas";
@@ -45,23 +44,40 @@ type DrillPathStep =
 type TransitionPhase =
   | "idle"
   | "zooming"
-  | "fading"
-  | "morphing"
+  | "thinning"
   | "growing"
   | "draining"
   | "thickening"
   | "zooming-parent";
 
 const GROW_MS = 200;
-const FADE_MS = 80;
-const MORPH_MS = SANKEY_CAMERA_MS;
 const DRAIN_MS = 300;
-const THICKEN_MS = 50;
+const THICKEN_MS = 100;
+const ZOOM_IN_MS = 550;
 const ZOOM_OUT_MS = 550;
+const MAX_DIVE_ZOOM = 4;
+
+type ParentSnapshot = {
+  expanded: SankeySelection | null;
+  path: DrillPathStep[];
+  tree: DrillInputNode[];
+  rootLabel: string;
+  rootAmount: number;
+  subjectSublabel: string;
+  subjectColor: string;
+  hourlyLoading: boolean;
+  hourlyError: string | null;
+  lineLoading: boolean;
+  lineError: string | null;
+};
 
 type DiveState = {
   focus: SankeyFocus;
-  oldRect: ScreenRect;
+  expectedKey: string;
+  parent: ParentSnapshot;
+  stemRect: ScreenRect | null;
+  divisionWidth: number;
+  divisionHeight: number;
 };
 
 type UpState = {
@@ -173,9 +189,8 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
   const pendingRef = useRef<(() => void) | null>(null);
   const [phase, setPhase] = useState<TransitionPhase>("idle");
   const [dive, setDive] = useState<DiveState | null>(null);
-  const [morphRect, setMorphRect] = useState<ScreenRect | null>(null);
   const [up, setUp] = useState<UpState | null>(null);
-  const morphStartedRef = useRef(false);
+  const diveStartedRef = useRef(false);
   const upStartedRef = useRef(false);
   const { totals, range, days, kind } = report;
   const expanded = parseSelection(search.get("dive"), totals);
@@ -232,7 +247,6 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     pendingRef.current = null;
     setPhase("idle");
     setDive(null);
-    setMorphRect(null);
     setUp(null);
     if (
       search.has("dive") ||
@@ -249,21 +263,11 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     };
   }, []);
 
-  function fallbackFocus(mode: RecordMode): SankeyFocus {
-    const x = mode === "incoming" ? SANKEY_INCOME_X : SANKEY_OUTCOME_X;
-    const y = 64;
-    const height = 220;
-    return {
-      x: x + MAIN_NODE_WIDTH / 2,
-      y: y + height / 2,
-      rect: { x, y, width: MAIN_NODE_WIDTH, height },
-      label: MODE_LABEL[mode],
-      amount: mode === "incoming" ? totals.incoming : totals.outcoming,
-      color: MODE_COLOR[mode],
-    };
-  }
-
-  function startDown(focus: SankeyFocus, apply: () => void) {
+  function startDown(
+    focus: SankeyFocus,
+    apply: () => void,
+    expectedKey: string,
+  ) {
     if (busy) return;
     clearTimer();
     if (reduce) {
@@ -271,30 +275,31 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
       setPhase("idle");
       return;
     }
-    pendingRef.current = apply;
-    morphStartedRef.current = false;
-    setMorphRect(null);
+    const parent: ParentSnapshot = {
+      expanded,
+      path,
+      tree,
+      rootLabel,
+      rootAmount,
+      subjectSublabel,
+      subjectColor,
+      hourlyLoading: hourly.loading,
+      hourlyError: hourly.error,
+      lineLoading: lineResult.loading,
+      lineError: lineResult.error,
+    };
+    diveStartedRef.current = false;
     setUp(null);
-    setPhase("zooming");
-    canvasRef.current?.focusOn({ x: focus.x, y: focus.y });
-    const oldRect = canvasRef.current?.worldRectToScreen(focus.rect);
     setDive({
       focus,
-      oldRect: oldRect ?? {
-        x: 0,
-        y: 0,
-        width: focus.rect.width,
-        height: focus.rect.height,
-      },
+      expectedKey,
+      parent,
+      stemRect: null,
+      divisionWidth: focus.rect.width,
+      divisionHeight: focus.rect.height,
     });
-    timerRef.current = window.setTimeout(() => {
-      setPhase("fading");
-      timerRef.current = window.setTimeout(() => {
-        pendingRef.current?.();
-        pendingRef.current = null;
-        setPhase("morphing");
-      }, FADE_MS);
-    }, SANKEY_CAMERA_MS);
+    setPhase("zooming");
+    apply();
   }
 
   const incomplete = totals.unclassified + totals.stale;
@@ -322,23 +327,8 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     refreshKey,
   );
 
-  function toggleMode(mode: RecordMode) {
-    if (busy) return;
-    if (expanded?.kind === "mode" && expanded.mode === mode) {
-      goUp();
-      return;
-    }
-    startDown(fallbackFocus(mode), () => {
-      setDrill({ expanded: { kind: "mode", mode }, path: [] });
-    });
-  }
-
   function toggleSelection(selection: SankeySelection, focus?: SankeyFocus) {
-    if (busy) return;
-    if (selection.kind === "mode") {
-      toggleMode(selection.mode);
-      return;
-    }
+    if (busy || selection.kind !== "category") return;
     const same =
       expanded?.kind === "category" &&
       expanded.mode === selection.mode &&
@@ -359,6 +349,7 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
       () => {
         setDrill({ expanded: selection, path: [] });
       },
+      drillKey(selection, []),
     );
   }
 
@@ -368,40 +359,35 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     const grain = node.grain;
     if (at === undefined || grain === undefined) return;
 
+    let nextPath: DrillPathStep[];
     if (grain === "day") {
-      startDown(focus, () => {
-        const nextPath: DrillPathStep[] =
-          path[0]?.kind === "hours" && path[0].bucketAt === at
-            ? []
-            : [{ kind: "hours", bucketAt: at }];
-        setDrill({ expanded, path: nextPath });
-      });
-      return;
-    }
-
-    if (flows.grain === "hour") {
-      startDown(focus, () => {
-        const nextPath: DrillPathStep[] =
-          path[0]?.kind === "lines" && path[0].bucketAt === at
-            ? []
-            : [{ kind: "lines", bucketAt: at }];
-        setDrill({ expanded, path: nextPath });
-      });
-      return;
-    }
-
-    startDown(focus, () => {
+      nextPath =
+        path[0]?.kind === "hours" && path[0].bucketAt === at
+          ? []
+          : [{ kind: "hours", bucketAt: at }];
+    } else if (flows.grain === "hour") {
+      nextPath =
+        path[0]?.kind === "lines" && path[0].bucketAt === at
+          ? []
+          : [{ kind: "lines", bucketAt: at }];
+    } else {
       const base = path.filter(
         (step): step is Extract<DrillPathStep, { kind: "hours" }> =>
           step.kind === "hours",
       );
       const last = path[path.length - 1];
-      const nextPath: DrillPathStep[] =
+      nextPath =
         last?.kind === "lines" && last.bucketAt === at
           ? base
           : [...base, { kind: "lines", bucketAt: at }];
-      setDrill({ expanded, path: nextPath });
-    });
+    }
+    startDown(
+      focus,
+      () => {
+        setDrill({ expanded, path: nextPath });
+      },
+      drillKey(expanded, nextPath),
+    );
   }
 
   function goUp() {
@@ -437,7 +423,6 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     pendingRef.current = apply;
     upStartedRef.current = false;
     setDive(null);
-    setMorphRect(null);
     setUp({
       oldRect,
       thickRect,
@@ -460,11 +445,12 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
     const day = rangeOf("day", linesStep.bucketAt).start;
     const hour = hourOf(linesStep.bucketAt);
     const params = new URLSearchParams({
+      view: "classify",
       time: day.toString(),
       hour: hour.toString(),
       selected: line.recordId,
     });
-    navigate(`/report/classification?${params.toString()}`, { behavior: "push" });
+    navigate(`/records?${params.toString()}`, { behavior: "push" });
   }
 
   const rootBuckets =
@@ -554,36 +540,83 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           : subjectName;
 
   useEffect(() => {
-    if (phase !== "morphing" || morphStartedRef.current) return;
-    if (expanded === null) return;
+    if (phase !== "zooming" || dive === null || diveStartedRef.current) return;
+    if (currentKey !== dive.expectedKey) return;
     if (hourly.loading || lineResult.loading) return;
-    morphStartedRef.current = true;
+    diveStartedRef.current = true;
     const layout = layoutDrill(tree);
     const canvas = canvasRef.current;
     const fit = canvas?.fitViewFor(layout.width, layout.height) ?? null;
-    if (canvas !== null && fit !== null && layout.root.height > 0) {
-      const scale = fit.scale;
-      setMorphRect({
-        x: fit.x + layout.root.x * scale,
-        y: fit.y + layout.root.y * scale,
-        width: DRILL_NODE_W * scale,
-        height: layout.root.height * scale,
-      });
-      canvas.animateToFit(layout.width, layout.height, MORPH_MS);
-    } else {
-      setMorphRect(null);
-      canvas?.animateToFit(layout.width, layout.height, MORPH_MS);
+    const rootWorld = {
+      x: layout.root.x,
+      y: layout.root.y,
+      width: DRILL_NODE_W,
+      height: Math.max(layout.root.height, 2),
+    };
+    const stemRect: ScreenRect =
+      fit !== null
+        ? {
+            x: fit.x + rootWorld.x * fit.scale,
+            y: fit.y + rootWorld.y * fit.scale,
+            width: rootWorld.width * fit.scale,
+            height: rootWorld.height * fit.scale,
+          }
+        : {
+            x: 0,
+            y: 0,
+            width: DRILL_NODE_W,
+            height: rootWorld.height,
+          };
+    const rawScale =
+      dive.focus.rect.height > 0
+        ? stemRect.height / dive.focus.rect.height
+        : 1;
+    const scale = Math.min(MAX_DIVE_ZOOM, rawScale);
+    const divisionWidth = dive.focus.rect.width * scale;
+    const divisionHeight = dive.focus.rect.height * scale;
+    const focusCenter = {
+      x: dive.focus.rect.x + dive.focus.rect.width / 2,
+      y: dive.focus.rect.y + dive.focus.rect.height / 2,
+    };
+    const stemCenter = {
+      x: stemRect.x + stemRect.width / 2,
+      y: stemRect.y + stemRect.height / 2,
+    };
+    const zoomView = {
+      scale,
+      x: stemCenter.x - focusCenter.x * scale,
+      y: stemCenter.y - focusCenter.y * scale,
+    };
+    setDive((current) =>
+      current === null
+        ? current
+        : { ...current, stemRect, divisionWidth, divisionHeight },
+    );
+    if (canvas !== null && fit !== null) {
+      canvas.animateToView(zoomView, ZOOM_IN_MS);
     }
     timerRef.current = window.setTimeout(() => {
-      setPhase("growing");
-      setMorphRect(null);
+      if (canvas !== null && fit !== null) canvas.setViewInstant(fit);
+      setPhase("thinning");
       timerRef.current = window.setTimeout(() => {
-        setPhase("idle");
-        setDive(null);
-        timerRef.current = null;
-      }, GROW_MS);
-    }, MORPH_MS);
-  }, [phase, expanded, tree, hourly.loading, lineResult.loading, hourly.data, lineResult.data]);
+        setPhase("growing");
+        timerRef.current = window.setTimeout(() => {
+          setPhase("idle");
+          setDive(null);
+          timerRef.current = null;
+        }, GROW_MS);
+      }, THICKEN_MS);
+    }, ZOOM_IN_MS);
+  }, [
+    phase,
+    dive,
+    currentKey,
+    hourly.loading,
+    lineResult.loading,
+    tree,
+    hourly.data,
+    lineResult.data,
+  ]);
 
   useEffect(() => {
     if (
@@ -716,54 +749,38 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
         }:${tree[0]?.id ?? ""}:${tree[tree.length - 1]?.id ?? ""}`;
   const entering: "grow" | null =
     phase === "growing" ? "grow" : null;
-  const fading = phase === "fading";
   const draining = phase === "draining";
-  const hideDiagram = phase === "morphing";
   const hiddenParent = phase === "thickening";
-
-  const morphScale =
-    morphRect !== null && morphRect.width > 0 ? morphRect.width / DRILL_NODE_W : 1;
-  const overlayRect = morphRect ?? dive?.oldRect ?? null;
-  const diveOverlay =
-    dive !== null && (phase === "fading" || phase === "morphing") && overlayRect !== null ? (
+  const showingParentSnapshot = phase === "zooming" && dive !== null;
+  const thinningOverlay =
+    phase === "thinning" && dive !== null && dive.stemRect !== null ? (
       <div className="pointer-events-none absolute inset-0 z-10">
-        <div
+        <motion.div
           className="absolute rounded-[4px]"
-          style={{
-            left: overlayRect.x,
-            top: overlayRect.y,
-            width: overlayRect.width,
-            height: overlayRect.height,
-            backgroundColor: dive.focus.color,
-            transition: `left ${MORPH_MS}ms cubic-bezier(0.22,1,0.36,1), top ${MORPH_MS}ms cubic-bezier(0.22,1,0.36,1), width ${MORPH_MS}ms cubic-bezier(0.22,1,0.36,1), height ${MORPH_MS}ms cubic-bezier(0.22,1,0.36,1)`,
+          initial={{
+            left:
+              dive.stemRect.x +
+              dive.stemRect.width / 2 -
+              dive.divisionWidth / 2,
+            top:
+              dive.stemRect.y +
+              dive.stemRect.height / 2 -
+              dive.divisionHeight / 2,
+            width: dive.divisionWidth,
+            height: dive.divisionHeight,
           }}
+          animate={{
+            left: dive.stemRect.x,
+            top: dive.stemRect.y,
+            width: dive.stemRect.width,
+            height: dive.stemRect.height,
+          }}
+          transition={{
+            duration: THICKEN_MS / 1000,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          style={{ backgroundColor: dive.focus.color }}
         />
-        {phase === "morphing" && morphRect !== null ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.16, delay: (MORPH_MS * 0.35) / 1000, ease: "easeOut" }}
-            className="absolute flex flex-col items-end overflow-hidden whitespace-nowrap text-right"
-            style={{
-              left: Math.max(4, morphRect.x - 12 * morphScale - 190 * morphScale),
-              top: morphRect.y + morphRect.height / 2 - 18 * morphScale,
-              width: 190 * morphScale,
-            }}
-          >
-            <span
-              className="font-bold text-foreground"
-              style={{ fontSize: 14 * morphScale, lineHeight: 1.2 }}
-            >
-              {rootLabel}
-            </span>
-            <span
-              className="tabular-nums text-muted-foreground"
-              style={{ fontSize: 12 * morphScale, lineHeight: 1.2 }}
-            >
-              {fullRupiah(rootAmount)}
-            </span>
-          </motion.div>
-        ) : null}
       </div>
     ) : null;
 
@@ -818,7 +835,7 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
                 : null}
             </p>
             <Link
-              to={`/report/classification?time=${firstIncompleteDay}`}
+              to={`/records?view=classify&time=${firstIncompleteDay}`}
               behavior="push"
               className="mt-0.5 inline-block text-xs font-semibold underline underline-offset-4"
             >
@@ -854,35 +871,6 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
           </div>
           <div className="flex items-center gap-1.5">
             {expanded === null ? null : <UpButton onUp={goUp} />}
-            {(["incoming", "outcoming"] as const).map((mode) => {
-              const active = expanded?.kind === "mode" && expanded.mode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleMode(mode)}
-                  className={cn(
-                    "flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-semibold transition-colors",
-                    active
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="size-2.5 rounded-full"
-                    style={{ backgroundColor: MODE_COLOR[mode] }}
-                  />
-                  {MODE_LABEL[mode]}
-                  {active ? (
-                    <ChevronUp className="size-4" />
-                  ) : (
-                    <ChevronDown className="size-4" />
-                  )}
-                </button>
-              );
-            })}
           </div>
         </header>
 
@@ -898,28 +886,57 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
             ref={canvasRef}
             fitKey={fitKey}
             autoFit={
-              phase !== "morphing" &&
+              phase !== "zooming" &&
+              phase !== "thinning" &&
               phase !== "thickening" &&
               phase !== "zooming-parent"
             }
             overlay={
               <>
-                {diveOverlay}
+                {thinningOverlay}
                 {upOverlay}
               </>
             }
             label={
-              expanded === null
-                ? "Diagram aliran kategori laporan"
-                : `Rincian ${rootLabel}`
+              showingParentSnapshot && dive.parent.expanded !== null
+                ? `Rincian ${dive.parent.rootLabel}`
+                : expanded === null
+                  ? "Diagram aliran kategori laporan"
+                  : `Rincian ${rootLabel}`
             }
           >
-            {hideDiagram ? null : expanded === null ? (
+            {showingParentSnapshot ? (
+              dive.parent.expanded === null ? (
+                <Sankey
+                  totals={totals}
+                  expanded={null}
+                  onToggle={toggleSelection}
+                />
+              ) : (
+                <DrillSankey
+                  root={{
+                    label: dive.parent.rootLabel,
+                    sublabel: dive.parent.subjectSublabel,
+                    amount: dive.parent.rootAmount,
+                  }}
+                  tree={dive.parent.tree}
+                  color={dive.parent.subjectColor}
+                  loading={
+                    dive.parent.hourlyLoading || dive.parent.lineLoading
+                  }
+                  error={
+                    dive.parent.hourlyError ?? dive.parent.lineError
+                  }
+                  onExpand={() => {}}
+                  onOpenLine={() => {}}
+                  onUp={() => {}}
+                />
+              )
+            ) : phase === "thinning" ? null : expanded === null ? (
               <Sankey
                 totals={totals}
                 expanded={null}
                 onToggle={toggleSelection}
-                fading={fading}
                 hidden={hiddenParent}
               />
             ) : (
@@ -938,7 +955,6 @@ function Body({ report, flows }: { report: ReportSnapshot; flows: FlowSnapshot }
                 onUp={goUp}
                 entering={entering}
                 draining={draining}
-                fading={fading}
                 hidden={hiddenParent}
               />
             )}

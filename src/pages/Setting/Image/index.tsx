@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneImagePage } from "../phone/ImagePage";
@@ -14,17 +14,17 @@ import { PhoneImagePage } from "../phone/ImagePage";
  */
 function DesktopImagePage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="image.manage">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhoneImageRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="image.manage">
       <PhoneImagePage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

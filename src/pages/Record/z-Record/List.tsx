@@ -28,7 +28,8 @@ import { formatTime } from "~/lib/date";
 import type { Record as RecordModel } from "~/services/record";
 import { useSelected } from "~/hooks/use-selected";
 import { useTime } from "~/hooks/use-time";
-import { useOrder, type Order } from "../use-order";
+import { useOrder } from "../use-order";
+import { sortRecords } from "../sort";
 import { useScrollAnchor } from "../use-scroll-anchor";
 import {
   EMPTY_SELECTION,
@@ -48,9 +49,12 @@ const LINE_HEIGHT = 41;
 /** Records drawn beyond the viewport on each side, so a flick of the wheel is not blank. */
 const OVERSCAN = 8;
 
+export type RecordAttention = { unclassified: number; stale: number };
+
 export function List({
   records,
   selection = EMPTY_SELECTION,
+  attention,
 }: {
   records: RecordModel[];
   /**
@@ -58,6 +62,8 @@ export function List({
    * so the `Total` column can never show a payment the list was asked to hide.
    */
   selection?: MethodSelection;
+  /** Classifier queue state by record id, shown as a dot in classify mode. */
+  attention?: ReadonlyMap<string, RecordAttention>;
 }) {
   const [selected, setSelected] = useSelected();
   const [{ order, sort }, setOrder] = useOrder();
@@ -72,7 +78,7 @@ export function List({
     return lines;
   }, [records, selection]);
 
-  const sorted = useSorted(records, order, sort);
+  const sorted = useMemo(() => sortRecords(records, order, sort), [records, order, sort]);
 
   const columns = useMemo<ColumnDef<RecordModel>[]>(
     () => [
@@ -82,7 +88,30 @@ export function List({
         // A record's number is its place in the list as it is shown, so it is
         // read from the row index — `manualSorting` keeps that index the
         // display position (see the table below).
-        cell: ({ row }) => row.index + 1,
+        cell: ({ row }) => {
+          const state = attention?.get(row.original.id);
+          const needs = state !== undefined && (state.unclassified > 0 || state.stale > 0);
+          return (
+            <span className="inline-flex items-center gap-1">
+              <span>{row.index + 1}</span>
+              {needs ? (
+                <span
+                  aria-label={
+                    state.stale > 0
+                      ? `${state.stale} baris berubah setelah diklasifikasi`
+                      : `${state.unclassified} baris belum diklasifikasi`
+                  }
+                  title={
+                    state.stale > 0
+                      ? `${state.stale} baris berubah setelah diklasifikasi`
+                      : `${state.unclassified} baris belum diklasifikasi`
+                  }
+                  className="size-1.5 shrink-0 rounded-full bg-amber-600"
+                />
+              ) : null}
+            </span>
+          );
+        },
       },
       {
         id: "cashier",
@@ -110,7 +139,7 @@ export function List({
         ),
       },
     ],
-    [linesById],
+    [linesById, attention],
   );
 
   // The URL is the source of truth for the order (see `useOrder`), so the table
@@ -498,24 +527,6 @@ function Amount({ line, fallback }: { line?: PaymentLine; fallback?: number }) {
       {value.toLocaleString("id-ID")}
     </>
   );
-}
-
-function useSorted(
-  records: RecordModel[],
-  order: Order,
-  sort: "asc" | "desc",
-): RecordModel[] {
-  // Copy before sorting: `records` is a prop, and sorting it in place would
-  // mutate the parent's array during render.
-  return useMemo(() => {
-    // Relevance order is the query's own; sorting it by time or total would undo
-    // the ranking the search just produced.
-    if (order === "score") return records;
-    const sign = sort === "asc" ? 1 : -1;
-    return [...records].sort((a, b) =>
-      order === "time" ? sign * (a.date - b.date) : sign * (a.grandTotal - b.grandTotal),
-    );
-  }, [records, order, sort]);
 }
 
 /**

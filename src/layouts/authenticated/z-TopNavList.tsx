@@ -1,5 +1,5 @@
 import { cn } from "~/lib/utils";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { Show } from "~/components/Show";
 import { Kbd } from "~/components/ui/kdb";
 import { useShortcut, showShortcut } from "./use-shortcut";
@@ -42,15 +42,23 @@ function TopNavLink({ path, label, alt, root = false }: TopNavLinkProps) {
 }
 
 export function TopNavList() {
-  const role = useUser().role;
+  const can = useCan();
 
   return (
     <div className="hidden md:flex items-end gap-1 h-full pt-2">
-      <TopNavLink path="/pos" label="Toko" alt="alt+0" root />
-      <TopNavLink path="/restock" label="Stok" alt="alt+1" />
-      <TopNavLink path="/products" label="Produk" alt="alt+2" />
-      <TopNavLink path="/records" label="Riwayat" alt="alt+3" />
-      <Show when={role === "admin"}>
+      <Show when={can("pos.sell")}>
+        <TopNavLink path="/pos" label="Toko" alt="alt+0" root />
+      </Show>
+      <Show when={can("restock.manage")}>
+        <TopNavLink path="/restock" label="Stok" alt="alt+1" />
+      </Show>
+      <Show when={can("product.view")}>
+        <TopNavLink path="/products" label="Produk" alt="alt+2" />
+      </Show>
+      <Show when={can("record.view")}>
+        <TopNavLink path="/records" label="Riwayat" alt="alt+3" />
+      </Show>
+      <Show when={can("money.view")}>
         <TopNavLink path="/money" label="Uang" alt="alt+4" />
       </Show>
     </div>

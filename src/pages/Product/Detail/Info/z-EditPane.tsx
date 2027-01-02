@@ -7,6 +7,7 @@ import { Spinner } from "~/components/Spinner";
 import { TextError } from "~/components/TextError";
 import { Button } from "~/components/ui/button";
 import { service } from "~/services";
+import { useCan } from "~/hooks/use-user";
 import type { CategoryDuplicateName, CategoryError } from "~/services/category";
 import type {
   Listing,
@@ -78,6 +79,7 @@ function listingChanged(original: Listing, input: ListingInput): boolean {
 
 export function EditPane({ product }: { product: ProductFull }) {
   const form = useProductForm(draftFromProduct(product));
+  const can = useCan();
   // The row is gone, so the screen it was on is gone: leaving is the stack's
   // pop, which also drops the deleted product instead of keeping it behind.
   const back = useBack("/products");
@@ -379,7 +381,7 @@ export function EditPane({ product }: { product: ProductFull }) {
         saving={pending}
         canUndo={canUndo}
         canRedo={canRedo}
-        onDelete={() => setConfirmOpen(true)}
+        onDelete={can("product.delete") ? () => setConfirmOpen(true) : undefined}
         onUndo={undo}
         onRedo={redo}
       />
@@ -458,9 +460,13 @@ function SaveBar({
 }) {
   return (
     <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur">
-      <Button type="button" variant="destructive" onClick={onDelete} disabled={disabled}>
-        Hapus
-      </Button>
+      {onDelete === undefined ? (
+        <span />
+      ) : (
+        <Button type="button" variant="destructive" onClick={onDelete} disabled={disabled}>
+          Hapus
+        </Button>
+      )}
       <div className="flex items-stretch gap-2">
         <div className="flex items-stretch overflow-hidden rounded-md border border-input bg-background shadow-sm">
           <HistoryButton

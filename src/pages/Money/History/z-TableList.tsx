@@ -21,6 +21,7 @@ import { cn } from "~/lib/utils";
 import { formatDate, formatTime, getDayName } from "~/lib/date";
 import { rupiah } from "~/lib/record-money";
 import type { PocketType } from "~/services/money";
+import { useCan } from "~/hooks/use-user";
 import { DeleteRecordBtn } from "./z-DeleteRecordBtn";
 import type { MoneyRow } from "./with-diff";
 
@@ -81,6 +82,8 @@ export const TableList = memo(function TableList({
   money: MoneyRow[];
   type: PocketType;
 }) {
+  const can = useCan();
+  const canManage = can("money.manage");
   const [expanded, setExpanded] = useState<ExpandedState>({});
 
   const columns = useMemo<ColumnDef<MoneyRow>[]>(() => {
@@ -127,20 +130,27 @@ export const TableList = memo(function TableList({
         header: "Catatan",
         cell: ({ row }) => <NoteCell row={row} />,
       },
-      {
-        id: "actions",
-        header: () => <span className="sr-only">Aksi</span>,
-        cell: ({ row }) =>
-          // Only the newest entry can be removed: deleting from the middle would
-          // have to renumber every balance above it.
-          row.index === 0 ? (
-            <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
-              <DeleteRecordBtn money={row.original} />
-            </div>
-          ) : null,
-      },
+      ...(canManage
+        ? [
+            {
+              id: "actions",
+              header: () => <span className="sr-only">Aksi</span>,
+              cell: ({ row }: { row: Row<MoneyRow> }) =>
+                // Only the newest entry can be removed: deleting from the middle
+                // would have to renumber every balance above it.
+                row.index === 0 ? (
+                  <div
+                    className="flex justify-end"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <DeleteRecordBtn money={row.original} />
+                  </div>
+                ) : null,
+            } satisfies ColumnDef<MoneyRow>,
+          ]
+        : []),
     ];
-  }, [type]);
+  }, [type, canManage]);
 
   const table = useReactTable({
     data: money,

@@ -31,6 +31,8 @@ import { MoneyService } from "./money";
 import { MoneyLive } from "./money/live";
 import { ProductService } from "./product";
 import { ProductLive } from "./product/live";
+import { PolicyService } from "./policy";
+import { PolicyLive } from "./policy/live";
 import { PrinterService } from "./printer";
 import { PrinterLive } from "./printer/live";
 import { RecordService } from "./record";
@@ -87,7 +89,11 @@ export function buildAppLive(hidden: HiddenLive) {
   const activityLive = ActivityLive.pipe(Layer.provide(base));
   const servicesBase = Layer.mergeAll(base, activityLive);
   const analyticsLive = AnalyticsLive.pipe(Layer.provide(servicesBase));
-  const cashierLive = CashierLive.pipe(Layer.provide(servicesBase));
+  const policyLive = PolicyLive.pipe(Layer.provide(servicesBase));
+  const cashierLive = CashierLive.pipe(
+    Layer.provide(servicesBase),
+    Layer.provide(policyLive),
+  );
   const categoryLive = CategoryLive.pipe(Layer.provide(servicesBase));
   const comboLive = ComboLive.pipe(Layer.provide(servicesBase));
   const extraLive = ExtraLive.pipe(Layer.provide(servicesBase));
@@ -122,8 +128,11 @@ export function buildAppLive(hidden: HiddenLive) {
     Layer.provide(imageLive),
   );
 
-  // Auth also needs the cashier service to verify the session's id.
-  const authLive = AuthLive.pipe(Layer.provide(servicesBase), Layer.provide(cashierLive));
+  // Auth verifies the session id and reads the account's own permissions.
+  const authLive = AuthLive.pipe(
+    Layer.provide(servicesBase),
+    Layer.provide(cashierLive),
+  );
 
   // Sync writes rows straight into SQLite, so it depends on every service whose
   // ref caches those rows — it refreshes each of them after a merge. The layers
@@ -171,6 +180,7 @@ export function buildAppLive(hidden: HiddenLive) {
     listingLive,
     methodLive,
     moneyLive,
+    policyLive,
     printerLive,
     productLive,
     recordLive,
@@ -213,6 +223,7 @@ export function makeService(live: typeof appLive) {
         listing: yield* ListingService,
         method: yield* MethodService,
         money: yield* MoneyService,
+        policy: yield* PolicyService,
         printer: yield* PrinterService,
         product: yield* ProductService,
         record: yield* RecordService,

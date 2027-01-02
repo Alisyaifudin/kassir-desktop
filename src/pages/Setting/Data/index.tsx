@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminOnly } from "~/components/AdminOnly";
+import { RequirePermission } from "~/components/RequirePermission";
 import Page from "./page";
 import { withPhone } from "~/phone/with-phone";
 import { PhoneDataPage } from "../phone/DataPage";
@@ -12,17 +12,17 @@ import { PhoneDataPage } from "../phone/DataPage";
  */
 function DesktopDataPage() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="data.manage">
       <Page />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 
 function PhoneDataRoute() {
   return (
-    <AdminOnly>
+    <RequirePermission permission="data.manage">
       <PhoneDataPage />
-    </AdminOnly>
+    </RequirePermission>
   );
 }
 

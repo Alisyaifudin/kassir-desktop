@@ -106,6 +106,8 @@ const FIELD_LABELS: Record<string, string> = {
   note: "Catatan",
   phone: "Telepon",
   role: "Peran",
+  policy: "Kebijakan",
+  permissions: "Izin",
   kind: "Jenis",
   value: "Nilai",
   delta: "Selisih",
@@ -542,6 +544,7 @@ function sentenceFor(row: ActivityRow, actor: string): string {
   };
   const text = (key: string) => str(detail[key]);
   const role = text("role");
+  const policy = text("policy");
   const method = text("method");
   const listText = (key: string) => {
     const value = detail[key];
@@ -688,7 +691,7 @@ function sentenceFor(row: ActivityRow, actor: string): string {
       return `${actor} menghapus paket ${text("name") ?? name}`;
 
     case "cashier.create":
-      return `${actor} menambahkan kasir ${text("name") ?? name}${role ? ` (${activityRoleLabel(role)})` : ""}`;
+      return `${actor} menambahkan kasir ${text("name") ?? name}${policy ?? role ? ` (${policy ?? activityRoleLabel(role ?? "")})` : ""}`;
     case "cashier.update":
       return `${actor} mengubah data kasir ${name}`;
     case "cashier.password_update":
@@ -696,7 +699,16 @@ function sentenceFor(row: ActivityRow, actor: string): string {
         ? `${actor} mengubah kata sandi sendiri`
         : `${actor} mengubah kata sandi kasir ${name}`;
     case "cashier.delete":
-      return `${actor} menghapus kasir ${text("name") ?? name}`;
+      return `${actor} menghapus kasir ${text("name") ?? name}${policy ?? role ? ` (${policy ?? activityRoleLabel(role ?? "")})` : ""}`;
+
+    case "policy.create":
+      return `${actor} menambahkan kebijakan ${text("name") ?? name}${detail.permissions !== undefined ? ` (${count("permissions")} izin)` : ""}`;
+    case "policy.update":
+      return `${actor} mengubah kebijakan ${name}`;
+    case "policy.duplicate":
+      return `${actor} menduplikat kebijakan ${text("name") ?? name}`;
+    case "policy.delete":
+      return `${actor} menghapus kebijakan ${text("name") ?? name}`;
 
     case "customer.create":
       return `${actor} menambahkan pelanggan ${text("name") ?? name}${text("phone") ? ` (${text("phone")})` : ""}`;

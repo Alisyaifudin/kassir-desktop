@@ -7,7 +7,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/Spinner";
 import { useMutation } from "~/components/Loader";
 import { useSyncRun } from "~/components/sync/use-sync";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import { cn } from "~/lib/utils";
 import { Link, useLocation, useParams } from "~/services/route/react";
 import { service } from "~/services";
@@ -57,7 +57,7 @@ export function PhoneDetailPage() {
 function Content() {
   const { id } = useParams();
   const { pathname } = useLocation();
-  const role = useUser().role;
+  const can = useCan();
   if (id === undefined) return null;
 
   const base = `/products/${id}`;
@@ -96,10 +96,12 @@ function Content() {
                 <h2 className="break-words text-2xl font-semibold leading-snug">
                   {product.name}
                 </h2>
-                {role === "admin" ? (
+                {can("product.publish") || can("product.edit") ? (
                   <div className="flex items-center justify-between gap-3">
-                    <PhonePublishToggle product={product} />
-                    <PhoneSyncButton productId={product.id} productName={product.name} />
+                    {can("product.publish") ? <PhonePublishToggle product={product} /> : null}
+                    {can("product.edit") ? (
+                      <PhoneSyncButton productId={product.id} productName={product.name} />
+                    ) : null}
                   </div>
                 ) : null}
               </>

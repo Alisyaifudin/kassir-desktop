@@ -27,7 +27,13 @@ offerServiceStub({
 });
 
 scopedModuleMock("~/hooks/use-user", {
-  useUser: () => ({ id: "u1", name: "Kasir", role: "user" }),
+  useUser: () => ({
+    id: "u1",
+    name: "Kasir",
+    policyId: "pol_user",
+    policyName: "User",
+    permissions: [],
+  }),
 });
 
 const { EditDialog } = await import(".");

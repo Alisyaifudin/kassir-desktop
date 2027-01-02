@@ -12,8 +12,8 @@ import { KategoriCell } from "./z-KategoriCell";
  * real service singleton, which is the e2e suite's job (`e2e/report.e2e.ts`).
  */
 const CATEGORIES = [
-  { id: "cat-jual", name: "Jual" },
-  { id: "cat-ongkir", name: "Ongkir" },
+  { id: "cat-jual", name: "Jual", slug: "jual", builtin: true, order: 0 },
+  { id: "cat-ongkir", name: "Ongkir", slug: "ongkir", builtin: true, order: 1 },
 ];
 
 function classify(overrides: Partial<LineClassification> = {}): LineClassification {

@@ -25,12 +25,10 @@ const seed = {
 };
 
 let testDb: Awaited<ReturnType<typeof freshTill>>["db"];
-let testStorage: Awaited<ReturnType<typeof freshTill>>["storage"];
 
 beforeEach(async () => {
   const fresh = await freshTill(seed);
   testDb = fresh.db;
-  testStorage = fresh.storage;
 });
 
 function LocationProbe() {
@@ -194,7 +192,7 @@ describe("phone product list", () => {
   });
 
   test("non-admin does not get the FAB", async () => {
-    testStorage.entries.set("user", { id: "c1", name: "Raisya", role: "user" });
+    await Effect.runPromise(tillService().cashier.set.policy("c1", "pol_user"));
     renderList("/products");
     await waitFor(() => expect(screen.getByText("Kopi Susu")).toBeTruthy());
     expect(screen.queryByRole("link", { name: "Tambah produk" })).toBeNull();

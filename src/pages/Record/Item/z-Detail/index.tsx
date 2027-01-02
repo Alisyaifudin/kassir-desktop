@@ -1,6 +1,7 @@
 import { Show } from "~/components/Show";
-import { useUser } from "~/hooks/use-user";
+import { useCan } from "~/hooks/use-user";
 import type { RecordFull } from "~/services/record";
+import type { LineClassification, ReportCategory } from "~/services/report";
 import { Ledger } from "../../z-Detail/z-Ledger";
 import { Identity } from "../../z-Detail/z-Identity";
 import { CreditAt } from "./z-CreditAt";
@@ -16,10 +17,20 @@ import { Shelf } from "./z-Shelf";
  * in `Ledger`, so the pane that previews a record on `/records` cannot describe it
  * differently; what differs here is only what the two slots are filled with.
  */
-export function Detail({ record }: { record: RecordFull }) {
+export function Detail({
+  record,
+  lines,
+  categories,
+}: {
+  record: RecordFull;
+  lines: readonly LineClassification[];
+  categories: readonly ReportCategory[];
+}) {
   return (
     <Ledger
       record={record}
+      lines={lines}
+      categories={categories}
       identity={
         <Identity record={record}>
           <Corrections record={record} />
@@ -40,9 +51,9 @@ export function Detail({ record }: { record: RecordFull }) {
  * record, an admin fixes it.
  */
 function Corrections({ record }: { record: RecordFull }) {
-  const isAdmin = useUser().role === "admin";
+  const can = useCan();
   return (
-    <Show when={isAdmin}>
+    <Show when={can("record.edit")}>
       <div className="flex shrink-0 items-center gap-1">
         <PaidAt record={record} />
         <CreditAt record={record} />

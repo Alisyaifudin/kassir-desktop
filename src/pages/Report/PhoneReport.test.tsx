@@ -6,7 +6,7 @@ import { freshTill, tillService } from "~/integration/till-harness";
 import { formatDate, hourOf } from "~/lib/date";
 import { hourRangeOf, rangeOf } from "~/services/report/period";
 import PhoneReportPage from "./PhonePage";
-import PhoneClassificationPage from "./Classification/PhonePage";
+import { PhoneRecordListPage } from "~/pages/Record/phone/RecordListPage";
 import { PhoneTopbar } from "~/phone/ui/PhoneTopbar";
 
 const seen: string[] = [];
@@ -152,7 +152,7 @@ describe("the Sankey expansion", () => {
       <MemoryRouter initialEntries={["/report"]}>
         <Routes>
           <Route path="/report" element={<PhoneReportPage />} />
-          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+          <Route path="/records" element={<PhoneRecordListPage />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -208,16 +208,16 @@ describe("the Sankey expansion", () => {
         <Probe />
         <Routes>
           <Route path="/report" element={<PhoneReportPage />} />
-          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+          <Route path="/records" element={<PhoneRecordListPage />} />
         </Routes>
       </MemoryRouter>,
     );
 
     await screen.findByRole("heading", { name: "Alur kategori" });
-    const incoming = await screen.findByRole("button", { name: /^Masuk Rp.*lihat distribusi/ });
-    fireEvent.click(incoming);
+    const category = await screen.findByRole("button", { name: /^Jual Rp.*lihat distribusi/ });
+    fireEvent.click(category);
 
-    await screen.findByText(/Rincian Masuk/);
+    await screen.findByText(/Rincian Jual \(Masuk\)/);
     const hour = hourOf(Date.now());
     const hourStart = `${hour.toString().padStart(2, "0")}:00`;
     const hourButton = await screen.findByRole("button", {
@@ -231,7 +231,7 @@ describe("the Sankey expansion", () => {
     fireEvent.click(lineButton);
 
     await screen.findByRole("heading", { name: "Kategori item" });
-    expect(seen.some((url) => url.includes("/report/classification?"))).toBe(true);
+    expect(seen.some((url) => url.includes("/records?") && url.includes("view=classify"))).toBe(true);
     expect(seen.some((url) => url.includes(`hour=${hour}`))).toBe(true);
     expect(seen.some((url) => url.includes("selected="))).toBe(true);
   });
@@ -249,7 +249,7 @@ describe("the Sankey expansion", () => {
         <Probe />
         <Routes>
           <Route path="/report" element={<PhoneReportPage />} />
-          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+          <Route path="/records" element={<PhoneRecordListPage />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -310,9 +310,9 @@ describe("the drill depth in the URL", () => {
 describe("the classification screen", () => {
   test("owns Klasifikasi otomatis and clears the day's unclassified lines", async () => {
     render(
-      <MemoryRouter initialEntries={["/report/classification"]}>
+      <MemoryRouter initialEntries={["/records?view=classify"]}>
         <Routes>
-          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+          <Route path="/records" element={<PhoneRecordListPage />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -326,27 +326,31 @@ describe("the classification screen", () => {
 
   test("opens a record and returns to the day's list", async () => {
     render(
-      <MemoryRouter initialEntries={["/report/classification"]}>
+      <MemoryRouter initialEntries={["/records?view=classify"]}>
         <PhoneTopbar />
         <Probe />
         <Routes>
-          <Route path="/report/classification" element={<PhoneClassificationPage />} />
+          <Route path="/records" element={<PhoneRecordListPage />} />
         </Routes>
       </MemoryRouter>,
     );
 
-    await screen.findByText("Rekaman hari ini");
-    const recordButton = [...document.querySelectorAll("button")].find(
-      (candidate) =>
-        candidate.textContent?.includes("Rp10.000") &&
-        candidate.textContent?.includes("Raisya"),
-    ) as HTMLButtonElement;
-    expect(recordButton).toBeTruthy();
+    const recordButton = await waitFor(() => {
+      const found = [...document.querySelectorAll("button")].find(
+        (candidate) =>
+          candidate.textContent?.includes("Rp10.000") &&
+          candidate.textContent?.includes("Raisya"),
+      ) as HTMLButtonElement | undefined;
+      expect(found).toBeTruthy();
+      return found!;
+    });
     fireEvent.click(recordButton);
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Kategori item" })).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
-    await screen.findByText("Rekaman hari ini");
+    await waitFor(() =>
+      expect(document.querySelectorAll("[data-record]").length).toBeGreaterThan(0),
+    );
   });
 });

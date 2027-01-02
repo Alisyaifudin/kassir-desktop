@@ -80,7 +80,7 @@ export function LoginForm({ cashiers }: { cashiers: Cashier[] }) {
                             {capitalize(cashier.name)}
                           </span>
                           <span className="text-sm text-muted-foreground">
-                            {cashier.role === "admin" ? "Admin" : "Kasir"}
+                            {cashier.policyName}
                           </span>
                         </span>
                       </button>

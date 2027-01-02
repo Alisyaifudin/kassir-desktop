@@ -1,4 +1,5 @@
 import { useMemo, type ComponentProps } from "react";
+import { Stream } from "effect";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -27,7 +28,8 @@ import { Button } from "~/components/ui/button";
 import { SkeletonText } from "~/components/ui/skeleton";
 import { Show } from "~/components/Show";
 import { useDayStart } from "~/hooks/use-day-start";
-import { useUser } from "~/hooks/use-user";
+import { useCan, useUser } from "~/hooks/use-user";
+import type { PermissionCode } from "~/lib/permissions";
 import { formatDate, getDayName } from "~/lib/date";
 import { capitalize } from "~/lib/utils";
 import { pageData } from "../data";
@@ -38,10 +40,15 @@ type ProviderSources = ComponentProps<typeof pageData.Provider>["sources"];
 
 export default function PhoneHomePage() {
   const dayStart = useDayStart();
+  const can = useCan();
+  const canViewRecords = can("record.view");
   const sources = useMemo(() => {
+    if (!canViewRecords) {
+      return { today: Stream.empty, yesterday: Stream.empty } as unknown as ProviderSources;
+    }
     const { today, yesterday } = daySources(dayStart);
     return { today, yesterday } as unknown as ProviderSources;
-  }, [dayStart]);
+  }, [dayStart, canViewRecords]);
 
   return (
     <pageData.Provider sources={sources} deps={[dayStart]}>
@@ -50,13 +57,15 @@ export default function PhoneHomePage() {
           <div className="px-3">
             <PhoneHeader dayStart={dayStart} />
           </div>
-          <section
-            aria-label="Ringkasan hari ini"
-            className="grid w-full grid-cols-2 divide-x divide-border border-y border-border bg-card"
-          >
-            <PhoneTodayStat mode="incoming" label="Masuk hari ini" icon={ArrowDownLeft} />
-            <PhoneTodayStat mode="outcoming" label="Keluar hari ini" icon={ArrowUpRight} />
-          </section>
+          {canViewRecords ? (
+            <section
+              aria-label="Ringkasan hari ini"
+              className="grid w-full grid-cols-2 divide-x divide-border border-y border-border bg-card"
+            >
+              <PhoneTodayStat mode="incoming" label="Masuk hari ini" icon={ArrowDownLeft} />
+              <PhoneTodayStat mode="outcoming" label="Keluar hari ini" icon={ArrowUpRight} />
+            </section>
+          ) : null}
           <div className="px-3">
             <PhoneMenu />
           </div>
@@ -68,6 +77,7 @@ export default function PhoneHomePage() {
 
 function PhoneHeader({ dayStart }: { dayStart: number }) {
   const user = useUser();
+  const can = useCan();
   return (
     <header className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
@@ -78,26 +88,30 @@ function PhoneHeader({ dayStart }: { dayStart: number }) {
           {getDayName(dayStart)}, {formatDate(dayStart, "long")}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          asChild
-          variant="outline"
-          className="h-11 min-h-11 rounded-none border border-border px-2 text-xs"
-        >
-          <Link to="/restock" behavior="root">
-            <PackagePlus aria-hidden="true" className="size-4 shrink-0" />
-            Catat pembelian
-          </Link>
-        </Button>
-        <Button
-          asChild
-          className="h-11 min-h-11 rounded-none border border-active bg-active px-2 text-xs text-active-foreground hover:bg-active/90"
-        >
-          <Link to="/pos" behavior="root">
-            <Plus aria-hidden="true" className="size-4 shrink-0" />
-            Transaksi Baru
-          </Link>
-        </Button>
+      <div className="grid grid-cols-2 gap-2 empty:hidden">
+        <Show when={can("restock.manage")}>
+          <Button
+            asChild
+            variant="outline"
+            className="h-11 min-h-11 rounded-none border border-border px-2 text-xs"
+          >
+            <Link to="/restock" behavior="root">
+              <PackagePlus aria-hidden="true" className="size-4 shrink-0" />
+              Catat pembelian
+            </Link>
+          </Button>
+        </Show>
+        <Show when={can("pos.sell")}>
+          <Button
+            asChild
+            className="h-11 min-h-11 rounded-none border border-active bg-active px-2 text-xs text-active-foreground hover:bg-active/90"
+          >
+            <Link to="/pos" behavior="root">
+              <Plus aria-hidden="true" className="size-4 shrink-0" />
+              Transaksi Baru
+            </Link>
+          </Button>
+        </Show>
       </div>
     </header>
   );
@@ -198,27 +212,27 @@ type Destination = {
   path: string;
   icon: LucideIcon;
   description: string;
-  admin?: boolean;
+  permission?: PermissionCode;
   group: "Transaksi" | "Katalog" | "Laporan & Uang" | "Data" | "Sistem";
 };
 
 const DESTINATIONS: Destination[] = [
-  { label: "Toko", path: "/pos", icon: ShoppingCart, description: "Jual ke pelanggan", group: "Transaksi" },
-  { label: "Stok", path: "/restock", icon: PackagePlus, description: "Catat pembelian", group: "Transaksi" },
-  { label: "Transaksi", path: "/transaction", icon: FilePlus2, description: "Catat transaksi manual", group: "Transaksi" },
-  { label: "Riwayat", path: "/records", icon: History, description: "Transaksi tercatat", group: "Transaksi" },
-  { label: "Produk", path: "/products", icon: Package, description: "Katalog barang", group: "Katalog" },
-  { label: "Kategori", path: "/categories", icon: Tags, description: "Kelompok produk", admin: true, group: "Katalog" },
-  { label: "Kombo", path: "/combos", icon: PackageOpen, description: "Paket hemat", admin: true, group: "Katalog" },
-  { label: "Biaya Lainnya", path: "/extras", icon: BadgePercent, description: "Biaya dan potongan", group: "Katalog" },
-  { label: "Laporan", path: "/report", icon: FileText, description: "Sankey dan laporan", admin: true, group: "Laporan & Uang" },
-  { label: "Uang", path: "/money", icon: Wallet, description: "Kantong dan kas", admin: true, group: "Laporan & Uang" },
-  { label: "Analisis", path: "/analytics", icon: BarChart3, description: "Grafik penjualan", group: "Laporan & Uang" },
-  { label: "Utang", path: "/debt", icon: HandCoins, description: "Utang pelanggan", group: "Laporan & Uang" },
-  { label: "Pelanggan", path: "/customer", icon: ReceiptText, description: "Daftar pelanggan", admin: true, group: "Data" },
-  { label: "Kasir", path: "/cashier", icon: Users, description: "Akun dan peran", admin: true, group: "Data" },
-  { label: "Metode", path: "/method", icon: CreditCard, description: "Metode pembayaran", admin: true, group: "Data" },
-  { label: "Kontak", path: "/social", icon: Phone, description: "Kontak toko", admin: true, group: "Data" },
+  { label: "Toko", path: "/pos", permission: "pos.sell", icon: ShoppingCart, description: "Jual ke pelanggan", group: "Transaksi" },
+  { label: "Stok", path: "/restock", permission: "restock.manage", icon: PackagePlus, description: "Catat pembelian", group: "Transaksi" },
+  { label: "Transaksi", path: "/transaction", permission: "transaction.manage", icon: FilePlus2, description: "Catat transaksi manual", group: "Transaksi" },
+  { label: "Riwayat", path: "/records", permission: "record.view", icon: History, description: "Transaksi tercatat", group: "Transaksi" },
+  { label: "Produk", path: "/products", permission: "product.view", icon: Package, description: "Katalog barang", group: "Katalog" },
+  { label: "Kategori", path: "/categories", permission: "product.category.manage", icon: Tags, description: "Kelompok produk", group: "Katalog" },
+  { label: "Kombo", path: "/combos", permission: "combo.manage", icon: PackageOpen, description: "Paket hemat", group: "Katalog" },
+  { label: "Biaya Lainnya", path: "/extras", permission: "extra.view", icon: BadgePercent, description: "Biaya dan potongan", group: "Katalog" },
+  { label: "Laporan", path: "/report", permission: "report.view", icon: FileText, description: "Sankey dan laporan", group: "Laporan & Uang" },
+  { label: "Uang", path: "/money", permission: "money.view", icon: Wallet, description: "Kantong dan kas", group: "Laporan & Uang" },
+  { label: "Analisis", path: "/analytics", permission: "analytics.view", icon: BarChart3, description: "Grafik penjualan", group: "Laporan & Uang" },
+  { label: "Utang", path: "/debt", permission: "debt.view", icon: HandCoins, description: "Utang pelanggan", group: "Laporan & Uang" },
+  { label: "Pelanggan", path: "/customer", permission: "customer.manage", icon: ReceiptText, description: "Daftar pelanggan", group: "Data" },
+  { label: "Kasir", path: "/cashier", permission: "user.manage", icon: Users, description: "Akun dan peran", group: "Data" },
+  { label: "Metode", path: "/method", permission: "method.manage", icon: CreditCard, description: "Metode pembayaran", group: "Data" },
+  { label: "Kontak", path: "/social", permission: "social.manage", icon: Phone, description: "Kontak toko", group: "Data" },
   { label: "Pengaturan", path: "/setting", icon: Settings, description: "Akun dan tampilan", group: "Sistem" },
 ];
 
@@ -231,8 +245,10 @@ const GROUP_ORDER: Destination["group"][] = [
 ];
 
 function PhoneMenu() {
-  const role = useUser().role;
-  const items = DESTINATIONS.filter((item) => item.admin !== true || role === "admin");
+  const can = useCan();
+  const items = DESTINATIONS.filter(
+    (item) => item.permission === undefined || can(item.permission),
+  );
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-base font-semibold">Menu</h2>

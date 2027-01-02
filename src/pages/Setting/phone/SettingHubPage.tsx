@@ -17,8 +17,6 @@ import { useNav } from "../use-nav";
 import type { NavItem } from "../util-nav";
 import { PhoneSwitchRow } from "./PhoneControls";
 
-const ROLE_LABEL = { admin: "Admin", user: "Kasir" } as const;
-
 export function PhoneSettingHubPage() {
   const user = useUser();
   const deviceId = useDeviceId();
@@ -48,7 +46,7 @@ export function PhoneSettingHubPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="truncate text-base font-semibold">{name}</p>
           <p className="text-sm text-muted-foreground">
-            Masuk sebagai {ROLE_LABEL[user.role]}
+            Masuk sebagai {user.policyName}
           </p>
           {deviceId === null ? null : (
             <p className="mt-1 flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">

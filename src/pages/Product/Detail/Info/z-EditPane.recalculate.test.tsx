@@ -54,6 +54,23 @@ describe("product edit stock recalculation", () => {
     const repaired = { ...lot, value: 5, capital: 500 };
     offerServiceStub({
       service: {
+        auth: {
+          get: () =>
+            Effect.succeed({
+              id: "c1",
+              name: "Ani",
+              policyId: "pol_admin",
+              policyName: "Admin",
+              permissions: ["product.view", "product.edit", "product.delete", "product.stock.adjust"],
+            }),
+          changes: Stream.make({
+            id: "c1",
+            name: "Ani",
+            policyId: "pol_admin",
+            policyName: "Admin",
+            permissions: ["product.view", "product.edit", "product.delete", "product.stock.adjust"],
+          }),
+        },
         category: {
           get: {
             changes: Stream.make([]),

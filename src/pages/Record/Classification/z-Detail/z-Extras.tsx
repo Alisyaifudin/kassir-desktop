@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { ForEach } from "~/components/ForEach";
+import { useLineAccess } from "~/hooks/use-line-access";
+import { canViewLine, linesById } from "~/lib/record-lines";
 import {
   Table,
   TableBody,
@@ -35,9 +38,24 @@ export function KategoriExtras({
   byLine: Map<string, LineClassification>;
   categories: Categories;
 }) {
+  const access = useLineAccess();
+  const lineMap = useMemo(() => linesById([...byLine.values()]), [byLine]);
   const running = extrasRunningTotals(record);
+  const visible = record.extras
+    .map((extra, index) => ({ extra, index, running: running[index] ?? record.total }))
+    .filter(({ extra }) => canViewLine(extra.id, lineMap, categories, access));
+  const hidden = record.extras.length - visible.length;
+
+  if (visible.length === 0) {
+    return hidden === 0 ? null : (
+      <p className="px-1 text-sm text-muted-foreground">
+        {hidden} baris disembunyikan
+      </p>
+    );
+  }
 
   return (
+    <>
     <Table className="text-base" parentClass="max-h-none overflow-visible">
       <TableHeader>
         <TableRow>
@@ -58,8 +76,8 @@ export function KategoriExtras({
           </TableCell>
           <TableCell />
         </TableRow>
-        <ForEach items={record.extras}>
-          {(extra, index) => (
+        <ForEach items={visible}>
+          {({ extra, index, running: rowRunning }) => (
             <TableRow key={extra.id}>
               <TableCell>{index + 1}</TableCell>
               <TableCell>{extra.name}</TableCell>
@@ -67,7 +85,7 @@ export function KategoriExtras({
                 {extraAmount(extra, record.fix)}
               </TableCell>
               <TableCell className="text-end tabular-nums">
-                {rupiah(running[index] ?? record.total, record.fix)}
+                {rupiah(rowRunning, record.fix)}
               </TableCell>
               <TableCell>
                 <div className="flex justify-end">
@@ -85,6 +103,12 @@ export function KategoriExtras({
           )}
         </ForEach>
       </TableBody>
-    </Table>
+      </Table>
+      {hidden > 0 ? (
+        <p className="px-1 pt-1 text-sm text-muted-foreground">
+          {hidden} baris disembunyikan
+        </p>
+      ) : null}
+    </>
   );
 }
